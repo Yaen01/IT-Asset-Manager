@@ -1,7 +1,8 @@
 {
   "theme": "dark",
   "layoutMode": "hierarchy",
-  "lastSaved": "2026-12-11T22:28:43.292Z",
+  "classification": "none",
+  "lastSaved": "2026-12-11T23:13:50.326Z",
   "updatedBy": "John Doe",
   "assets": [
     {
@@ -82,7 +83,8 @@
       "os": "Junos 22.2R3",
       "specs": "EX4100-24T",
       "owner": "Acme IT / Network Team",
-      "notes": "Mock data: annex building distribution switch."
+      "notes": "Mock data: annex building distribution switch.",
+      "interfaces": [{"name": "ge-0/0/23", "peer": "AN-ANNEX-F1-01", "peerInterface": "ge-0/0/0"}]
     },
     {
       "id": "ast-an-annex-f1-01",
@@ -98,7 +100,8 @@
       "os": "Junos 22.2R3",
       "specs": "EX4100-F-24P",
       "owner": "Acme IT / Network Team",
-      "notes": "Mock data: floor 1 access switch."
+      "notes": "Mock data: floor 1 access switch.",
+      "interfaces": [{"name": "ge-0/0/0", "peer": "DN-ANNEX-MDF-01", "peerInterface": "ge-0/0/23"}, {"name": "ge-0/0/5", "peer": "WAP-ANNEX-F1-01", "peerInterface": "eth0"}]
     },
     {
       "id": "ast-an-annex-f2-01",
@@ -130,7 +133,8 @@
       "os": "ESXi 8.0U3",
       "specs": "HPE ProLiant DL380 Gen11 | Cores: 32 | RAM: 131072MB | STORAGE: 4TB NVMe",
       "owner": "Acme IT / Server Team",
-      "notes": "Mock data: the site's single virtualization host."
+      "notes": "Mock data: the site's single virtualization host.",
+      "interfaces": [{"name": "eth0", "peer": "CDN-HQ-DIST-01", "peerInterface": "ge-0/0/11"}]
     },
     {
       "id": "ast-nas-hq-01",
@@ -162,7 +166,8 @@
       "os": "Windows Server 2022",
       "specs": "Cores: 8 | RAM: 32768MB | STORAGE: 500GB",
       "owner": "Acme IT / Server Team",
-      "notes": "Mock data: directory, DNS, and DHCP."
+      "notes": "Mock data: directory, DNS, and DHCP.",
+      "interfaces": [{"name": "eth0", "peer": "HV-HQ-01", "peerInterface": ""}]
     },
     {
       "id": "ast-vm-files-01",
@@ -226,7 +231,8 @@
       "os": "ArubaOS 10.6",
       "specs": "Aruba AP-635",
       "owner": "Acme IT / Network Team",
-      "notes": "Mock data: hallway coverage AP."
+      "notes": "Mock data: hallway coverage AP.",
+      "interfaces": [{"name": "eth0", "peer": "AN-ANNEX-F1-01", "peerInterface": "ge-0/0/5"}]
     },
     {
       "id": "ast-ws-annex-101",

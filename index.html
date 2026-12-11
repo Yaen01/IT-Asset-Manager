@@ -1598,6 +1598,10 @@
             <label class="form-label" for="field-additional-uplinks">Additional Multi-Path Uplinks &amp; Peer Interconnects (Comma-Separated Hostnames)</label>
             <input type="text" id="field-additional-uplinks" class="input" placeholder="e.g., CN-HQ-CORE-01, CDN-HQ-DIST-01, DN-ANNEX-MDF-01, RT-HQ-EDGE-01" />
           </div>
+          <div class="form-group full-width">
+            <label class="form-label" for="field-interfaces">Interfaces (one per line)</label>
+            <textarea id="field-interfaces" class="input" rows="3" placeholder="e.g., xe-0/0/1>DN-ANNEX-MDF-01:ge-0/0/23"></textarea>
+          </div>
           <div class="form-group">
             <label class="form-label" for="field-location">Physical Rack / Room</label>
             <input type="text" id="field-location" class="input" placeholder="e.g., HQ Comms Room Rack A" />
@@ -2619,6 +2623,73 @@
         return list.join(', ');
       }
 
+      // ---- Per-connection interfaces: [{ name, peer, peerInterface }] ----
+      // One entry per line (or ';'-separated): local[>Peer[:peerIf]]. Never throws.
+      function parseInterfaceEntries(text) {
+        var entries = [], errors = [];
+        var parts = String(text || '').split(/[;\n]/);
+        for (var i = 0; i < parts.length; i++) {
+          var line = parts[i].trim();
+          if (!line) continue;
+          var name, peer, peerIf;
+          var gt = line.indexOf('>');
+          if (gt === -1) {
+            name = line; peer = ''; peerIf = '';
+          } else {
+            name = line.slice(0, gt).trim();
+            var rest = line.slice(gt + 1).trim();
+            var colon = rest.indexOf(':');
+            if (colon === -1) { peer = rest; peerIf = ''; }
+            else { peer = rest.slice(0, colon).trim(); peerIf = rest.slice(colon + 1).trim(); }
+          }
+          if (!name) { errors.push({ line: i + 1, reason: 'missing local interface name' }); continue; }
+          if (!peer) peerIf = '';
+          entries.push({ name: name, peer: peer, peerInterface: peerIf });
+          if (entries.length > 128) { errors.push({ line: i + 1, reason: 'more than 128 interfaces' }); break; }
+        }
+        return { entries: entries, errors: errors };
+      }
+
+      function formatInterfaceEntry(e) {
+        var s = e.name;
+        if (e.peer) s += '>' + e.peer;
+        if (e.peer && e.peerInterface) s += ':' + e.peerInterface;
+        return s;
+      }
+
+      function encodeInterfaces(list, sep) {
+        if (!Array.isArray(list)) return '';
+        return list.map(formatInterfaceEntry).join(sep === undefined ? ';' : sep);
+      }
+
+      function normalizeInterfaces(list) {
+        if (!Array.isArray(list)) return [];
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+          var e = list[i];
+          if (!e || typeof e !== 'object') continue;
+          var name = String(e.name === undefined || e.name === null ? '' : e.name).trim();
+          if (!name) continue;
+          var peer = String(e.peer === undefined || e.peer === null ? '' : e.peer).trim();
+          out.push({
+            name: name,
+            peer: peer,
+            peerInterface: peer ? String(e.peerInterface === undefined || e.peerInterface === null ? '' : e.peerInterface).trim() : ''
+          });
+        }
+        return out;
+      }
+
+      // Order-insensitive fingerprint for change detection (display keeps user order)
+      function canonicalInterfaces(list) {
+        var arr = Array.isArray(list) ? list.slice() : [];
+        arr.sort(function (x, y) {
+          var a = String(x.name), b = String(y.name);
+          return a < b ? -1 : a > b ? 1 : 0;
+        });
+        return JSON.stringify(arr.map(function (e) { return [e.name, e.peer, e.peerInterface]; }));
+      }
+
       /* =======================================================================
          DATA FILE PERSISTENCE (it-assets.json)
          Read from and written to the shared data folder. Nothing is
@@ -2646,6 +2717,7 @@
           if (a.secondaryUplink && !a.additionalUplinks) {
             a.additionalUplinks = a.secondaryUplink;
           }
+          a.interfaces = normalizeInterfaces(a.interfaces);
           delete a.secondaryUplink;
           if (typeof a.additionalUplinks !== 'string') {
             a.additionalUplinks = '';
@@ -2682,6 +2754,7 @@
             if (a[f] === undefined || a[f] === null) a[f] = '';
             else if (typeof a[f] !== 'string') a[f] = String(a[f]);
           });
+          a.interfaces = normalizeInterfaces(a.interfaces);
           if (!a.hostname || !a.hostname.trim()) throw new Error(where + ' has no "hostname".');
           if (!a.id) a.id = 'ast-' + Date.now().toString(36) + '-' + i;
           var key = a.id.toLowerCase();
@@ -2873,6 +2946,9 @@
             var o = prev[name] === undefined ? '' : prev[name];
             var n = a[name] === undefined ? '' : a[name];
             if (o !== n) fields[name] = [logVal(o), logVal(n)];
+          }
+          if (canonicalInterfaces(prev.interfaces) !== canonicalInterfaces(a.interfaces)) {
+            fields.interfaces = [logVal(encodeInterfaces(prev.interfaces)), logVal(encodeInterfaces(a.interfaces))];
           }
           if (Object.keys(fields).length) updated.push({ asset: a, fields: fields });
         }
@@ -3215,7 +3291,8 @@
           'OS / Firmware Version',
           'Hardware / Virtual Resources Specs',
           'Owner',
-          'Notes'
+          'Notes',
+          'Interfaces'
         ];
         var lines = [headers.join(',')];
 
@@ -3237,7 +3314,8 @@
             escapeCsvCell(a.os || ''),
             escapeCsvCell(a.specs || ''),
             escapeCsvCell(a.owner || ''),
-            escapeCsvCell(a.notes || '')
+            escapeCsvCell(a.notes || ''),
+            escapeCsvCell(encodeInterfaces(a.interfaces))
           ];
           lines.push(row.join(','));
         }
@@ -3350,12 +3428,13 @@
         var iSpec = colIdx(['hardware', 'specs', 'resources'], 9);
         var iOwn  = colIdx(['owner', 'unit'], 10);
         var iNote = colIdx(['notes'], 11);
+        var iIf = colIdx(['interface'], 12);
 
         var imported = [];
         var rawUplinksById = {};
         var hostToAsset = {};
         var usedIds = {};
-        var skippedNoHost = 0, skippedDupe = 0, defaultedType = 0, defaultedStatus = 0;
+        var skippedNoHost = 0, skippedDupe = 0, defaultedType = 0, defaultedStatus = 0, skippedIf = 0;
 
         for (var r = 1; r < rows.length; r++) {
           var cells = rows[r];
@@ -3374,6 +3453,8 @@
           if (!mappedType.recognized) defaultedType++;
           if (!mappedStatus.recognized) defaultedStatus++;
 
+          var ifParsed = parseInterfaceEntries(cells[iIf] || '');
+          skippedIf += ifParsed.errors.length;
           var obj = {
             id: id,
             hostname: hostname,
@@ -3388,7 +3469,8 @@
             os: (cells[iOs] || '').trim(),
             specs: (cells[iSpec] || '').trim(),
             owner: (cells[iOwn] || '').trim(),
-            notes: (cells[iNote] || '').trim()
+            notes: (cells[iNote] || '').trim(),
+            interfaces: ifParsed.entries
           };
 
           imported.push(obj);
@@ -3481,6 +3563,7 @@
         if (skippedDupe) reportBits.push(skippedDupe + ' skipped (duplicate hostname)');
         if (defaultedType) reportBits.push(defaultedType + ' defaulted to switch');
         if (defaultedStatus) reportBits.push(defaultedStatus + ' defaulted to online');
+        if (skippedIf) reportBits.push(skippedIf + ' bad interface entries skipped');
         var report = reportBits.length ? ' (' + reportBits.join('; ') + ')' : '';
         if (!imported.length) {
           showToast('CSV import: no usable rows' + report + '.');
@@ -4824,6 +4907,22 @@
         return neighbors;
       }
 
+      // Records on OTHER devices whose peer is this one (lets a link be traced from either end)
+      function getInboundInterfaces(asset) {
+        var found = [];
+        var self = String(asset.hostname || '').trim().toLowerCase();
+        if (!self) return found;
+        for (var i = 0; i < appState.assets.length; i++) {
+          var other = appState.assets[i];
+          if (other.id === asset.id) continue;
+          var list = Array.isArray(other.interfaces) ? other.interfaces : [];
+          for (var j = 0; j < list.length; j++) {
+            if (String(list[j].peer || '').trim().toLowerCase() === self) found.push({ asset: other, entry: list[j] });
+          }
+        }
+        return found;
+      }
+
       function renderInspector() {
         var box = document.getElementById('inspector-content');
         clearElement(box);
@@ -4964,6 +5063,37 @@
         }
         box.appendChild(paths);
 
+        // Interfaces: this device's records plus records on other devices pointing here
+        var myIfs = Array.isArray(selected.interfaces) ? selected.interfaces : [];
+        var inboundIfs = getInboundInterfaces(selected);
+        if (myIfs.length || inboundIfs.length) {
+          var ifTitle = document.createElement('div');
+          ifTitle.className = 'section-label';
+          ifTitle.textContent = 'Interfaces';
+          box.appendChild(ifTitle);
+          var ifList = document.createElement('div');
+          for (var fi = 0; fi < myIfs.length; fi++) {
+            var outLine = document.createElement('div');
+            outLine.className = 'mono';
+            outLine.style.fontSize = '0.74rem';
+            outLine.style.color = 'var(--text-secondary)';
+            outLine.textContent = myIfs[fi].peer
+              ? myIfs[fi].name + ' → ' + myIfs[fi].peer + ' : ' + (myIfs[fi].peerInterface || '?')
+              : myIfs[fi].name + ' (no peer recorded)';
+            ifList.appendChild(outLine);
+          }
+          for (var bi = 0; bi < inboundIfs.length; bi++) {
+            var inLine = document.createElement('div');
+            inLine.className = 'mono';
+            inLine.style.fontSize = '0.74rem';
+            inLine.style.color = 'var(--text-secondary)';
+            inLine.textContent = '← ' + inboundIfs[bi].asset.hostname + ' : ' + inboundIfs[bi].entry.name +
+              ' → ' + (inboundIfs[bi].entry.peerInterface || 'here');
+            ifList.appendChild(inLine);
+          }
+          box.appendChild(ifList);
+        }
+
         if (selected.notes) {
           var noteEl = document.createElement('div');
           noteEl.className = 'inspector-notes';
@@ -4983,7 +5113,8 @@
           var combinedUplinks = getCombinedUplinkDisplay(a);
           var haystack = [
             a.hostname, a.ip, a.mac, a.vlan, a.location,
-            a.os, a.specs, a.owner, a.notes, combinedUplinks
+            a.os, a.specs, a.owner, a.notes, combinedUplinks,
+            encodeInterfaces(a.interfaces)
           ].join(' ').toLowerCase();
 
           return haystack.indexOf(q) !== -1;
@@ -5469,6 +5600,7 @@
           document.getElementById('field-vlan').value = asset.vlan || '';
           document.getElementById('field-parent').value = asset.parentId || '';
           document.getElementById('field-additional-uplinks').value = asset.additionalUplinks || '';
+          document.getElementById('field-interfaces').value = encodeInterfaces(asset.interfaces, '\n');
           document.getElementById('field-location').value = asset.location || '';
           document.getElementById('field-os').value = asset.os || '';
           document.getElementById('field-specs').value = asset.specs || '';
@@ -5557,12 +5689,24 @@
           return;
         }
 
+        var ifParsed = parseInterfaceEntries(document.getElementById('field-interfaces').value);
+        if (ifParsed.errors.length) {
+          showToast('Interfaces line ' + ifParsed.errors[0].line + ': ' + ifParsed.errors[0].reason + '.');
+          document.getElementById('field-interfaces').focus();
+          return;
+        }
+        record.interfaces = ifParsed.entries;
+
         if (existing) {
           if (typeof existing.posX === 'number') record.posX = existing.posX;
           if (typeof existing.posY === 'number') record.posY = existing.posY;
           var changed = false;
           for (var key in record) {
             if (key === 'posX' || key === 'posY') continue;
+            if (key === 'interfaces') {
+              if (canonicalInterfaces(existing.interfaces) !== canonicalInterfaces(record.interfaces)) { changed = true; break; }
+              continue;
+            }
             if ((existing[key] === undefined ? '' : existing[key]) !== record[key]) { changed = true; break; }
           }
           if (!changed) {
@@ -5571,6 +5715,7 @@
             return;
           }
           if (existing.hostname !== record.hostname) rewriteUplinkTokens(existing.hostname, record.hostname);
+          if (existing.hostname !== record.hostname) rewriteInterfacePeers(existing.hostname, record.hostname);
           for (var i = 0; i < appState.assets.length; i++) {
             if (appState.assets[i].id === id) {
               record = Object.assign({}, appState.assets[i], record);
@@ -5617,6 +5762,23 @@
         }
       }
 
+      // Keeps interface peer names pointing at the right device across renames
+      // (newName) and deletes (newName null clears the peer, keeping the local record)
+      function rewriteInterfacePeers(oldName, newName) {
+        var target = String(oldName || '').trim().toLowerCase();
+        if (!target) return;
+        for (var i = 0; i < appState.assets.length; i++) {
+          var list = appState.assets[i].interfaces;
+          if (!Array.isArray(list)) continue;
+          for (var j = 0; j < list.length; j++) {
+            if (String(list[j].peer || '').trim().toLowerCase() === target) {
+              if (newName === null) { list[j].peer = ''; list[j].peerInterface = ''; }
+              else list[j].peer = newName;
+            }
+          }
+        }
+      }
+
       function deleteAsset(assetId) {
         var target = findAssetById(assetId);
         if (!target) return;
@@ -5632,6 +5794,7 @@
           }
         }
         rewriteUplinkTokens(target.hostname, null);
+        rewriteInterfacePeers(target.hostname, null);
         if (appState.selectedAssetId === assetId) appState.selectedAssetId = null;
 
         markStateModified();
