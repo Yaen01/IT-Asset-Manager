@@ -379,6 +379,17 @@
       border-color: var(--border-subtle);
     }
 
+    /* Classification banner: sensitivity marking, top + bottom of page */
+    .classification-banner {
+      padding: 6px 12px;
+      text-align: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      letter-spacing: 0.12em;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
     /* Visible keyboard focus everywhere (WCAG 2.4.11) */
     :focus-visible {
       outline: 2px solid var(--accent-primary);
@@ -1343,6 +1354,7 @@
        No asset data is kept in the browser. IndexedDB holds only the data file's location.
        All data lives in a separate .json file that you open from this page.
        ========================================================================= -->
+  <div id="classification-banner-top" class="classification-banner" hidden></div>
   <div id="unsaved-banner" class="unsaved-banner" role="status">
     <span>
       <strong>Unsaved File Changes:</strong> Browser storage is disabled for team sharing. Save changes back into the <code>.json</code> data file (<strong>Ctrl+S</strong>) before closing or distributing to your team.
@@ -1374,6 +1386,14 @@
     </div>
 
     <div class="topbar-actions">
+      <select id="classification-select" class="select" aria-label="Classification banner" title="Show a classification banner for this inventory (saved in the data file)">
+        <option value="none">No banner</option>
+        <option value="unclassified">UNCLASSIFIED</option>
+        <option value="cui">CUI</option>
+        <option value="confidential">CONFIDENTIAL</option>
+        <option value="secret">SECRET</option>
+        <option value="topsecret">TOP SECRET/SCI</option>
+      </select>
       <button type="button" id="btn-add-asset" class="btn btn-primary">+ Add Asset</button>
       <button type="button" id="btn-save-data" class="btn btn-save-file" title="Write all server &amp; network data into the .json data file (Ctrl+S / Cmd+S)">
         Save to JSON File (Ctrl+S)
@@ -1519,6 +1539,7 @@
       </div>
     </section>
   </main>
+  <div id="classification-banner-bottom" class="classification-banner" hidden></div>
 
   <!-- Add / Edit Asset Modal (Supports Multi-Path CN/CDN Uplinks & Peer Interconnects) -->
   <div id="asset-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -2084,6 +2105,43 @@
         return base;
       }
 
+      var CLASSIFICATION_LEVELS = {
+        none: null,
+        unclassified: { label: 'UNCLASSIFIED', bg: '#007a33', fg: '#ffffff' },
+        cui: { label: 'CUI', bg: '#007a33', fg: '#ffffff' },
+        confidential: { label: 'CONFIDENTIAL', bg: '#0033a0', fg: '#ffffff' },
+        secret: { label: 'SECRET', bg: '#c8102e', fg: '#ffffff' },
+        topsecret: { label: 'TOP SECRET/SCI', bg: '#ffcd00', fg: '#000000' }
+      };
+
+      // Shows/hides the top + bottom sensitivity banners and tints the selector itself
+      function applyClassification() {
+        var level = CLASSIFICATION_LEVELS[appState.classification];
+        var show = Boolean(level);
+        var top = document.getElementById('classification-banner-top');
+        var bottom = document.getElementById('classification-banner-bottom');
+        var sel = document.getElementById('classification-select');
+        top.hidden = !show;
+        bottom.hidden = !show;
+        if (show) {
+          top.textContent = level.label;
+          bottom.textContent = level.label;
+          top.style.backgroundColor = level.bg;
+          bottom.style.backgroundColor = level.bg;
+          top.style.color = level.fg;
+          bottom.style.color = level.fg;
+          sel.value = appState.classification;
+          sel.style.backgroundColor = level.bg;
+          sel.style.color = level.fg;
+          sel.style.borderColor = level.bg;
+        } else {
+          sel.value = 'none';
+          sel.style.backgroundColor = '';
+          sel.style.color = '';
+          sel.style.borderColor = '';
+        }
+      }
+
       var TIER_LABELS = {
         0: 'TIER 0 • CORE SPINE (CN / EDGE)',
         1: 'TIER 1 • CORE DISTRIBUTION MESH (CDN)',
@@ -2475,6 +2533,7 @@
       var appState = {
         theme: 'dark',
         layoutMode: 'hierarchy',
+        classification: 'none',
         lastSaved: '',
         updatedBy: '',
         assets: [],
@@ -2640,6 +2699,7 @@
       function showLoadedState(keepView) {
         document.getElementById('input-updated-by').value = getCachedUser();
         document.getElementById('topo-layout').value = appState.layoutMode;
+        applyClassification();
         updateFileHeaderMeta();
         updateSyncIndicator();
         graphState.nodes = {};
@@ -2653,16 +2713,18 @@
         var parsed = parseDataFileText(text); // throws before anything changes
         var selected = appState.selectedAssetId;
         loadedExtra = Object.assign({}, parsed);
-        ['theme', 'layoutMode', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'].forEach(function (k) {
+        ['theme', 'layoutMode', 'classification', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'].forEach(function (k) {
           delete loadedExtra[k];
         });
         loadedText = text;
         fileTheme = parsed.theme === 'light' ? 'light' : 'dark';
         appState.layoutMode = parsed.layoutMode === 'location' ? 'location' : 'hierarchy';
+        appState.classification = CLASSIFICATION_LEVELS[parsed.classification] ? parsed.classification : 'none';
         appState.lastSaved = parsed.lastSaved || '';
         appState.updatedBy = parsed.updatedBy || '';
         appState.assets = normalizeLoadedAssets(parsed.assets);
         lastSnapshot = snapshotAssets();
+        lastClassification = appState.classification;
         undoSnapshot = null;
         appState.selectedAssetId = keepView && findAssetById(selected) ? selected : null;
         appState.isDirty = false;
@@ -2675,6 +2737,8 @@
         loadedExtra = {};
         appState.lastSaved = '';
         appState.updatedBy = '';
+        appState.classification = 'none';
+        lastClassification = 'none';
         appState.assets = [];
         lastSnapshot = [];
         undoSnapshot = null;
@@ -2745,6 +2809,7 @@
         var payload = Object.assign({
           theme: fileTheme,
           layoutMode: appState.layoutMode,
+          classification: appState.classification,
           lastSaved: nowIso,
           updatedBy: author,
           assets: appState.assets
@@ -2759,6 +2824,7 @@
          ======================================================================= */
       var LOG_FILE_ID = 'it-assets-log';
       var logWarning = ''; // sticky pill warning until a log write succeeds
+      var lastClassification = 'none'; // file-level baseline for the change log
       var LOG_FIELDS = ['hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId',
         'additionalUplinks', 'location', 'os', 'specs', 'owner', 'notes'];
       var lastSnapshot = []; // assets as of the last save or load, for diffing
@@ -2951,8 +3017,12 @@
           var logged = 0;
           if (changeCount === countAtSave) {
             var entries = buildLogEntries(diffAssets(lastSnapshot, appState.assets), nowIso, author);
+            if (lastClassification !== appState.classification) {
+              entries.push({ ts: nowIso, by: author, action: 'classification', from: lastClassification, to: appState.classification });
+            }
             if (!entries.length || await appendLogEntries(entries)) {
               lastSnapshot = snapshotAssets();
+              lastClassification = appState.classification;
               logged = entries.length;
             }
           }
@@ -5612,6 +5682,12 @@
 
         document.getElementById('btn-theme-toggle').addEventListener('click', function () {
           window.AppTheme.toggle();
+        });
+
+        document.getElementById('classification-select').addEventListener('change', function () {
+          appState.classification = this.value;
+          applyClassification();
+          markStateModified();
         });
 
         // CSV Export & Import
