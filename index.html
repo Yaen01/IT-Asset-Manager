@@ -1271,6 +1271,17 @@
       gap: 10px;
     }
 
+    .wire-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .wire-input {
+      flex: 1;
+      min-width: 0;
+    }
+
     /* Toast Notification */
     .toast-container {
       position: fixed;
@@ -1622,6 +1633,33 @@
         <div class="modal-footer">
           <button type="button" id="btn-cancel-modal" class="btn">Cancel</button>
           <button type="submit" class="btn btn-primary">Apply to Inventory</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="wire-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wire-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="wire-modal-title" class="panel-title">Edit interfaces</h3>
+        <button type="button" id="btn-wire-close" class="btn btn-sm">Close (Esc)</button>
+      </div>
+      <form id="wire-form">
+        <div class="modal-body">
+          <div class="form-group full-width">
+            <div class="form-label" id="wire-side-a-label"></div>
+            <div id="wire-rows-a"></div>
+            <button type="button" id="btn-wire-add-a" class="btn btn-sm">+ Add interface</button>
+          </div>
+          <div class="form-group full-width">
+            <div class="form-label" id="wire-side-b-label"></div>
+            <div id="wire-rows-b"></div>
+            <button type="button" id="btn-wire-add-b" class="btn btn-sm">+ Add interface</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-wire-cancel" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Interfaces</button>
         </div>
       </form>
     </div>
@@ -3609,6 +3647,7 @@
         lastMouseX: 0,
         lastMouseY: 0,
         hoveredNodeId: null,
+        selectedLink: null,
         pulsePhase: 0
       };
 
@@ -4219,12 +4258,80 @@
         return { x: x2, y: midY + (y2 - midY) * r3 };
       }
 
+      // Endpoint/control geometry of a mesh arc, shared by drawing, packets, hit tests, labels
+      function meshArcGeometry(src, tgt) {
+        var cfg = TOPOLOGY_CONFIG;
+        if (Math.abs(src.y - tgt.y) < 35) {
+          var sx = src.x < tgt.x ? src.x + cfg.nodeCardHalfW : src.x - cfg.nodeCardHalfW;
+          var tx = src.x < tgt.x ? tgt.x - cfg.nodeCardHalfW : tgt.x + cfg.nodeCardHalfW;
+          return { sx: sx, sy: src.y, tx: tx, ty: tgt.y,
+            cx: (sx + tx) / 2, cy: src.y - Math.min(46, Math.max(22, Math.abs(tx - sx) * 0.12)) };
+        }
+        return { sx: src.x, sy: src.y + cfg.nodeCardHalfH, tx: tgt.x, ty: tgt.y - cfg.nodeCardHalfH,
+          cx: (src.x + tgt.x) / 2 + (tgt.x > src.x ? -18 : 18),
+          cy: (src.y + cfg.nodeCardHalfH + tgt.y - cfg.nodeCardHalfH) / 2 };
+      }
+
+      function orthogonalBusGeometry(src, tgt) {
+        var startY = src.y + TOPOLOGY_CONFIG.nodeCardHalfH;
+        var endY = tgt.y - TOPOLOGY_CONFIG.nodeCardHalfH;
+        return { x1: src.x, y1: startY, midY: startY + (endY - startY) * 0.44, x2: tgt.x, y2: endY };
+      }
+
+      // Point at fraction t along a link's drawn path (packets, hit tests, labels share it)
+      function linkPointAt(link, src, tgt, t, layoutMode) {
+        var isMeshLink = link.kind === 'peer_mesh' || link.kind === 'uplink_mesh';
+        if (layoutMode === 'hierarchy' && !isMeshLink) {
+          var o = orthogonalBusGeometry(src, tgt);
+          return pointAlongOrthogonalBus(o.x1, o.y1, o.midY, o.x2, o.y2, t);
+        }
+        if (isMeshLink) {
+          var m = meshArcGeometry(src, tgt);
+          return pointOnQuadratic(m.sx, m.sy, m.cx, m.cy, m.tx, m.ty, t);
+        }
+        return { x: src.x + (tgt.x - src.x) * t, y: src.y + (tgt.y - src.y) * t };
+      }
+
+      // Shortest world-space distance from a point to a link's drawn path
+      function linkHitDistance(link, src, tgt, wx, wy, layoutMode) {
+        var best = Infinity;
+        for (var i = 0; i <= 24; i++) {
+          var p = linkPointAt(link, src, tgt, i / 24, layoutMode);
+          var d = Math.hypot(wx - p.x, wy - p.y);
+          if (d < best) best = d;
+        }
+        return best;
+      }
+
+      function formatWireSideLabel(entries) {
+        if (!entries.length) return '';
+        var s = entries.map(function (e) { return e.name; }).join(',');
+        return s.length > 22 ? s.slice(0, 21) + '...' : s;
+      }
+
+      function drawWireLabel(c, x, y, text, isLight) {
+        if (!text) return;
+        c.save();
+        c.font = '600 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        var w = c.measureText(text).width + 10;
+        c.fillStyle = isLight ? 'rgba(255,255,255,0.94)' : 'rgba(9,13,22,0.94)';
+        c.fillRect(x - w / 2, y - 8, w, 16);
+        c.fillStyle = isLight ? '#0f172a' : '#e6eef8';
+        c.fillText(text, x, y + 0.5);
+        c.restore();
+      }
+
       function renderTopology() {
         var rect = canvas.getBoundingClientRect();
         ctx.clearRect(0, 0, rect.width, rect.height);
 
         var isLight = appState.theme === 'light';
         var focusId = graphState.hoveredNodeId || appState.selectedAssetId;
+        if (graphState.selectedLink && (!graphState.nodes[graphState.selectedLink.a] || !graphState.nodes[graphState.selectedLink.b])) {
+          graphState.selectedLink = null;
+        }
 
         // Determine set of connected neighbor nodes when focusing/selecting a device
         var connectedNeighbors = {};
@@ -4333,7 +4440,10 @@
           var tgt = graphState.nodes[link.targetId];
           if (!src || !tgt) continue;
 
-          var isLinkFocused = focusId && (link.sourceId === focusId || link.targetId === focusId);
+          var linkSel = graphState.selectedLink;
+          var isLinkFocused = (focusId && (link.sourceId === focusId || link.targetId === focusId)) ||
+            Boolean(linkSel && ((link.sourceId === linkSel.a && link.targetId === linkSel.b) ||
+              (link.sourceId === linkSel.b && link.targetId === linkSel.a)));
           var isMeshLink = link.kind === 'peer_mesh' || link.kind === 'uplink_mesh';
 
           if (isMeshLink && !appState.showAllMeshLinks && !isLinkFocused) {
@@ -4387,7 +4497,7 @@
             ctx.stroke();
 
             if (appState.animatePackets && !isBroken) {
-              pktPos = pointAlongOrthogonalBus(src.x, startY, midY, tgt.x, endY, link.packetOffset);
+              pktPos = linkPointAt(link, src, tgt, link.packetOffset, appState.layoutMode);
             }
           } else if (isMeshLink) {
             // Smooth Architectural Arc for CN<->CN Core Trunk, CDN<->CDN Peers, & Cross-Homed CN<->CDN Uplinks
@@ -4417,7 +4527,7 @@
             ctx.stroke();
 
             if (appState.animatePackets && !isBroken) {
-              pktPos = pointOnQuadratic(sx, sy, ctrlX, ctrlY, tx, ty, link.packetOffset);
+              pktPos = linkPointAt(link, src, tgt, link.packetOffset, appState.layoutMode);
             }
           } else {
             ctx.beginPath();
@@ -4426,14 +4536,19 @@
             ctx.stroke();
 
             if (appState.animatePackets && !isBroken) {
-              pktPos = {
-                x: src.x + (tgt.x - src.x) * link.packetOffset,
-                y: src.y + (tgt.y - src.y) * link.packetOffset
-              };
+              pktPos = linkPointAt(link, src, tgt, link.packetOffset, appState.layoutMode);
             }
           }
 
           ctx.setLineDash([]);
+
+          if (isLinkFocused) {
+            var pairIfs = getLinkInterfaces(link.sourceId, link.targetId);
+            var posA = linkPointAt(link, src, tgt, 0.14, appState.layoutMode);
+            var posB = linkPointAt(link, src, tgt, 0.86, appState.layoutMode);
+            drawWireLabel(ctx, posA.x, posA.y, formatWireSideLabel(pairIfs.aSide), isLight);
+            drawWireLabel(ctx, posB.x, posB.y, formatWireSideLabel(pairIfs.bSide), isLight);
+          }
 
           if (pktPos) {
             ctx.beginPath();
@@ -4501,6 +4616,28 @@
         return null;
       }
 
+      function findLinkAtScreenPos(sx, sy) {
+        var world = screenToWorld(sx, sy);
+        var focusId = graphState.hoveredNodeId || appState.selectedAssetId;
+        var best = null, bestDist = Infinity;
+        for (var i = 0; i < graphState.links.length; i++) {
+          var link = graphState.links[i];
+          var src = graphState.nodes[link.sourceId];
+          var tgt = graphState.nodes[link.targetId];
+          if (!src || !tgt) continue;
+          var isMeshLink = link.kind === 'peer_mesh' || link.kind === 'uplink_mesh';
+          var linkSel = graphState.selectedLink;
+          var isLinkFocused = (focusId && (link.sourceId === focusId || link.targetId === focusId)) ||
+            Boolean(linkSel && ((link.sourceId === linkSel.a && link.targetId === linkSel.b) ||
+              (link.sourceId === linkSel.b && link.targetId === linkSel.a)));
+          if (isMeshLink && !appState.showAllMeshLinks && !isLinkFocused) continue; // not drawn
+          var d = linkHitDistance(link, src, tgt, world.x, world.y, appState.layoutMode);
+          if (d < bestDist) { bestDist = d; best = link; }
+        }
+        if (best && bestDist * graphState.zoom <= 10) return best;
+        return null;
+      }
+
       function setupCanvasInteractions() {
         canvas.addEventListener('mousedown', function (e) {
           if (e.button !== 0) return; // left button only: right/middle clicks keep their browser behavior
@@ -4515,11 +4652,18 @@
           var hit = findNodeAtScreenPos(sx, sy);
           if (hit) {
             graphState.draggingNodeId = hit.id;
+            graphState.selectedLink = null;
             appState.selectedAssetId = hit.id;
             renderInspector();
             highlightSelectedTableRow();
           } else {
-            graphState.isPanning = true;
+            var wire = findLinkAtScreenPos(sx, sy);
+            if (wire) {
+              graphState.selectedLink = { a: wire.sourceId, b: wire.targetId };
+              openWireModal(wire.sourceId, wire.targetId);
+            } else {
+              graphState.isPanning = true;
+            }
           }
         });
 
@@ -4558,7 +4702,7 @@
           if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
             var hover = findNodeAtScreenPos(sx, sy);
             graphState.hoveredNodeId = hover ? hover.id : null;
-            canvas.style.cursor = hover ? 'pointer' : 'grab';
+            canvas.style.cursor = hover ? 'pointer' : (findLinkAtScreenPos(sx, sy) ? 'pointer' : 'grab');
           } else {
             graphState.hoveredNodeId = null;
           }
@@ -4567,12 +4711,13 @@
         window.addEventListener('mouseup', function (e) {
           // A click on empty map space (not a drag to pan) clears the selection
           // and its highlighted connections.
-          if (graphState.isPanning && appState.selectedAssetId) {
+          if (graphState.isPanning && (appState.selectedAssetId || graphState.selectedLink)) {
             var rect = canvas.getBoundingClientRect();
             var moved = Math.hypot(e.clientX - rect.left - graphState.pointerDownX,
               e.clientY - rect.top - graphState.pointerDownY);
             if (moved <= 4) {
               appState.selectedAssetId = null;
+              graphState.selectedLink = null;
               renderInspector();
               highlightSelectedTableRow();
             }
@@ -4921,6 +5066,20 @@
           }
         }
         return found;
+      }
+
+      // Interface records on EITHER end describing the A<->B connection
+      function getLinkInterfaces(idA, idB) {
+        var a = findAssetById(idA), b = findAssetById(idB);
+        function side(asset, other) {
+          if (!asset || !other) return [];
+          var self = String(other.hostname || '').trim().toLowerCase();
+          if (!self) return [];
+          return (Array.isArray(asset.interfaces) ? asset.interfaces : []).filter(function (e) {
+            return String(e.peer || '').trim().toLowerCase() === self;
+          });
+        }
+        return { aSide: side(a, b), bSide: side(b, a) };
       }
 
       function renderInspector() {
@@ -5636,8 +5795,11 @@
 
       function trapModalTab(e) {
         if (e.key !== 'Tab') return;
-        var backdrop = document.getElementById('asset-modal-backdrop');
-        if (!backdrop.classList.contains('open')) return;
+        var assetBackdrop = document.getElementById('asset-modal-backdrop');
+        var wireBackdrop = document.getElementById('wire-modal-backdrop');
+        var backdrop = assetBackdrop.classList.contains('open') ? assetBackdrop
+          : (wireBackdrop.classList.contains('open') ? wireBackdrop : null);
+        if (!backdrop) return;
         var focusables = backdrop.querySelectorAll('button, input, select, textarea');
         var list = [];
         for (var i = 0; i < focusables.length; i++) {
@@ -5652,6 +5814,116 @@
       function closeAssetModal() {
         document.getElementById('asset-modal-backdrop').classList.remove('open');
         setModalInert(false);
+        if (modalOpener && modalOpener.focus) modalOpener.focus();
+        modalOpener = null;
+      }
+
+      var wireModalPair = null;
+
+      function addWireRow(containerId, local, remote, peerName) {
+        var container = document.getElementById(containerId);
+        if (container.querySelectorAll('.wire-row').length >= 12) {
+          showToast('At most 12 interfaces per side here; use the asset form for more.');
+          return;
+        }
+        var row = document.createElement('div');
+        row.className = 'wire-row';
+        var localInput = document.createElement('input');
+        localInput.type = 'text';
+        localInput.className = 'input wire-input';
+        localInput.placeholder = 'Local (e.g. xe-0/0/1)';
+        localInput.value = local || '';
+        localInput.setAttribute('aria-label', 'Local interface');
+        var remoteInput = document.createElement('input');
+        remoteInput.type = 'text';
+        remoteInput.className = 'input wire-input';
+        remoteInput.placeholder = 'Remote on ' + peerName + ' (optional)';
+        remoteInput.value = remote || '';
+        remoteInput.setAttribute('aria-label', 'Remote interface on ' + peerName);
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn btn-sm btn-danger';
+        del.textContent = '×';
+        del.title = 'Remove this interface';
+        del.setAttribute('aria-label', 'Remove this interface');
+        del.addEventListener('click', function () { row.remove(); });
+        row.appendChild(localInput);
+        row.appendChild(remoteInput);
+        row.appendChild(del);
+        container.appendChild(row);
+      }
+
+      function openWireModal(idA, idB) {
+        var a = findAssetById(idA), b = findAssetById(idB);
+        if (!a || !b) return;
+        wireModalPair = { a: a.id, b: b.id };
+        document.getElementById('wire-modal-title').textContent = 'Interfaces: ' + a.hostname + ' / ' + b.hostname;
+        document.getElementById('wire-side-a-label').textContent = a.hostname + ' side';
+        document.getElementById('wire-side-b-label').textContent = b.hostname + ' side';
+        var rowsA = document.getElementById('wire-rows-a');
+        var rowsB = document.getElementById('wire-rows-b');
+        while (rowsA.firstChild) rowsA.removeChild(rowsA.firstChild);
+        while (rowsB.firstChild) rowsB.removeChild(rowsB.firstChild);
+        var pair = getLinkInterfaces(a.id, b.id);
+        var i;
+        for (i = 0; i < pair.aSide.length; i++) addWireRow('wire-rows-a', pair.aSide[i].name, pair.aSide[i].peerInterface, b.hostname);
+        if (!pair.aSide.length) addWireRow('wire-rows-a', '', '', b.hostname);
+        for (i = 0; i < pair.bSide.length; i++) addWireRow('wire-rows-b', pair.bSide[i].name, pair.bSide[i].peerInterface, a.hostname);
+        if (!pair.bSide.length) addWireRow('wire-rows-b', '', '', a.hostname);
+        modalOpener = document.activeElement;
+        document.getElementById('wire-modal-backdrop').classList.add('open');
+        setModalInert(true);
+        var firstInput = rowsA.querySelector('input');
+        if (firstInput) firstInput.focus();
+      }
+
+      function collectWireRows(containerId, peerName) {
+        var rows = document.getElementById(containerId).querySelectorAll('.wire-row');
+        var out = [];
+        for (var i = 0; i < rows.length; i++) {
+          var inputs = rows[i].querySelectorAll('input');
+          var local = inputs[0].value.trim();
+          if (!local) continue;
+          out.push({ name: local, peer: peerName, peerInterface: inputs[1].value.trim() });
+        }
+        return out;
+      }
+
+      function replacePeerEntries(list, peerName, fresh) {
+        var target = String(peerName).trim().toLowerCase();
+        var kept = (Array.isArray(list) ? list : []).filter(function (e) {
+          return String(e.peer || '').trim().toLowerCase() !== target;
+        });
+        return kept.concat(normalizeInterfaces(fresh));
+      }
+
+      function saveWireModal(e) {
+        if (e) e.preventDefault();
+        if (!wireModalPair) return;
+        var a = findAssetById(wireModalPair.a);
+        var b = findAssetById(wireModalPair.b);
+        if (!a || !b) { closeWireModal(); return; }
+        var newA = replacePeerEntries(a.interfaces, b.hostname, collectWireRows('wire-rows-a', b.hostname));
+        var newB = replacePeerEntries(b.interfaces, a.hostname, collectWireRows('wire-rows-b', a.hostname));
+        if (canonicalInterfaces(a.interfaces) === canonicalInterfaces(newA) &&
+            canonicalInterfaces(b.interfaces) === canonicalInterfaces(newB)) {
+          closeWireModal();
+          showToast('No interface changes.');
+          return;
+        }
+        a.interfaces = newA;
+        b.interfaces = newB;
+        markStateModified();
+        rebuildTopologyGraph(false);
+        refreshAllViews();
+        closeWireModal();
+        showToast('Updated interfaces for ' + a.hostname + ' / ' + b.hostname + '. Press Ctrl+S to save.');
+      }
+
+      function closeWireModal() {
+        document.getElementById('wire-modal-backdrop').classList.remove('open');
+        setModalInert(false);
+        wireModalPair = null;
         if (modalOpener && modalOpener.focus) modalOpener.focus();
         modalOpener = null;
       }
@@ -5823,6 +6095,17 @@
         document.getElementById('btn-close-modal').addEventListener('click', closeAssetModal);
         document.getElementById('btn-cancel-modal').addEventListener('click', closeAssetModal);
         document.getElementById('asset-form').addEventListener('submit', saveAssetFromForm);
+        document.getElementById('btn-wire-close').addEventListener('click', closeWireModal);
+        document.getElementById('btn-wire-cancel').addEventListener('click', closeWireModal);
+        document.getElementById('wire-form').addEventListener('submit', saveWireModal);
+        document.getElementById('btn-wire-add-a').addEventListener('click', function () {
+          var b = wireModalPair && findAssetById(wireModalPair.b);
+          addWireRow('wire-rows-a', '', '', b ? b.hostname : '');
+        });
+        document.getElementById('btn-wire-add-b').addEventListener('click', function () {
+          var a = wireModalPair && findAssetById(wireModalPair.a);
+          addWireRow('wire-rows-b', '', '', a ? a.hostname : '');
+        });
 
         document.getElementById('btn-save-data').addEventListener('click', saveDataFile);
         document.getElementById('btn-banner-save').addEventListener('click', saveDataFile);
@@ -5835,7 +6118,8 @@
             e.preventDefault();
             undoLastChange();
           } else if (e.key === 'Escape') {
-            closeAssetModal();
+            if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
+            else closeAssetModal();
           }
         });
 
