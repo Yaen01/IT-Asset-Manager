@@ -1830,6 +1830,22 @@
     }
   }
 
+  /* Deletes our own backup copies older than 30 days; anything else is left alone. */
+  async function pruneOldBackups(backups) {
+    try {
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const stale = [];
+      for await (const entry of backups.keys()) {
+        const m = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.json$/.exec(entry);
+        if (!m || !FILES.includes(m[1])) continue;
+        if (new Date(Number(m[2]), Number(m[3]) - 1, Number(m[4])).getTime() < cutoff) stale.push(entry);
+      }
+      for (const old of stale) {
+        try { await backups.removeEntry(old); } catch (e) { /* keep going */ }
+      }
+    } catch (e) { /* pruning must never break the backup itself */ }
+  }
+
   async function copyDataFiles(directory, day) {
     const backups = await directory.getDirectoryHandle("backups", { create: true });
     let complete = true;
@@ -1844,6 +1860,7 @@
       await stream.write(text);
       await stream.close();
     }
+    await pruneOldBackups(backups);
     return complete;
   }
 
@@ -2562,6 +2579,7 @@
         appState.updatedBy = parsed.updatedBy || '';
         appState.assets = normalizeLoadedAssets(parsed.assets);
         lastSnapshot = snapshotAssets();
+        undoSnapshot = null;
         appState.selectedAssetId = keepView && findAssetById(selected) ? selected : null;
         appState.isDirty = false;
         appState.dataLoaded = true;
@@ -2575,6 +2593,7 @@
         appState.updatedBy = '';
         appState.assets = [];
         lastSnapshot = [];
+        undoSnapshot = null;
         appState.selectedAssetId = null;
         appState.isDirty = false;
         appState.dataLoaded = true;
@@ -2655,6 +2674,7 @@
          file beside it-assets.json. The name is kept in this browser only.
          ======================================================================= */
       var LOG_FILE_ID = 'it-assets-log';
+      var logWarning = ''; // sticky pill warning until a log write succeeds
       var LOG_FIELDS = ['hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId',
         'additionalUplinks', 'location', 'os', 'specs', 'owner', 'notes'];
       var lastSnapshot = []; // assets as of the last save or load, for diffing
@@ -2727,17 +2747,50 @@
             try {
               log = JSON.parse(text);
             } catch (e) {
+              logWarning = 'Change log not updated';
               showToast('Change log skipped: the log file is not valid JSON.');
+              updateSyncIndicator();
               return false;
             }
             if (!log || !Array.isArray(log.entries)) log = { assetFile: DATA_FILE_NAME, entries: [] };
           }
           for (var i = 0; i < entries.length; i++) log.entries.push(entries[i]);
+          if (log.entries.length > 500) log.entries = log.entries.slice(log.entries.length - 500);
           var result = await window.AppFiles.write(LOG_FILE_ID, JSON.stringify(log, null, 2) + '\n', text);
-          if (result.ok) return true;
+          if (result.ok) { logWarning = ''; return true; }
         }
+        logWarning = 'Change log not updated';
         showToast('Change log skipped: it changed while saving. The data itself was saved.');
+        updateSyncIndicator();
         return false;
+      }
+
+      function downloadFile(filename, text, mimeType) {
+        var blob = new Blob([text], { type: mimeType });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
+
+      // Best-effort one-line summary of a teammate's on-disk version for conflict dialogs
+      function describeDiskVersion(text) {
+        try {
+          var parsed = parseDataFileText(text);
+          var when = parsed.lastSaved ? ', saved ' + formatSavedTimestamp(parsed.lastSaved) : '';
+          var who = parsed.updatedBy ? ' by ' + parsed.updatedBy : '';
+          return parsed.assets.length + ' assets' + who + when;
+        } catch (e) {
+          return 'unreadable file';
+        }
+      }
+
+      function conflictBackupName() {
+        return 'it-asset-manager-backup-' + new Date().toISOString().slice(0, 16).replace(/:/g, '-') + '.json';
       }
 
       async function saveDataFile() {
@@ -2767,16 +2820,43 @@
           var result = await window.AppFiles.write(FILE_ID, content, loadedText);
           if (!result.ok) {
             var onDisk = (await window.AppFiles.read(FILE_ID)).text;
-            if (!window.confirm(DATA_FILE_NAME + ' has changed since you opened it ' +
-                '(a teammate or another editor saved it).\n\nOK = overwrite it with your version and lose ' +
-                'their changes.\nCancel = leave the file alone. Your edits stay here unsaved; use Export JSON ' +
-                'to keep a copy before using Revert Unsaved.')) {
-              return;
-            }
-            result = await window.AppFiles.write(FILE_ID, content, onDisk);
-            if (!result.ok) {
-              showToast('Not saved: the file changed again. Press Ctrl+S to retry.');
-              return;
+            if (onDisk === null) {
+              // Teammate deleted the file: recreate it below
+              result = await window.AppFiles.write(FILE_ID, content, null);
+              if (!result.ok) {
+                showToast('Not saved: the file changed again. Press Ctrl+S to retry.');
+                return;
+              }
+            } else {
+              var diskSummary = describeDiskVersion(onDisk);
+              if (window.confirm('Someone else saved ' + DATA_FILE_NAME + ' first.\n' +
+                  'On disk: ' + diskSummary + '\n' +
+                  'Yours: ' + appState.assets.length + ' assets with unsaved edits.\n\n' +
+                  'OK = download YOUR version as a backup, then load their version.\n' +
+                  'Cancel = keep your edits and choose what to do next.')) {
+                downloadFile(conflictBackupName(), JSON.stringify({
+                  exportedAt: nowIso,
+                  updatedBy: author,
+                  assets: appState.assets
+                }, null, 2), 'application/json');
+                try {
+                  applyDataText(onDisk, true);
+                } catch (loadErr) {
+                  showToast('Their version could not be loaded: ' + (loadErr && loadErr.message ? loadErr.message : 'invalid file.'));
+                  return;
+                }
+                showToast('Loaded their version. Your edits were downloaded as a backup.');
+                return;
+              }
+              if (!window.confirm('Overwrite ' + DATA_FILE_NAME + ' with YOUR ' + appState.assets.length +
+                  ' assets, losing their changes (' + diskSummary + ')?\n\nOK = overwrite. Cancel = do nothing.')) {
+                return;
+              }
+              result = await window.AppFiles.write(FILE_ID, content, onDisk);
+              if (!result.ok) {
+                showToast('Not saved: the file changed again. Press Ctrl+S to retry.');
+                return;
+              }
             }
           }
           loadedText = content;
@@ -2858,6 +2938,32 @@
         updateSyncIndicator();
       }
 
+      var undoSnapshot = null; // one-step undo for import-replace, Clear All, and delete
+
+      // Captures the inventory BEFORE a destructive op; Ctrl+Z restores it (still unsaved)
+      function pushUndo(label) {
+        undoSnapshot = {
+          assets: JSON.parse(JSON.stringify(appState.assets)),
+          selectedAssetId: appState.selectedAssetId,
+          label: label
+        };
+      }
+
+      function undoLastChange() {
+        if (!undoSnapshot) {
+          showToast('Nothing to undo.');
+          return;
+        }
+        appState.assets = undoSnapshot.assets;
+        appState.selectedAssetId = findAssetById(undoSnapshot.selectedAssetId) ? undoSnapshot.selectedAssetId : null;
+        showToast('Undid ' + undoSnapshot.label + '.');
+        undoSnapshot = null;
+        markStateModified();
+        rebuildTopologyGraph(true);
+        refreshAllViews();
+        setTimeout(fitViewToAllNodes, 60);
+      }
+
       function updateSyncIndicator() {
         var pill = document.getElementById('sync-pill');
         var text = document.getElementById('sync-text');
@@ -2880,6 +2986,10 @@
         if (syncWarning) {
           pill.classList.add('dirty');
           text.textContent = appState.isDirty ? 'Unsaved Edits - ' + syncWarning : syncWarning;
+        }
+        if (logWarning) {
+          pill.classList.add('dirty');
+          text.textContent += ' - ' + logWarning;
         }
         // The desktop asks before closing a window with unsaved edits
         if (window.parent !== window && reportedDirty !== appState.isDirty) {
@@ -2967,15 +3077,7 @@
           lines.push(row.join(','));
         }
 
-        var blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var link = document.createElement('a');
-        link.href = url;
-        link.download = 'master_asset_list_' + new Date().toISOString().slice(0, 10) + '.csv';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        downloadFile('master_asset_list_' + new Date().toISOString().slice(0, 10) + '.csv', lines.join('\r\n'), 'text/csv;charset=utf-8');
         showToast('Exported Excel-compatible MASTER_ASSET_LIST CSV.');
       }
 
@@ -3027,29 +3129,31 @@
         return rows;
       }
 
+      // Returns { value, recognized }: unrecognized labels fall back to switch and are reported
       function mapDeviceTypeFromCsv(label) {
         var norm = String(label || '').trim().toLowerCase();
         var keys = Object.keys(ASSET_CATEGORIES);
         for (var i = 0; i < keys.length; i++) {
           if (ASSET_CATEGORIES[keys[i]].label.toLowerCase() === norm || keys[i] === norm) {
-            return keys[i];
+            return { value: keys[i], recognized: true };
           }
         }
-        if (norm.indexOf('virtual workstation') !== -1 || norm.indexOf('vdi') !== -1) return 'virtual_workstation';
-        if (norm.indexOf('virtual') !== -1 || norm.indexOf('vm') !== -1) return 'virtual_server';
-        if (norm.indexOf('workstation') !== -1) return 'physical_workstation';
-        if (norm.indexOf('server') !== -1 || norm.indexOf('hypervisor') !== -1) return 'physical_server';
-        if (norm.indexOf('firewall') !== -1) return 'firewall';
-        if (norm.indexOf('router') !== -1) return 'router';
-        if (norm.indexOf('storage') !== -1 || norm.indexOf('san') !== -1 || norm.indexOf('nas') !== -1) return 'storage';
-        if (norm.indexOf('wireless') !== -1 || norm.indexOf('ap') !== -1) return 'access_point';
-        return 'switch';
+        if (norm.indexOf('virtual workstation') !== -1 || norm.indexOf('vdi') !== -1) return { value: 'virtual_workstation', recognized: true };
+        if (norm.indexOf('virtual') !== -1 || norm.indexOf('vm') !== -1) return { value: 'virtual_server', recognized: true };
+        if (norm.indexOf('workstation') !== -1) return { value: 'physical_workstation', recognized: true };
+        if (norm.indexOf('server') !== -1 || norm.indexOf('hypervisor') !== -1) return { value: 'physical_server', recognized: true };
+        if (norm.indexOf('firewall') !== -1) return { value: 'firewall', recognized: true };
+        if (norm.indexOf('router') !== -1) return { value: 'router', recognized: true };
+        if (norm.indexOf('storage') !== -1 || norm.indexOf('san') !== -1 || norm.indexOf('nas') !== -1) return { value: 'storage', recognized: true };
+        if (norm.indexOf('wireless') !== -1 || norm.indexOf('ap') !== -1) return { value: 'access_point', recognized: true };
+        return { value: 'switch', recognized: false };
       }
 
+      // Returns { value, recognized }: unrecognized labels fall back to online and are reported
       function mapStatusFromCsv(label) {
         var norm = String(label || '').trim().toLowerCase();
-        if (ASSET_STATUSES[norm]) return norm;
-        return 'online';
+        if (ASSET_STATUSES[norm]) return { value: norm, recognized: true };
+        return { value: 'online', recognized: false };
       }
 
       function importMasterCsvText(csvText) {
@@ -3085,20 +3189,31 @@
         var imported = [];
         var rawUplinksById = {};
         var hostToAsset = {};
+        var usedIds = {};
+        var skippedNoHost = 0, skippedDupe = 0, defaultedType = 0, defaultedStatus = 0;
 
         for (var r = 1; r < rows.length; r++) {
           var cells = rows[r];
           var hostname = (cells[iHost] || '').trim();
-          if (!hostname) continue;
+          if (!hostname) { skippedNoHost++; continue; }
+          if (hostToAsset[hostname.toLowerCase()]) { skippedDupe++; continue; }
 
-          var slug = hostname.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          var id = 'ast-' + slug + '-' + r;
+          var slug = hostname.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'row-' + r;
+          var id = 'ast-' + slug;
+          var suffix = 2;
+          while (usedIds[id]) { id = 'ast-' + slug + '-' + (suffix++); }
+          usedIds[id] = true;
+
+          var mappedType = mapDeviceTypeFromCsv(cells[iType]);
+          var mappedStatus = mapStatusFromCsv(cells[iStat]);
+          if (!mappedType.recognized) defaultedType++;
+          if (!mappedStatus.recognized) defaultedStatus++;
 
           var obj = {
             id: id,
             hostname: hostname,
-            category: mapDeviceTypeFromCsv(cells[iType]),
-            status: mapStatusFromCsv(cells[iStat]),
+            category: mappedType.value,
+            status: mappedStatus.value,
             ip: (cells[iIp] || '').trim(),
             mac: (cells[iMac] || '').trim(),
             vlan: (cells[iVlan] || '').trim(),
@@ -3196,13 +3311,25 @@
           }
         }
 
+        var reportBits = [];
+        if (skippedNoHost) reportBits.push(skippedNoHost + ' skipped (no hostname)');
+        if (skippedDupe) reportBits.push(skippedDupe + ' skipped (duplicate hostname)');
+        if (defaultedType) reportBits.push(defaultedType + ' defaulted to switch');
+        if (defaultedStatus) reportBits.push(defaultedStatus + ' defaulted to online');
+        var report = reportBits.length ? ' (' + reportBits.join('; ') + ')' : '';
+        if (!imported.length) {
+          showToast('CSV import: no usable rows' + report + '.');
+          return;
+        }
+        if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + imported.length + ' from CSV?' + report + '\n\nCtrl+Z undoes this.')) return;
+        pushUndo('CSV import');
         appState.assets = imported;
         appState.selectedAssetId = imported.length ? imported[0].id : null;
         markStateModified();
         rebuildTopologyGraph(true);
         refreshAllViews();
         setTimeout(fitViewToAllNodes, 60);
-        showToast('Imported ' + imported.length + ' assets with multi-path uplinks. Press Ctrl+S to save.');
+        showToast('Imported ' + imported.length + ' assets' + report + '. Press Ctrl+S to save.');
       }
 
       /* =======================================================================
@@ -5202,7 +5329,11 @@
         var dupeName = appState.assets.some(function (x) {
           return x.id !== record.id && String(x.hostname || '').trim().toLowerCase() === record.hostname.toLowerCase();
         });
-        if (dupeName) showToast('Warning: another asset already uses "' + record.hostname + '". Uplink links may resolve to the wrong device.');
+        if (dupeName) {
+          showToast('Another asset already uses "' + record.hostname + '". Hostnames must be unique.');
+          document.getElementById('field-hostname').focus();
+          return;
+        }
 
         if (existing) {
           if (typeof existing.posX === 'number') record.posX = existing.posX;
@@ -5217,6 +5348,7 @@
             closeAssetModal();
             return;
           }
+          if (existing.hostname !== record.hostname) rewriteUplinkTokens(existing.hostname, record.hostname);
           for (var i = 0; i < appState.assets.length; i++) {
             if (appState.assets[i].id === id) {
               record = Object.assign({}, appState.assets[i], record);
@@ -5237,25 +5369,53 @@
         closeAssetModal();
       }
 
+      // Keeps comma-separated uplink tokens pointing at the right device across renames
+      // (newName) and deletes (newName null drops the token); whole-token, case-insensitive
+      function rewriteUplinkTokens(oldName, newName) {
+        var target = String(oldName || '').trim().toLowerCase();
+        if (!target) return;
+        for (var i = 0; i < appState.assets.length; i++) {
+          var raw = appState.assets[i].additionalUplinks;
+          if (!raw) continue;
+          var parts = String(raw).split(',');
+          var kept = [], touched = false;
+          for (var p = 0; p < parts.length; p++) {
+            if (parts[p].trim().toLowerCase() === target) {
+              touched = true;
+              if (newName !== null) kept.push(newName);
+            } else {
+              kept.push(parts[p]);
+            }
+          }
+          if (touched) {
+            var clean = [];
+            for (var c = 0; c < kept.length; c++) { if (kept[c].trim()) clean.push(kept[c].trim()); }
+            appState.assets[i].additionalUplinks = clean.join(', ');
+          }
+        }
+      }
+
       function deleteAsset(assetId) {
         var target = findAssetById(assetId);
         if (!target) return;
 
-        var confirmed = window.confirm('Remove "' + target.hostname + '" from the inventory?');
+        var confirmed = window.confirm('Remove "' + target.hostname + '" from the inventory?\n\nCtrl+Z undoes this.');
         if (!confirmed) return;
 
+        pushUndo('delete ' + target.hostname);
         appState.assets = appState.assets.filter(function (a) { return a.id !== assetId; });
         for (var j = 0; j < appState.assets.length; j++) {
           if (appState.assets[j].parentId === assetId) {
             appState.assets[j].parentId = '';
           }
         }
+        rewriteUplinkTokens(target.hostname, null);
         if (appState.selectedAssetId === assetId) appState.selectedAssetId = null;
 
         markStateModified();
         rebuildTopologyGraph(false);
         refreshAllViews();
-        showToast('Removed ' + target.hostname + '. Save the data file (Ctrl+S) to persist.');
+        showToast('Removed ' + target.hostname + '. Ctrl+Z undoes; Ctrl+S persists.');
       }
 
       function showToast(message) {
@@ -5286,6 +5446,9 @@
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
             e.preventDefault();
             saveDataFile();
+          } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target && e.target.closest && e.target.closest('input, textarea, select'))) {
+            e.preventDefault();
+            undoLastChange();
           } else if (e.key === 'Escape') {
             closeAssetModal();
           }
@@ -5332,15 +5495,7 @@
             updatedBy: appState.updatedBy,
             assets: appState.assets
           }, null, 2);
-          var blob = new Blob([dataStr], { type: 'application/json' });
-          var url = URL.createObjectURL(blob);
-          var link = document.createElement('a');
-          link.href = url;
-          link.download = 'it-asset-manager-' + new Date().toISOString().slice(0, 10) + '.json';
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          downloadFile('it-asset-manager-' + new Date().toISOString().slice(0, 10) + '.json', dataStr, 'application/json');
           showToast('Exported JSON backup.');
         });
 
@@ -5353,17 +5508,30 @@
           var reader = new FileReader();
           reader.onload = function (ev) {
             try {
-              var parsed = JSON.parse(String(ev.target.result));
-              var list = Array.isArray(parsed) ? parsed : parsed.assets;
-              if (!Array.isArray(list)) throw new Error('Invalid JSON schema');
-              appState.assets = normalizeLoadedAssets(list);
+              var parsed = parseDataFileText(String(ev.target.result));
+              var list = normalizeLoadedAssets(parsed.assets);
+              var seenHost = {}, kept = [], skippedDupeJson = 0;
+              for (var k = 0; k < list.length; k++) {
+                var hk = String(list[k].hostname || '').trim().toLowerCase();
+                if (seenHost[hk]) { skippedDupeJson++; continue; }
+                seenHost[hk] = true;
+                kept.push(list[k]);
+              }
+              if (!kept.length) {
+                showToast('JSON import: no usable assets.');
+                return;
+              }
+              var dupeNote = skippedDupeJson ? ' (' + skippedDupeJson + ' skipped: duplicate hostname)' : '';
+              if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from JSON?' + dupeNote + '\n\nCtrl+Z undoes this.')) return;
+              pushUndo('JSON import');
+              appState.assets = kept;
               markStateModified();
               rebuildTopologyGraph(true);
               refreshAllViews();
               setTimeout(fitViewToAllNodes, 60);
-              showToast('Imported ' + list.length + ' assets. Press Ctrl+S to save.');
+              showToast('Imported ' + kept.length + ' assets' + dupeNote + '. Press Ctrl+S to save.');
             } catch (err) {
-              showToast('Import error: Invalid JSON file.');
+              showToast('Import error: ' + (err && err.message ? err.message : 'Invalid JSON file.'));
             }
           };
           reader.readAsText(file);
@@ -5466,13 +5634,14 @@
             showToast('Inventory is already empty.');
             return;
           }
-          if (!window.confirm('Remove ALL assets to start a blank inventory?')) return;
+          if (!window.confirm('Remove ALL assets to start a blank inventory?\n\nCtrl+Z undoes this.')) return;
+          pushUndo('clear inventory');
           appState.assets = [];
           appState.selectedAssetId = null;
           markStateModified();
           rebuildTopologyGraph(true);
           refreshAllViews();
-          showToast('Cleared inventory. Press Ctrl+S to write changes to the data file.');
+          showToast('Cleared inventory. Ctrl+Z undoes; Ctrl+S writes to the data file.');
         });
 
         window.addEventListener('resize', function () {
