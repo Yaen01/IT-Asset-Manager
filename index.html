@@ -12,7 +12,7 @@
   const KEY = "itam_theme";
   const framed = window.parent !== window;
   const read = () => {
-    try { return localStorage.getItem(KEY) === "dark" ? "dark" : "light"; } catch { return "light"; }
+    try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch { return "dark"; }
   };
   const listeners = [];
   let theme = read();
