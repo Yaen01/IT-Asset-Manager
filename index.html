@@ -88,7 +88,7 @@
 
       --text-primary: #e6eef8;
       --text-secondary: #94a3b8;
-      --text-muted: #64748b;
+      --text-muted: #8494a9;
 
       --accent-primary: #38bdf8;
       --accent-primary-hover: #0ea5e9;
@@ -377,6 +377,40 @@
     .menu-item:hover {
       background-color: var(--bg-panel-elevated);
       border-color: var(--border-subtle);
+    }
+
+    /* Visible keyboard focus everywhere (WCAG 2.4.11) */
+    :focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    /* Screen-reader-only labels for inputs with placeholder-only visual cues */
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Sortable table headers are real buttons */
+    .th-sort {
+      background: none;
+      border: none;
+      padding: 4px 2px;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      text-transform: inherit;
+      letter-spacing: inherit;
     }
 
     /* Main Container */
@@ -867,7 +901,7 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 2px 7px;
+      padding: 4px 8px;
       border-radius: 5px;
       font-size: 0.7rem;
       font-weight: 600;
@@ -1386,7 +1420,7 @@
         </div>
 
         <div class="topology-wrap">
-          <canvas id="topology-canvas"></canvas>
+          <canvas id="topology-canvas" role="img" aria-label="Network topology map">Topology map. Use the inventory table below for a keyboard-accessible list of devices.</canvas>
           <div class="canvas-legend">
             <span class="legend-item"><span class="legend-swatch" style="background:var(--status-online)"></span>Online</span>
             <span class="legend-item"><span class="legend-swatch" style="background:var(--status-warning)"></span>Warning</span>
@@ -1440,7 +1474,7 @@
       <div class="panel-header">
         <h2 class="panel-title">Master Asset Inventory (<span id="table-count">0</span>)</h2>
         <div class="panel-controls">
-          <span style="font-size:0.75rem; color:var(--text-secondary);">Updated By:</span>
+          <label for="input-updated-by" style="font-size:0.75rem; color:var(--text-secondary);">Updated By:</label>
           <input type="text" id="input-updated-by" class="input btn-sm" style="width:145px;" placeholder="Team / Name" title="Your name for the change log. Kept in this browser; edit it here to change it." />
           <button type="button" id="btn-revert-file" class="btn btn-sm" title="Discard unsaved edits and reload the data currently saved in the .json file">Revert Unsaved</button>
           <button type="button" id="btn-clear-all" class="btn btn-sm btn-danger" title="Remove all assets to start a blank inventory">Clear All</button>
@@ -1449,6 +1483,7 @@
 
       <div class="panel-header" style="background: var(--bg-panel-elevated);">
         <div class="filter-bar">
+          <label class="visually-hidden" for="search-input">Search inventory</label>
           <input type="search" id="search-input" class="input search-input" placeholder="Search hostname, IP, VLAN, multi-path uplinks, rack, Juniper/Dell model, firmware, notes..." />
           <select id="filter-category" class="select" aria-label="Filter by Device Type">
             <option value="all">All Device Types</option>
@@ -1470,12 +1505,12 @@
         <table>
           <thead>
             <tr>
-              <th data-sort="hostname">Hostname / Owner</th>
-              <th data-sort="category">Device Type</th>
-              <th data-sort="status">Status</th>
-              <th data-sort="ip">IP / VLAN</th>
-              <th data-sort="parentId">Uplinks / Mesh Paths &amp; Rack</th>
-              <th data-sort="os">OS / Firmware &amp; Hardware Specs</th>
+              <th><button type="button" class="th-sort" data-sort="hostname">Hostname / Owner<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="category">Device Type<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="status">Status<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="ip">IP / VLAN<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="parentId">Uplinks / Mesh Paths &amp; Rack<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="os">OS / Firmware &amp; Hardware Specs<span class="sort-arrow" aria-hidden="true"></span></button></th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -2033,6 +2068,22 @@
         offline:     { label: 'Offline',     colorVar: '--status-offline',     hex: '#ef4444' }
       };
 
+      // Measured replacements (all 4.1:1+) for accents that fail 3:1 on light panels
+      var CATEGORY_LIGHT_COLORS = {
+        router: '#c2410c',
+        switch: '#0f766e',
+        physical_server: '#0284c7',
+        storage: '#a16207',
+        physical_workstation: '#0e7490',
+        access_point: '#15803d'
+      };
+
+      function categoryColor(catKey, isLight) {
+        var base = (ASSET_CATEGORIES[catKey] || ASSET_CATEGORIES.switch).color;
+        if (isLight && CATEGORY_LIGHT_COLORS[catKey]) return CATEGORY_LIGHT_COLORS[catKey];
+        return base;
+      }
+
       var TIER_LABELS = {
         0: 'TIER 0 • CORE SPINE (CN / EDGE)',
         1: 'TIER 1 • CORE DISTRIBUTION MESH (CDN)',
@@ -2081,7 +2132,7 @@
         var hh = TOPOLOGY_CONFIG.nodeCardHalfH;
         var cardBg = isLight ? '#ffffff' : '#111a2d';
         var glyphStroke = isLight ? '#0f172a' : '#f1f5f9';
-        var accent = catKnown ? catMeta.color : '#94a3b8';
+        var accent = catKnown ? categoryColor(catKey, isLight) : '#94a3b8';
 
         // Distinguish Core Spine (CN-*) & Core Distribution (CDN-*) switches subtly by border accent
         var upperHost = (asset.hostname || '').toUpperCase();
@@ -2283,6 +2334,36 @@
         c.lineWidth = 1.6;
         c.strokeStyle = isLight ? '#ffffff' : '#090d16';
         c.stroke();
+        // Non-color encoding so status reads without color vision: ring = warning,
+        // hollow + slash = offline, dashed ring = maintenance
+        var dotX = hw - 2, dotY = -hh + 2;
+        if (asset.status === 'warning') {
+          c.beginPath();
+          c.arc(dotX, dotY, 7.6, 0, Math.PI * 2);
+          c.lineWidth = 1.4;
+          c.strokeStyle = statusMeta.hex;
+          c.stroke();
+        } else if (asset.status === 'offline') {
+          c.beginPath();
+          c.arc(dotX, dotY, 5.2, 0, Math.PI * 2);
+          c.fillStyle = isLight ? '#ffffff' : '#090d16';
+          c.fill();
+          c.lineWidth = 2;
+          c.strokeStyle = statusMeta.hex;
+          c.stroke();
+          c.beginPath();
+          c.moveTo(dotX - 3.4, dotY - 3.4); c.lineTo(dotX + 3.4, dotY + 3.4);
+          c.lineWidth = 1.8;
+          c.stroke();
+        } else if (asset.status === 'maintenance') {
+          c.beginPath();
+          c.arc(dotX, dotY, 7.6, 0, Math.PI * 2);
+          c.setLineDash([2.5, 2]);
+          c.lineWidth = 1.4;
+          c.strokeStyle = statusMeta.hex;
+          c.stroke();
+          c.setLineDash([]);
+        }
 
         // 5. Pinned Indicator Dot (Top-Left)
         if (isPinned) {
@@ -2334,12 +2415,12 @@
       // Creates matching 16x16 inline SVG icon for Table, Legend, & Inspector
       function createDeviceMiniSvg(catKey) {
         var ns = 'http://www.w3.org/2000/svg';
-        var meta = ASSET_CATEGORIES[catKey] || ASSET_CATEGORIES.switch;
+        var lightNow = document.documentElement && document.documentElement.dataset.theme === 'light';
         var svg = document.createElementNS(ns, 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
         svg.setAttribute('class', 'mini-device-svg');
         svg.setAttribute('fill', 'none');
-        svg.setAttribute('stroke', ASSET_CATEGORIES[catKey] ? meta.color : '#94a3b8');
+        svg.setAttribute('stroke', ASSET_CATEGORIES[catKey] ? categoryColor(catKey, lightNow) : '#94a3b8');
         svg.setAttribute('stroke-width', '2');
         svg.setAttribute('stroke-linecap', 'round');
         svg.setAttribute('stroke-linejoin', 'round');
@@ -2388,6 +2469,9 @@
          Asset data is read from and written to the .json data file;
          this section also supports Excel CSV import/export.
          ======================================================================= */
+      // Motion-sensitive users start static; the Packets toggle can still enable motion explicitly
+      var motionOK = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
       var appState = {
         theme: 'dark',
         layoutMode: 'hierarchy',
@@ -2402,7 +2486,7 @@
         filterStatus: 'all',
         topoFilter: 'all',
         showAllMeshLinks: true,
-        animatePackets: true,
+        animatePackets: motionOK,
         isDirty: false,
         dataLoaded: false
       };
@@ -3937,7 +4021,7 @@
             graphState.links[p].packetOffset = (graphState.links[p].packetOffset + TOPOLOGY_CONFIG.packetSpeed) % 1;
           }
         }
-        graphState.pulsePhase = (graphState.pulsePhase + 0.055) % (Math.PI * 2);
+        if (motionOK) graphState.pulsePhase = (graphState.pulsePhase + 0.055) % (Math.PI * 2);
       }
 
       // Evaluates point on a quadratic curve for curved CN/CDN mesh links
@@ -4957,6 +5041,12 @@
         });
       }
 
+      function selectAssetInTable(id) {
+        appState.selectedAssetId = id;
+        renderInspector();
+        highlightSelectedTableRow();
+      }
+
       function renderTable() {
         var tbody = document.getElementById('asset-tbody');
         clearElement(tbody);
@@ -4991,6 +5081,7 @@
         for (var i = 0; i < group.assets.length; i++) {
           var asset = group.assets[i];
           var tr = document.createElement('tr');
+          tr.tabIndex = 0;
           tr.dataset.id = asset.id;
           tr.dataset.building = group.name;
           if (asset.id === appState.selectedAssetId) tr.classList.add('selected-row');
@@ -5117,12 +5208,17 @@
           tr.appendChild(tdAct);
 
           tr.addEventListener('click', (function (id) {
-            return function () {
-              appState.selectedAssetId = id;
-              renderInspector();
-              highlightSelectedTableRow();
-            };
+            return function () { selectAssetInTable(id); };
           })(asset.id));
+          tr.addEventListener('keydown', (function (id, row) {
+            return function (ev) {
+              if (ev.target !== row) return; // let focused buttons handle their own keys
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                selectAssetInTable(id);
+              }
+            };
+          })(asset.id, tr));
 
           tbody.appendChild(tr);
         }
@@ -5160,11 +5256,23 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
+      // Keeps the canvas accessible name a live summary; the table below is the keyboard path
+      function updateCanvasLabel() {
+        var total = appState.assets.length;
+        var online = 0;
+        for (var i = 0; i < total; i++) { if (appState.assets[i].status === 'online') online++; }
+        var sel = findAssetById(appState.selectedAssetId);
+        canvas.setAttribute('aria-label', 'Network topology map: ' + total + ' devices, ' +
+          online + ' online' + (sel ? '. Selected: ' + sel.hostname : '. No device selected') +
+          '. Use the inventory table for a keyboard-accessible list.');
+      }
+
       function refreshAllViews() {
         // The summary cards were removed from the page; renderKpis() is kept unused.
         renderDonutAndStatusBars();
         renderInspector();
         renderTable();
+        updateCanvasLabel();
         document.querySelector('#topo-filter option[value="all"]').textContent =
           'All Infrastructure (' + appState.assets.length + ')';
       }
@@ -5294,12 +5402,45 @@
           document.getElementById('field-status').value = 'online';
         }
 
+        modalOpener = document.activeElement;
         backdrop.classList.add('open');
+        setModalInert(true);
         document.getElementById('field-hostname').focus();
+      }
+
+      var modalOpener = null;
+
+      function setModalInert(on) {
+        var targets = [
+          document.querySelector('.topbar'),
+          document.querySelector('main'),
+          document.getElementById('open-gate')
+        ];
+        for (var i = 0; i < targets.length; i++) {
+          if (targets[i]) targets[i].inert = on;
+        }
+      }
+
+      function trapModalTab(e) {
+        if (e.key !== 'Tab') return;
+        var backdrop = document.getElementById('asset-modal-backdrop');
+        if (!backdrop.classList.contains('open')) return;
+        var focusables = backdrop.querySelectorAll('button, input, select, textarea');
+        var list = [];
+        for (var i = 0; i < focusables.length; i++) {
+          if (!focusables[i].disabled && focusables[i].offsetParent !== null) list.push(focusables[i]);
+        }
+        if (!list.length) { e.preventDefault(); return; }
+        var first = list[0], last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
 
       function closeAssetModal() {
         document.getElementById('asset-modal-backdrop').classList.remove('open');
+        setModalInert(false);
+        if (modalOpener && modalOpener.focus) modalOpener.focus();
+        modalOpener = null;
       }
 
       function saveAssetFromForm(e) {
@@ -5461,6 +5602,8 @@
           }
         });
 
+        document.addEventListener('keydown', trapModalTab);
+
         document.getElementById('input-updated-by').addEventListener('input', function (e) {
           appState.updatedBy = e.target.value.trim();
           // Name only: rides along on the next real save, never prompts by itself
@@ -5560,7 +5703,16 @@
           renderTable();
         });
 
-        var headers = document.querySelectorAll('thead th[data-sort]');
+        function updateSortIndicators() {
+          var btns = document.querySelectorAll('thead .th-sort');
+          for (var b = 0; b < btns.length; b++) {
+            var on = btns[b].getAttribute('data-sort') === appState.sortField;
+            if (on) btns[b].parentElement.setAttribute('aria-sort', appState.sortAsc ? 'ascending' : 'descending');
+            else btns[b].parentElement.removeAttribute('aria-sort');
+            btns[b].querySelector('.sort-arrow').textContent = on ? (appState.sortAsc ? ' ▲' : ' ▼') : '';
+          }
+        }
+        var headers = document.querySelectorAll('thead .th-sort');
         for (var i = 0; i < headers.length; i++) {
           headers[i].addEventListener('click', function () {
             var field = this.getAttribute('data-sort');
@@ -5571,8 +5723,10 @@
               appState.sortAsc = true;
             }
             renderTable();
+            updateSortIndicators();
           });
         }
+        updateSortIndicators();
 
         // Topology Toolbar Controls
         document.getElementById('topo-layout').addEventListener('change', function (e) {
@@ -5600,6 +5754,7 @@
           appState.animatePackets = !appState.animatePackets;
           this.textContent = appState.animatePackets ? 'Packets: ON' : 'Packets: OFF';
         });
+        document.getElementById('btn-toggle-packets').textContent = appState.animatePackets ? 'Packets: ON' : 'Packets: OFF';
 
         document.getElementById('btn-fit-view').addEventListener('click', fitViewToAllNodes);
 
