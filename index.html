@@ -398,6 +398,21 @@
       flex-shrink: 0;
     }
 
+    .menu-section {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      padding: 6px 8px 2px;
+    }
+
+    .menu-item[aria-current="true"]::before {
+      content: "✓ ";
+      color: var(--accent-primary);
+      font-weight: 800;
+    }
+
     /* Visible keyboard focus everywhere (WCAG 2.4.11) */
     :focus-visible {
       outline: 2px solid var(--accent-primary);
@@ -1339,17 +1354,6 @@
     </div>
 
     <div class="topbar-actions">
-      <details class="menu" id="menu-classification">
-        <summary class="btn" id="classification-summary" title="Show a classification banner for this inventory (saved in the data file)">Banner: None &#x25BE;</summary>
-        <div class="menu-list">
-          <button type="button" class="btn menu-item" data-classification="none">No banner</button>
-          <button type="button" class="btn menu-item" data-classification="unclassified"><span class="class-dot" style="background:#007a33"></span>UNCLASSIFIED</button>
-          <button type="button" class="btn menu-item" data-classification="cui"><span class="class-dot" style="background:#007a33"></span>CONTROLLED UNCLASSIFIED INFORMATION</button>
-          <button type="button" class="btn menu-item" data-classification="confidential"><span class="class-dot" style="background:#0033a0"></span>CONFIDENTIAL</button>
-          <button type="button" class="btn menu-item" data-classification="secret"><span class="class-dot" style="background:#c8102e"></span>SECRET</button>
-          <button type="button" class="btn menu-item" data-classification="topsecret"><span class="class-dot" style="background:#ffcd00"></span>TOP SECRET/SCI</button>
-        </div>
-      </details>
       <button type="button" id="btn-add-asset" class="btn btn-primary">+ Add Asset</button>
       <button type="button" id="btn-save-data" class="btn btn-save-file" title="Write all server &amp; network data into the .json data file (Ctrl+S / Cmd+S)">
         Save to JSON File (Ctrl+S)
@@ -1365,7 +1369,20 @@
       </details>
       <input type="file" id="input-import-csv" accept=".csv,text/csv" style="display:none;" />
       <input type="file" id="input-import-json" accept=".json,application/json" style="display:none;" />
-      <button type="button" id="btn-theme-toggle" class="btn" title="Switch between Dark and Light themes">Light Theme</button>
+      <details class="menu" id="menu-settings">
+        <summary class="btn" id="settings-summary" title="Display settings: theme and classification banner">&#x2699; Settings &#x25BE;</summary>
+        <div class="menu-list">
+          <div class="menu-section">Appearance</div>
+          <button type="button" id="btn-theme-toggle" class="btn menu-item" title="Switch between Dark and Light themes">Light Theme</button>
+          <div class="menu-section">Classification banner</div>
+          <button type="button" class="btn menu-item" data-classification="none">No banner</button>
+          <button type="button" class="btn menu-item" data-classification="unclassified"><span class="class-dot" style="background:#007a33"></span>UNCLASSIFIED</button>
+          <button type="button" class="btn menu-item" data-classification="cui"><span class="class-dot" style="background:#007a33"></span>CONTROLLED UNCLASSIFIED INFORMATION</button>
+          <button type="button" class="btn menu-item" data-classification="confidential"><span class="class-dot" style="background:#0033a0"></span>CONFIDENTIAL</button>
+          <button type="button" class="btn menu-item" data-classification="secret"><span class="class-dot" style="background:#c8102e"></span>SECRET</button>
+          <button type="button" class="btn menu-item" data-classification="topsecret"><span class="class-dot" style="background:#ffcd00"></span>TOP SECRET/SCI</button>
+        </div>
+      </details>
     </div>
   </header>
 
@@ -2101,13 +2118,14 @@
         topsecret: { label: 'TOP SECRET/SCI', bg: '#ffcd00', fg: '#000000' }
       };
 
-      // Shows/hides the top + bottom sensitivity banners and labels/tints the menu button
+      // Shows/hides the top + bottom sensitivity banners, tints the settings button,
+      // and marks the active level in the menu
       function applyClassification() {
         var level = CLASSIFICATION_LEVELS[appState.classification];
         var show = Boolean(level);
         var top = document.getElementById('classification-banner-top');
         var bottom = document.getElementById('classification-banner-bottom');
-        var btn = document.getElementById('classification-summary');
+        var btn = document.getElementById('settings-summary');
         top.hidden = !show;
         bottom.hidden = !show;
         if (show) {
@@ -2117,15 +2135,18 @@
           bottom.style.backgroundColor = level.bg;
           top.style.color = level.fg;
           bottom.style.color = level.fg;
-          btn.textContent = 'Banner: ' + level.label + ' ▾';
           btn.style.backgroundColor = level.bg;
           btn.style.color = level.fg;
           btn.style.borderColor = level.bg;
         } else {
-          btn.textContent = 'Banner: None ▾';
           btn.style.backgroundColor = '';
           btn.style.color = '';
           btn.style.borderColor = '';
+        }
+        var items = document.querySelectorAll('#menu-settings [data-classification]');
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].getAttribute('data-classification') === appState.classification) items[i].setAttribute('aria-current', 'true');
+          else items[i].removeAttribute('aria-current');
         }
       }
 
@@ -5986,7 +6007,7 @@
           window.AppTheme.toggle();
         });
 
-        var classItems = document.querySelectorAll('#menu-classification .menu-item');
+        var classItems = document.querySelectorAll('#menu-settings [data-classification]');
         for (var ci = 0; ci < classItems.length; ci++) {
           classItems[ci].addEventListener('click', function () {
             var value = this.getAttribute('data-classification');
@@ -5996,10 +6017,10 @@
             markStateModified();
           });
         }
-        document.getElementById('menu-classification').addEventListener('click', function (e) {
+        document.getElementById('menu-settings').addEventListener('click', function (e) {
           if (e.target.closest('button')) this.open = false;
         });
-        document.getElementById('menu-classification').addEventListener('keydown', function (e) {
+        document.getElementById('menu-settings').addEventListener('keydown', function (e) {
           if (e.key === 'Escape') this.open = false;
         });
 

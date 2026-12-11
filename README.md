@@ -37,9 +37,10 @@ a shared JSON file your whole team reads and writes.
   from disk. **Save to JSON File (Ctrl+S)** writes everything, including a
   signed entry per change in `it-assets-log.json`. **Ctrl+Z** undoes an
   import, clear, or delete.
-- **Banner menu:** show a classification banner (`UNCLASSIFIED` … `TOP
-  SECRET/SCI`) across the top and bottom. It's stored in the shared file so
-  the team sees the same marking, and changes to it are logged.
+- **Settings menu (gear, top right):** switch light/dark theme and show a
+  classification banner (`UNCLASSIFIED` … `TOP SECRET/SCI`) across the top
+  and bottom. The banner level is stored in the shared file so the team sees
+  the same marking, and changes to it are logged.
 - **Toolbar extras:** switch map layout (hierarchy / physical location),
   filter the view, toggle mesh paths and packets, **Re-Order Tiers** to clear
   manual pins, **Full Screen** for ops walls.
