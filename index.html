@@ -3647,6 +3647,7 @@
         lastMouseX: 0,
         lastMouseY: 0,
         hoveredNodeId: null,
+        hoveredLink: null,
         selectedLink: null,
         pulsePhase: 0
       };
@@ -4440,10 +4441,8 @@
           var tgt = graphState.nodes[link.targetId];
           if (!src || !tgt) continue;
 
-          var linkSel = graphState.selectedLink;
           var isLinkFocused = (focusId && (link.sourceId === focusId || link.targetId === focusId)) ||
-            Boolean(linkSel && ((link.sourceId === linkSel.a && link.targetId === linkSel.b) ||
-              (link.sourceId === linkSel.b && link.targetId === linkSel.a)));
+            linkPairMatches(link, graphState.selectedLink) || linkPairMatches(link, graphState.hoveredLink);
           var isMeshLink = link.kind === 'peer_mesh' || link.kind === 'uplink_mesh';
 
           if (isMeshLink && !appState.showAllMeshLinks && !isLinkFocused) {
@@ -4616,6 +4615,12 @@
         return null;
       }
 
+      // Order-insensitive pair match for link selection/hover state
+      function linkPairMatches(link, pair) {
+        return Boolean(pair && ((link.sourceId === pair.a && link.targetId === pair.b) ||
+          (link.sourceId === pair.b && link.targetId === pair.a)));
+      }
+
       function findLinkAtScreenPos(sx, sy) {
         var world = screenToWorld(sx, sy);
         var focusId = graphState.hoveredNodeId || appState.selectedAssetId;
@@ -4626,10 +4631,8 @@
           var tgt = graphState.nodes[link.targetId];
           if (!src || !tgt) continue;
           var isMeshLink = link.kind === 'peer_mesh' || link.kind === 'uplink_mesh';
-          var linkSel = graphState.selectedLink;
           var isLinkFocused = (focusId && (link.sourceId === focusId || link.targetId === focusId)) ||
-            Boolean(linkSel && ((link.sourceId === linkSel.a && link.targetId === linkSel.b) ||
-              (link.sourceId === linkSel.b && link.targetId === linkSel.a)));
+            linkPairMatches(link, graphState.selectedLink) || linkPairMatches(link, graphState.hoveredLink);
           if (isMeshLink && !appState.showAllMeshLinks && !isLinkFocused) continue; // not drawn
           var d = linkHitDistance(link, src, tgt, world.x, world.y, appState.layoutMode);
           if (d < bestDist) { bestDist = d; best = link; }
@@ -4702,9 +4705,12 @@
           if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
             var hover = findNodeAtScreenPos(sx, sy);
             graphState.hoveredNodeId = hover ? hover.id : null;
-            canvas.style.cursor = hover ? 'pointer' : (findLinkAtScreenPos(sx, sy) ? 'pointer' : 'grab');
+            var hoverWire = hover ? null : findLinkAtScreenPos(sx, sy);
+            graphState.hoveredLink = hoverWire ? { a: hoverWire.sourceId, b: hoverWire.targetId } : null;
+            canvas.style.cursor = (hover || hoverWire) ? 'pointer' : 'grab';
           } else {
             graphState.hoveredNodeId = null;
+            graphState.hoveredLink = null;
           }
         });
 
