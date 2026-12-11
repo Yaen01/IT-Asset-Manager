@@ -390,6 +390,14 @@
       print-color-adjust: exact;
     }
 
+    .class-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
     /* Visible keyboard focus everywhere (WCAG 2.4.11) */
     :focus-visible {
       outline: 2px solid var(--accent-primary);
@@ -1386,14 +1394,17 @@
     </div>
 
     <div class="topbar-actions">
-      <select id="classification-select" class="select" aria-label="Classification banner" title="Show a classification banner for this inventory (saved in the data file)">
-        <option value="none">No banner</option>
-        <option value="unclassified">UNCLASSIFIED</option>
-        <option value="cui">CUI</option>
-        <option value="confidential">CONFIDENTIAL</option>
-        <option value="secret">SECRET</option>
-        <option value="topsecret">TOP SECRET/SCI</option>
-      </select>
+      <details class="menu" id="menu-classification">
+        <summary class="btn" id="classification-summary" title="Show a classification banner for this inventory (saved in the data file)">Banner: None &#x25BE;</summary>
+        <div class="menu-list">
+          <button type="button" class="btn menu-item" data-classification="none">No banner</button>
+          <button type="button" class="btn menu-item" data-classification="unclassified"><span class="class-dot" style="background:#007a33"></span>UNCLASSIFIED</button>
+          <button type="button" class="btn menu-item" data-classification="cui"><span class="class-dot" style="background:#007a33"></span>CONTROLLED UNCLASSIFIED INFORMATION</button>
+          <button type="button" class="btn menu-item" data-classification="confidential"><span class="class-dot" style="background:#0033a0"></span>CONFIDENTIAL</button>
+          <button type="button" class="btn menu-item" data-classification="secret"><span class="class-dot" style="background:#c8102e"></span>SECRET</button>
+          <button type="button" class="btn menu-item" data-classification="topsecret"><span class="class-dot" style="background:#ffcd00"></span>TOP SECRET/SCI</button>
+        </div>
+      </details>
       <button type="button" id="btn-add-asset" class="btn btn-primary">+ Add Asset</button>
       <button type="button" id="btn-save-data" class="btn btn-save-file" title="Write all server &amp; network data into the .json data file (Ctrl+S / Cmd+S)">
         Save to JSON File (Ctrl+S)
@@ -2108,19 +2119,19 @@
       var CLASSIFICATION_LEVELS = {
         none: null,
         unclassified: { label: 'UNCLASSIFIED', bg: '#007a33', fg: '#ffffff' },
-        cui: { label: 'CUI', bg: '#007a33', fg: '#ffffff' },
+        cui: { label: 'CONTROLLED UNCLASSIFIED INFORMATION', bg: '#007a33', fg: '#ffffff' },
         confidential: { label: 'CONFIDENTIAL', bg: '#0033a0', fg: '#ffffff' },
         secret: { label: 'SECRET', bg: '#c8102e', fg: '#ffffff' },
         topsecret: { label: 'TOP SECRET/SCI', bg: '#ffcd00', fg: '#000000' }
       };
 
-      // Shows/hides the top + bottom sensitivity banners and tints the selector itself
+      // Shows/hides the top + bottom sensitivity banners and labels/tints the menu button
       function applyClassification() {
         var level = CLASSIFICATION_LEVELS[appState.classification];
         var show = Boolean(level);
         var top = document.getElementById('classification-banner-top');
         var bottom = document.getElementById('classification-banner-bottom');
-        var sel = document.getElementById('classification-select');
+        var btn = document.getElementById('classification-summary');
         top.hidden = !show;
         bottom.hidden = !show;
         if (show) {
@@ -2130,15 +2141,15 @@
           bottom.style.backgroundColor = level.bg;
           top.style.color = level.fg;
           bottom.style.color = level.fg;
-          sel.value = appState.classification;
-          sel.style.backgroundColor = level.bg;
-          sel.style.color = level.fg;
-          sel.style.borderColor = level.bg;
+          btn.textContent = 'Banner: ' + level.label + ' ▾';
+          btn.style.backgroundColor = level.bg;
+          btn.style.color = level.fg;
+          btn.style.borderColor = level.bg;
         } else {
-          sel.value = 'none';
-          sel.style.backgroundColor = '';
-          sel.style.color = '';
-          sel.style.borderColor = '';
+          btn.textContent = 'Banner: None ▾';
+          btn.style.backgroundColor = '';
+          btn.style.color = '';
+          btn.style.borderColor = '';
         }
       }
 
@@ -5684,10 +5695,21 @@
           window.AppTheme.toggle();
         });
 
-        document.getElementById('classification-select').addEventListener('change', function () {
-          appState.classification = this.value;
-          applyClassification();
-          markStateModified();
+        var classItems = document.querySelectorAll('#menu-classification .menu-item');
+        for (var ci = 0; ci < classItems.length; ci++) {
+          classItems[ci].addEventListener('click', function () {
+            var value = this.getAttribute('data-classification');
+            if (appState.classification === value) return;
+            appState.classification = value;
+            applyClassification();
+            markStateModified();
+          });
+        }
+        document.getElementById('menu-classification').addEventListener('click', function (e) {
+          if (e.target.closest('button')) this.open = false;
+        });
+        document.getElementById('menu-classification').addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') this.open = false;
         });
 
         // CSV Export & Import
