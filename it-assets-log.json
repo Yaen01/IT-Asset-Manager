@@ -1,0 +1,18 @@
+{
+  "assetFile": "it-assets.json",
+  "entries": [
+    {
+      "ts": "2026-12-11T22:28:43.292Z",
+      "by": "John Doe",
+      "action": "update",
+      "id": "ast-nas-hq-01",
+      "hostname": "NAS-HQ-01",
+      "fields": {
+        "status": [
+          "online",
+          "offline"
+        ]
+      }
+    }
+  ]
+}
