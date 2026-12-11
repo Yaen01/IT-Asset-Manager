@@ -442,66 +442,6 @@
       gap: 20px;
     }
 
-    /* KPI Summary Cards */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-    }
-
-    .kpi-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border-subtle);
-      border-radius: 12px;
-      padding: 16px 18px;
-      box-shadow: var(--shadow-card);
-      transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.25s ease;
-    }
-
-    .kpi-card:hover {
-      transform: translateY(-2px);
-      border-color: var(--border-strong);
-    }
-
-    .kpi-label {
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-secondary);
-      font-weight: 600;
-    }
-
-    .kpi-value {
-      font-size: 1.85rem;
-      font-weight: 800;
-      margin: 6px 0 4px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .kpi-sub {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .kpi-bar-track {
-      height: 5px;
-      width: 100%;
-      background: var(--bg-panel-elevated);
-      border-radius: 999px;
-      margin-top: 10px;
-      overflow: hidden;
-    }
-
-    .kpi-bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
     /* Visualization Split Section */
     .viz-grid {
       display: grid;
@@ -1320,18 +1260,12 @@
     }
 
     @media (max-width: 820px) {
-      .kpi-grid {
-        grid-template-columns: repeat(2, 1fr);
-      }
       .modal-body {
         grid-template-columns: 1fr;
       }
     }
 
     @media (max-width: 520px) {
-      .kpi-grid {
-        grid-template-columns: 1fr;
-      }
       .topbar {
         padding: 12px 14px;
       }
@@ -3112,6 +3046,7 @@
                 downloadFile(conflictBackupName(), JSON.stringify({
                   exportedAt: nowIso,
                   updatedBy: author,
+                  classification: appState.classification,
                   assets: appState.assets
                 }, null, 2), 'application/json');
                 try {
@@ -3224,6 +3159,7 @@
         undoSnapshot = {
           assets: JSON.parse(JSON.stringify(appState.assets)),
           selectedAssetId: appState.selectedAssetId,
+          classification: appState.classification,
           label: label
         };
       }
@@ -3235,6 +3171,8 @@
         }
         appState.assets = undoSnapshot.assets;
         appState.selectedAssetId = findAssetById(undoSnapshot.selectedAssetId) ? undoSnapshot.selectedAssetId : null;
+        appState.classification = undoSnapshot.classification || 'none';
+        applyClassification();
         showToast('Undid ' + undoSnapshot.label + '.');
         undoSnapshot = null;
         markStateModified();
@@ -4759,105 +4697,6 @@
         while (el.firstChild) el.removeChild(el.firstChild);
       }
 
-      function renderKpis() {
-        var container = document.getElementById('kpi-container');
-        clearElement(container);
-
-        var total = appState.assets.length;
-        var onlineCount = 0;
-        var switchCount = 0;
-        var serverAndVmCount = 0;
-        var hypervisorCount = 0;
-        var multiPathNodes = 0;
-
-        for (var i = 0; i < appState.assets.length; i++) {
-          var a = appState.assets[i];
-          if (a.status === 'online') onlineCount++;
-          if (a.category === 'switch' || a.category === 'router' || a.category === 'firewall') switchCount++;
-          if (a.category === 'physical_server') hypervisorCount++;
-          if (a.category === 'physical_server' || a.category === 'virtual_server' || a.category === 'virtual_workstation') {
-            serverAndVmCount++;
-          }
-          var extras = getAdditionalUplinkNames(a);
-          if (extras.length > 0) multiPathNodes++;
-        }
-
-        var healthPct = total ? Math.round((onlineCount / total) * 100) : 0;
-        var meshPct = total ? Math.round((multiPathNodes / total) * 100) : 0;
-
-        var cards = [
-          {
-            label: 'Total Tracked Assets',
-            value: String(total),
-            subLeft: switchCount + ' Switches/Net',
-            subRight: serverAndVmCount + ' Servers & VMs',
-            barPct: 100,
-            barColor: 'var(--accent-primary)'
-          },
-          {
-            label: 'Operational Availability',
-            value: healthPct + '%',
-            subLeft: onlineCount + ' Online',
-            subRight: (total - onlineCount) + ' Non-Nominal',
-            barPct: healthPct,
-            barColor: 'var(--status-online)'
-          },
-          {
-            label: 'Core & CDN Multi-Path Nodes',
-            value: String(multiPathNodes),
-            subLeft: 'CN / CDN / Dual-Homed',
-            subRight: graphState.links.length + ' Active Trunks',
-            barPct: Math.max(18, meshPct),
-            barColor: 'var(--accent-mesh)'
-          },
-          {
-            label: 'Compute & Virtualization',
-            value: String(serverAndVmCount),
-            subLeft: hypervisorCount + ' Hypervisors',
-            subRight: (serverAndVmCount - hypervisorCount >= 0 ? (appState.assets.filter(function (x) { return (ASSET_CATEGORIES[x.category] || {}).isVirtual; }).length + ' Virtual Guests') : 'Active Cluster'),
-            barPct: total ? Math.max(16, Math.round((serverAndVmCount / total) * 100)) : 0,
-            barColor: 'var(--accent-virtual)'
-          }
-        ];
-
-        for (var c = 0; c < cards.length; c++) {
-          var item = cards[c];
-          var card = document.createElement('div');
-          card.className = 'kpi-card';
-
-          var lbl = document.createElement('div');
-          lbl.className = 'kpi-label';
-          lbl.textContent = item.label;
-
-          var val = document.createElement('div');
-          val.className = 'kpi-value';
-          val.textContent = item.value;
-
-          var sub = document.createElement('div');
-          sub.className = 'kpi-sub';
-          var sL = document.createElement('span');
-          sL.textContent = item.subLeft;
-          var sR = document.createElement('span');
-          sR.textContent = item.subRight;
-          sub.appendChild(sL);
-          sub.appendChild(sR);
-
-          var track = document.createElement('div');
-          track.className = 'kpi-bar-track';
-          var fill = document.createElement('div');
-          fill.className = 'kpi-bar-fill';
-          fill.style.width = item.barPct + '%';
-          fill.style.backgroundColor = item.barColor;
-          track.appendChild(fill);
-
-          card.appendChild(lbl);
-          card.appendChild(val);
-          card.appendChild(sub);
-          card.appendChild(track);
-          container.appendChild(card);
-        }
-      }
-
       function renderDonutAndStatusBars() {
         var groupEl = document.getElementById('donut-svg-groups');
         var legendEl = document.getElementById('donut-legend');
@@ -5645,7 +5484,6 @@
       }
 
       function refreshAllViews() {
-        // The summary cards were removed from the page; renderKpis() is kept unused.
         renderDonutAndStatusBars();
         renderInspector();
         renderTable();
@@ -6187,6 +6025,7 @@
           var dataStr = JSON.stringify({
             exportedAt: new Date().toISOString(),
             updatedBy: appState.updatedBy,
+            classification: appState.classification,
             assets: appState.assets
           }, null, 2);
           downloadFile('it-asset-manager-' + new Date().toISOString().slice(0, 10) + '.json', dataStr, 'application/json');
@@ -6216,9 +6055,12 @@
                 return;
               }
               var dupeNote = skippedDupeJson ? ' (' + skippedDupeJson + ' skipped: duplicate hostname)' : '';
-              if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from JSON?' + dupeNote + '\n\nCtrl+Z undoes this.')) return;
+              var fileClass = CLASSIFICATION_LEVELS[parsed.classification] ? parsed.classification : null;
+              var classNote = (fileClass && fileClass !== appState.classification) ? ' Classification changes to ' + CLASSIFICATION_LEVELS[fileClass].label + '.' : '';
+              if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from JSON?' + dupeNote + classNote + '\n\nCtrl+Z undoes this.')) return;
               pushUndo('JSON import');
               appState.assets = kept;
+              if (fileClass) { appState.classification = fileClass; applyClassification(); }
               markStateModified();
               rebuildTopologyGraph(true);
               refreshAllViews();
