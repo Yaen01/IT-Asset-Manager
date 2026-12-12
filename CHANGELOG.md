@@ -3,6 +3,13 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.00.001 (2026-12-12)
+
+- CUI classification banner is green
+- Top search box: roomier padding, placeholder on one line (truncates instead of wrapping)
+- Test suites and tooling are git-ignored and were removed from unpushed history;
+  only the app, docs and data files are tracked
+
 ## 2.00.000 (2026-12-12)
 
 Complete overhaul. Same single `index.html`, same data folder, same files:
@@ -26,8 +33,7 @@ version 1 inventories and logs open unchanged.
   port labels, highlight search, saved pins, PNG export
 - CSV/JSON import with preview (merge or replace, matched by hostname or id)
   and CSV/JSON/log exports
-- Tests: 121 core checks and a headless-Chromium browser suite that replace
-  the old extraction suites and the unrun Playwright scaffold
+- Tests: 121 core checks and a headless-Chromium browser suite (kept local)
 
 ## 1.08.010 (2026-12-12)
 

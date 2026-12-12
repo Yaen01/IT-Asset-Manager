@@ -78,16 +78,10 @@ file are kept as they are.
 
 ## Testing
 
-No install needed:
-
-- `node tests/run.mjs` runs everything.
-- `node tests/core.test.mjs` checks the data logic: parsing, validation,
-  search, diff/log, three-way merge, CSV and import.
-- `node tests/e2e/browser.test.mjs` drives headless Chromium or Chrome through
-  real workflows, including a simulated desktop data folder: save and log,
-  teammate merge, conflicts, restore, revert, import, disconnects, phone
-  layout. Set `CHROME=/path/to/browser` to choose a browser, and
-  `SHOTS=dir` to save screenshots.
+Test suites and tooling (`tests/`, `package.json`) are kept on the developer's
+machine and are git-ignored, so they are never committed or pushed. Where they
+exist, `node tests/run.mjs` runs the core logic checks and the headless-browser
+checks.
 
 ## Shortcuts
 

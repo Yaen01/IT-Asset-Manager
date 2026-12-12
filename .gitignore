@@ -1,4 +1,21 @@
-# App-created daily snapshots; never commit these
+# Only the app and its docs/data belong in the repository.
+# App-created daily snapshots
 backups/
-# JS tooling (tests run without it; install only for the optional Vitest wrapper)
+# Test suites and tooling stay local; never commit or push them
+tests/
+package.json
+package-lock.json
+playwright.config.mjs
+vitest.config.*
 node_modules/
+test-results/
+playwright-report/
+coverage/
+# Screenshots, scratch and editor/OS files
+*.png
+*.log
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
