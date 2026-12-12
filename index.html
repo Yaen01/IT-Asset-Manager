@@ -12,7 +12,11 @@
   const KEY = "itam_theme";
   const framed = window.parent !== window;
   const read = () => {
-    try { return localStorage.getItem(KEY) === "light" ? "light" : "dark"; } catch { return "dark"; }
+    try {
+      const saved = localStorage.getItem(KEY);
+      if (saved === "light" || saved === "dark") return saved;
+      return (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+    } catch { return "dark"; }
   };
   const listeners = [];
   let theme = read();
@@ -3436,6 +3440,7 @@
          ======================================================================= */
       function escapeCsvCell(val) {
         var s = val === null || val === undefined ? '' : String(val);
+        if (/^[ \t]*[=+@|-]/.test(s)) s = "'" + s; // neutralize Excel formula injection
         if (s.indexOf(',') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1 || s.indexOf('\r') !== -1) {
           return '"' + s.replace(/"/g, '""') + '"';
         }
@@ -6213,6 +6218,17 @@
         return openDialog(opts);
       }
 
+      // Non-blocking duplicate check: same IP on two devices is usually a typo
+      function findDuplicateIp(id, ip) {
+        var want = String(ip || '').trim();
+        if (!want) return null;
+        for (var i = 0; i < appState.assets.length; i++) {
+          var a = appState.assets[i];
+          if (a.id !== id && String(a.ip || '').trim() === want) return a;
+        }
+        return null;
+      }
+
       function saveAssetFromForm(e) {
         e.preventDefault();
         var id = document.getElementById('field-id').value.trim();
@@ -6245,6 +6261,9 @@
           document.getElementById('field-hostname').focus();
           return;
         }
+
+        var dupeIpAsset = findDuplicateIp(record.id, record.ip);
+        if (dupeIpAsset) showToast('Warning: IP ' + record.ip + ' is already used by "' + dupeIpAsset.hostname + '".');
 
         var ifParsed = parseInterfaceEntries(document.getElementById('field-interfaces').value);
         if (ifParsed.errors.length) {
