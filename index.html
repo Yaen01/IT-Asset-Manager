@@ -2836,28 +2836,39 @@
         dataLoaded: false
       };
 
-      // Normalizes asset lookups case-insensitively by ID or Hostname
+      // Normalizes asset lookups case-insensitively by ID or Hostname.
+      // The indexes rebuild themselves whenever the inventory array is replaced;
+      // the asset form calls invalidateAssetIndexes() because it edits the array in place.
+      var assetIndexById = {};
+      var assetIndexByHost = {};
+      var assetIndexSource = null;
+      function rebuildAssetIndexes() {
+        assetIndexById = {};
+        assetIndexByHost = {};
+        for (var i = 0; i < appState.assets.length; i++) {
+          var a = appState.assets[i];
+          var idKey = String(a.id).toLowerCase();
+          if (!assetIndexById[idKey]) assetIndexById[idKey] = a;
+          var hostKey = String(a.hostname).trim().toLowerCase();
+          if (!assetIndexByHost[hostKey]) assetIndexByHost[hostKey] = a;
+        }
+        assetIndexSource = appState.assets;
+      }
+      function invalidateAssetIndexes() {
+        assetIndexSource = null;
+      }
       function findAssetById(id) {
         if (!id) return null;
-        var lower = String(id).toLowerCase();
-        for (var i = 0; i < appState.assets.length; i++) {
-          if (String(appState.assets[i].id).toLowerCase() === lower) {
-            return appState.assets[i];
-          }
-        }
-        return null;
+        if (assetIndexSource !== appState.assets) rebuildAssetIndexes();
+        return assetIndexById[String(id).toLowerCase()] || null;
       }
 
       function findAssetByHostname(hostname) {
         if (!hostname) return null;
         var target = String(hostname).trim().toLowerCase();
         if (!target) return null;
-        for (var i = 0; i < appState.assets.length; i++) {
-          if (String(appState.assets[i].hostname).trim().toLowerCase() === target) {
-            return appState.assets[i];
-          }
-        }
-        return null;
+        if (assetIndexSource !== appState.assets) rebuildAssetIndexes();
+        return assetIndexByHost[target] || null;
       }
 
       // Returns an array of clean additional uplink strings from an asset
@@ -5208,9 +5219,46 @@
         ctx.restore();
       }
 
+      // Snapshot of everything the canvas shows; while it is unchanged the frame costs one predicate.
+      var topoSnap = { nodes: null, links: null, panX: 0, panY: 0, zoom: 1, w: 0, h: 0,
+        theme: '', sel: null, hovN: null, hovL: null, selL: null };
+      function topologyFrameActive() {
+        if (graphState.draggingNodeId || graphState.isPanning) return true;
+        if (appState.animatePackets) return true;
+        if (topoSnap.nodes !== graphState.nodes || topoSnap.links !== graphState.links) return true;
+        if (topoSnap.panX !== graphState.panX || topoSnap.panY !== graphState.panY || topoSnap.zoom !== graphState.zoom) return true;
+        if (topoSnap.w !== canvas.width || topoSnap.h !== canvas.height || topoSnap.theme !== appState.theme) return true;
+        if (topoSnap.sel !== appState.selectedAssetId || topoSnap.hovN !== graphState.hoveredNodeId ||
+            topoSnap.hovL !== graphState.hoveredLink || topoSnap.selL !== graphState.selectedLink) return true;
+        var ids = Object.keys(graphState.nodes);
+        for (var i = 0; i < ids.length; i++) {
+          var n = graphState.nodes[ids[i]];
+          if (Math.abs(n.targetX - n.x) > 0.5 || Math.abs(n.targetY - n.y) > 0.5) return true;
+          if (motionOK && n.asset && (n.asset.status === 'warning' || n.asset.status === 'offline')) return true;
+        }
+        return false;
+      }
+      function recordTopologyFrame() {
+        topoSnap.nodes = graphState.nodes;
+        topoSnap.links = graphState.links;
+        topoSnap.panX = graphState.panX;
+        topoSnap.panY = graphState.panY;
+        topoSnap.zoom = graphState.zoom;
+        topoSnap.w = canvas.width;
+        topoSnap.h = canvas.height;
+        topoSnap.theme = appState.theme;
+        topoSnap.sel = appState.selectedAssetId;
+        topoSnap.hovN = graphState.hoveredNodeId;
+        topoSnap.hovL = graphState.hoveredLink;
+        topoSnap.selL = graphState.selectedLink;
+      }
+
       function animationLoop() {
-        stepTopologySimulation();
-        renderTopology();
+        if (topologyFrameActive()) {
+          stepTopologySimulation();
+          renderTopology();
+          recordTopologyFrame();
+        }
         window.requestAnimationFrame(animationLoop);
       }
 
@@ -6054,6 +6102,34 @@
         highlightSelectedTableRow();
       }
 
+      // One click + one keydown listener for the whole table body, wired once at boot.
+      // Rows carry data-id and action buttons carry data-action, so re-renders add no listeners.
+      function setupTableDelegation() {
+        var tbody = document.getElementById('asset-tbody');
+        tbody.addEventListener('click', function (ev) {
+          var row = ev.target.closest('tr[data-id]');
+          if (!row || !tbody.contains(row)) return;
+          var id = row.getAttribute('data-id');
+          var btn = ev.target.closest('button[data-action]');
+          if (btn && row.contains(btn)) {
+            var action = btn.getAttribute('data-action');
+            if (action === 'focus') focusAssetOnCanvas(id);
+            else if (action === 'edit') openAssetModal(id);
+            else if (action === 'delete') deleteAsset(id);
+            return;
+          }
+          selectAssetInTable(id);
+        });
+        tbody.addEventListener('keydown', function (ev) {
+          var row = ev.target.closest('tr[data-id]');
+          if (!row || ev.target !== row) return; // let focused buttons handle their own keys
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            selectAssetInTable(row.getAttribute('data-id'));
+          }
+        });
+      }
+
       function renderTable() {
         var tbody = document.getElementById('asset-tbody');
         clearElement(tbody);
@@ -6095,7 +6171,7 @@
 
           // 1. Hostname + Owner
           var tdHost = document.createElement('td');
-          tdHost.dataset.label = 'Device';
+          tdHost.dataset.label = 'Asset';
           var hostStrong = document.createElement('strong');
           hostStrong.textContent = asset.hostname;
           var ownerSub = document.createElement('div');
@@ -6179,34 +6255,19 @@
           btnFocus.type = 'button';
           btnFocus.className = 'btn btn-sm';
           btnFocus.textContent = 'Focus';
-          btnFocus.addEventListener('click', (function (id) {
-            return function (ev) {
-              ev.stopPropagation();
-              focusAssetOnCanvas(id);
-            };
-          })(asset.id));
+          btnFocus.dataset.action = 'focus';
 
           var btnEdit = document.createElement('button');
           btnEdit.type = 'button';
           btnEdit.className = 'btn btn-sm';
           btnEdit.textContent = 'Edit';
-          btnEdit.addEventListener('click', (function (id) {
-            return function (ev) {
-              ev.stopPropagation();
-              openAssetModal(id);
-            };
-          })(asset.id));
+          btnEdit.dataset.action = 'edit';
 
           var btnDel = document.createElement('button');
           btnDel.type = 'button';
           btnDel.className = 'btn btn-sm btn-danger';
           btnDel.textContent = 'Delete';
-          btnDel.addEventListener('click', (function (id) {
-            return function (ev) {
-              ev.stopPropagation();
-              deleteAsset(id);
-            };
-          })(asset.id));
+          btnDel.dataset.action = 'delete';
 
           actWrap.appendChild(btnFocus);
           actWrap.appendChild(btnEdit);
@@ -6220,19 +6281,6 @@
           tr.appendChild(tdLoc);
           tr.appendChild(tdSpec);
           tr.appendChild(tdAct);
-
-          tr.addEventListener('click', (function (id) {
-            return function () { selectAssetInTable(id); };
-          })(asset.id));
-          tr.addEventListener('keydown', (function (id, row) {
-            return function (ev) {
-              if (ev.target !== row) return; // let focused buttons handle their own keys
-              if (ev.key === 'Enter' || ev.key === ' ') {
-                ev.preventDefault();
-                selectAssetInTable(id);
-              }
-            };
-          })(asset.id, tr));
 
           tbody.appendChild(tr);
         }
@@ -6802,6 +6850,7 @@
           showToast('Added ' + record.hostname + '. Press Ctrl+S to write to the data file.');
         }
 
+        invalidateAssetIndexes(); // the save above edits the array in place
         appState.selectedAssetId = record.id;
         warnTopologyIssues(appState.assets, record.id);
         markStateModified();
@@ -6907,6 +6956,8 @@
           if (stale[i].parentNode) stale[i].parentNode.removeChild(stale[i]);
         }
       }
+
+      var searchDebounceTimer = null;
 
       function setupEventListeners() {
         setupDataFileListeners();
@@ -7085,9 +7136,11 @@
         });
 
         // Search, Filters & Table Sorting
+        setupTableDelegation();
         document.getElementById('search-input').addEventListener('input', function (e) {
           appState.searchQuery = e.target.value;
-          renderTable();
+          if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+          searchDebounceTimer = setTimeout(renderTable, 150);
         });
         document.getElementById('filter-category').addEventListener('change', function (e) {
           appState.filterCategory = e.target.value;
