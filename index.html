@@ -258,6 +258,10 @@
       animation: pulseGlow 1.5s infinite;
     }
 
+    .sync-pill.reconnect {
+      cursor: pointer;
+    }
+
     @keyframes pulseGlow {
       0%, 100% { transform: scale(1); opacity: 1; }
       50% { transform: scale(1.35); opacity: 0.65; }
@@ -1860,6 +1864,7 @@
       <h2 id="open-gate-title" class="panel-title">Loading inventory...</h2>
       <p id="open-gate-text">Reading it-assets.json from the shared data folder.</p>
       <div class="open-gate-actions">
+        <button type="button" id="btn-gate-connect" class="btn btn-primary" style="display:none;">Connect Data Folder</button>
         <button type="button" id="btn-gate-blank" class="btn" style="display:none;">Start Blank Inventory</button>
         <button type="button" id="btn-gate-demo" class="btn">Load Demo Data</button>
       </div>
@@ -1934,6 +1939,7 @@
   let overlay = null;
   let chip = null;
   let dismissed = false;
+  let overlaySuppressed = false; // the app's own gate offers Connect instead
 
   /* The chosen folder is remembered in IndexedDB. */
   function database(mode, run) {
@@ -2057,7 +2063,6 @@
     };
     if (supported && remembered) box.append(button(`Reconnect to "${remembered.name}"`, true, attempt(reconnect)));
     if (supported) box.append(button(remembered ? "Choose a different folder" : "Choose data folder", !remembered, attempt(choose)));
-    if (/^https?:/.test(window.location.protocol)) box.append(button("Load Demo Data", false, () => { dismissed = true; showChip(); window.dispatchEvent(new CustomEvent("itam:load-demo")); }));
     box.append(button("Close", false, () => { dismissed = true; showChip(); }));
     overlay.append(box);
     // A refresh can drop the permission, so a click anywhere on this screen asks for it again.
@@ -2073,7 +2078,7 @@
     await restored;
     if (asking) await asking.catch(() => {}); // do not cover the browser's own prompt
     if (folder) return folder;
-    if (!dismissed) show();
+    if (!dismissed && !overlaySuppressed) show();
     throw disconnected();
   }
 
@@ -2262,6 +2267,9 @@
       dismissed = false;
       hide();
       show();
+    },
+    suppressOverlay(v) {
+      overlaySuppressed = !!v;
     }
   };
 
@@ -3149,13 +3157,18 @@
       var FILE_ID = 'it-assets';
       var POLL_MS = 4000;
       var syncWarning = '';     // shown in the status pill until the problem clears
+      var folderLinkLost = false; // disconnected mid-session: the pill offers reconnect
+      var pillOrigTitle = null;   // status-pill title before the reconnect prompt replaced it
       var reportedDirty = null; // last unsaved state told to the desktop window
 
-      // blank = offer to start an empty inventory (only when the file is missing)
-      function showGate(title, text, blank) {
+      // opts.blank = offer an empty inventory (only when the file is missing);
+      // opts.connect = offer the data-folder picker (no usable folder yet)
+      function showGate(title, text, opts) {
+        opts = opts || {};
         document.getElementById('open-gate-title').textContent = title;
         document.getElementById('open-gate-text').textContent = text;
-        document.getElementById('btn-gate-blank').style.display = blank ? '' : 'none';
+        document.getElementById('btn-gate-blank').style.display = opts.blank ? '' : 'none';
+        document.getElementById('btn-gate-connect').style.display = opts.connect ? '' : 'none';
         document.getElementById('open-gate').classList.add('open');
       }
 
@@ -3245,15 +3258,15 @@
           if (appState.dataLoaded) return; // a blank inventory was started meanwhile
           if (text === null) {
             showGate('No ' + DATA_FILE_NAME + ' in the data folder',
-              'Copy the file into the shared data folder, or start a blank inventory.', true);
+              'Copy the file into the shared data folder, or start a blank inventory.', { blank: true });
             return;
           }
           applyDataText(text, false);
         } catch (err) {
           if (err.disconnected) {
-            showGate('Connect the data folder', 'The inventory is read from the shared data folder.', false);
+            showGate('Connect the data folder', 'The inventory is read from the shared data folder.', { connect: true });
           } else {
-            showGate('Could not load the inventory', DATA_FILE_NAME + ': ' + err.message, false);
+            showGate('Could not load the inventory', DATA_FILE_NAME + ': ' + err.message, { connect: true });
           }
         }
       }
@@ -3274,8 +3287,10 @@
               return name.toLowerCase() !== LOG_FILE_ID + '.json'; // our own log file is never a conflict
             });
             setSyncWarning(copies.length ? 'Sync conflict: also check ' + copies.join(', ') : '');
+            folderLinkLost = false;
           }
         } catch (err) {
+          if (err.disconnected) folderLinkLost = true;
           setSyncWarning(err.disconnected ? 'Data folder not connected' : 'Cannot read ' + DATA_FILE_NAME);
         }
         setTimeout(pollDataFile, POLL_MS);
@@ -3740,9 +3755,17 @@
       }
 
       function setupDataFileListeners() {
+        // One first-run gate: the folder box stays silent and the gate offers Connect
+        window.AppFiles.suppressOverlay(true);
         document.getElementById('btn-gate-blank').addEventListener('click', startBlankInventory);
         document.getElementById('btn-gate-demo').addEventListener('click', loadDemoData);
-        window.addEventListener('itam:load-demo', loadDemoData);
+        document.getElementById('btn-gate-connect').addEventListener('click', function () { window.AppFiles.chooseFolder(); });
+        document.getElementById('sync-pill').addEventListener('click', function () {
+          if (folderLinkLost) window.AppFiles.chooseFolder();
+        });
+        document.getElementById('sync-pill').addEventListener('keydown', function (e) {
+          if (folderLinkLost && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); window.AppFiles.chooseFolder(); }
+        });
         // Demo data loads over HTTP; file:// pages cannot fetch it, so hide the option there
         if (!/^https?:/.test(window.location.protocol)) {
           document.getElementById('btn-gate-demo').style.display = 'none';
@@ -3837,6 +3860,16 @@
         if (logWarning) {
           pill.classList.add('dirty');
           text.textContent += ' - ' + logWarning;
+        }
+        if (pillOrigTitle === null) pillOrigTitle = pill.title;
+        pill.classList.toggle('reconnect', folderLinkLost);
+        pill.title = folderLinkLost ? 'Data folder not connected. Click to reconnect.' : pillOrigTitle;
+        if (folderLinkLost) {
+          pill.setAttribute('role', 'button');
+          pill.setAttribute('tabindex', '0');
+        } else {
+          pill.removeAttribute('role');
+          pill.removeAttribute('tabindex');
         }
         // The desktop asks before closing a window with unsaved edits
         if (window.parent !== window && reportedDirty !== appState.isDirty) {
