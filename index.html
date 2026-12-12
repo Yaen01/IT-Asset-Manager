@@ -1238,6 +1238,20 @@
       min-width: 0;
     }
 
+    .modal-narrow {
+      max-width: 460px;
+    }
+
+    #dialog-message {
+      white-space: pre-line;
+      margin: 0 0 12px;
+    }
+
+    #dialog-input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
     /* Toast Notification */
     .toast-container {
       position: fixed;
@@ -1258,6 +1272,10 @@
       font-size: 0.8rem;
       box-shadow: var(--shadow-card);
       animation: slideUp 0.22s ease-out;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
     }
 
     @keyframes slideUp {
@@ -1723,6 +1741,22 @@
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-info-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialog-backdrop" class="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3 id="dialog-title" class="panel-title">Confirm</h3>
+      </div>
+      <div class="modal-body">
+        <p id="dialog-message"></p>
+        <input type="text" id="dialog-input" class="input" style="display:none;" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-dialog-cancel" class="btn">Cancel</button>
+        <button type="button" id="btn-dialog-ok" class="btn btn-primary">OK</button>
       </div>
     </div>
   </div>
@@ -3157,7 +3191,7 @@
         var authorField = document.getElementById('input-updated-by');
         var author = authorField.value.trim() || getCachedUser();
         if (!author) {
-          var entered = window.prompt('Sign the change log: your name (kept in this browser for next time)', '');
+          var entered = await promptDialog({ title: 'Your name', message: 'Sign the change log. Your name is kept in this browser for next time.', placeholder: 'e.g. Sam', okLabel: 'Save' });
           if (!entered || !entered.trim()) {
             showToast('Not saved: a name is required for the change log.');
             return;
@@ -3184,11 +3218,10 @@
               }
             } else {
               var diskSummary = describeDiskVersion(onDisk);
-              if (window.confirm('Someone else saved ' + DATA_FILE_NAME + ' first.\n' +
+              if (await confirmDialog({ title: 'File changed on disk', okLabel: 'Download backup & load theirs', cancelLabel: 'Keep my edits',
+                message: 'Someone else saved ' + DATA_FILE_NAME + ' first.\n' +
                   'On disk: ' + diskSummary + '\n' +
-                  'Yours: ' + appState.assets.length + ' assets with unsaved edits.\n\n' +
-                  'OK = download YOUR version as a backup, then load their version.\n' +
-                  'Cancel = keep your edits and choose what to do next.')) {
+                  'Yours: ' + appState.assets.length + ' assets with unsaved edits.' })) {
                 downloadFile(conflictBackupName(), JSON.stringify({
                   exportedAt: nowIso,
                   updatedBy: author,
@@ -3204,8 +3237,9 @@
                 showToast('Loaded their version. Your edits were downloaded as a backup.');
                 return;
               }
-              if (!window.confirm('Overwrite ' + DATA_FILE_NAME + ' with YOUR ' + appState.assets.length +
-                  ' assets, losing their changes (' + diskSummary + ')?\n\nOK = overwrite. Cancel = do nothing.')) {
+              if (!await confirmDialog({ title: 'Overwrite shared file?', danger: true, okLabel: 'Overwrite anyway',
+                message: 'Overwrite ' + DATA_FILE_NAME + ' with YOUR ' + appState.assets.length +
+                  ' assets, losing their changes (' + diskSummary + ')?' })) {
                 return;
               }
               result = await window.AppFiles.write(FILE_ID, content, onDisk);
@@ -3255,11 +3289,11 @@
             showToast('Inventory already matches the saved data file.');
             return;
           }
-          if (appState.isDirty && !window.confirm('Discard unsaved edits and reload the saved data file?')) return;
+          if (appState.isDirty && !await confirmDialog({ title: 'Discard unsaved edits?', danger: true, okLabel: 'Discard', message: 'Reload the saved data file and lose your unsaved edits?' })) return;
           applyDataText(text, true);
           showToast('Reloaded the data saved in ' + DATA_FILE_NAME + '.');
         } catch (err) {
-          window.alert('Could not reload the data file.\n\n' + err.message);
+          await alertDialog({ title: 'Could not reload', message: 'Could not reload the data file.\n\n' + err.message });
         }
       }
 
@@ -3308,6 +3342,7 @@
 
       // Captures the inventory BEFORE a destructive op; Ctrl+Z restores it (still unsaved)
       function pushUndo(label) {
+        clearUndoToasts();
         undoSnapshot = {
           assets: JSON.parse(JSON.stringify(appState.assets)),
           selectedAssetId: appState.selectedAssetId,
@@ -3321,6 +3356,7 @@
           showToast('Nothing to undo.');
           return;
         }
+        clearUndoToasts();
         appState.assets = undoSnapshot.assets;
         appState.selectedAssetId = findAssetById(undoSnapshot.selectedAssetId) ? undoSnapshot.selectedAssetId : null;
         appState.classification = undoSnapshot.classification || 'none';
@@ -3527,7 +3563,7 @@
         return { value: 'online', recognized: false };
       }
 
-      function importMasterCsvText(csvText) {
+      async function importMasterCsvText(csvText) {
         var rows = parseCsvText(csvText);
         if (rows.length < 2) {
           showToast('CSV file contains no asset rows.');
@@ -3697,7 +3733,7 @@
           showToast('CSV import: no usable rows' + report + '.');
           return;
         }
-        if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + imported.length + ' from CSV?' + report + '\n\nCtrl+Z undoes this.')) return;
+        if (!await confirmDialog({ title: 'Replace inventory from CSV?', danger: true, okLabel: 'Replace', message: 'Replace all ' + appState.assets.length + ' assets with ' + imported.length + ' from CSV?' + report })) return;
         pushUndo('CSV import');
         appState.assets = imported;
         appState.selectedAssetId = imported.length ? imported[0].id : null;
@@ -3705,7 +3741,7 @@
         rebuildTopologyGraph(true);
         refreshAllViews();
         setTimeout(fitViewToAllNodes, 60);
-        showToast('Imported ' + imported.length + ' assets' + report + '. Press Ctrl+S to save.');
+        showToast('Imported ' + imported.length + ' assets' + report + '. Press Ctrl+S to save.', { label: 'Undo', fn: undoLastChange });
       }
 
       /* =======================================================================
@@ -6105,6 +6141,78 @@
         modalOpener = null;
       }
 
+      var dialogResolve = null;
+      var dialogOpener = null;
+      var dialogMode = 'confirm';
+      var dialogHiddenModals = [];
+
+      // Promise-based replacement for window.confirm/prompt/alert. Resolves:
+      // confirm -> true/false, prompt -> trimmed string or null, alert -> true.
+      function openDialog(opts) {
+        return new Promise(function (resolve) {
+          dialogResolve = resolve;
+          dialogMode = opts.mode || 'confirm';
+          document.getElementById('dialog-title').textContent = opts.title || 'Confirm';
+          document.getElementById('dialog-message').textContent = opts.message || '';
+          var okBtn = document.getElementById('btn-dialog-ok');
+          okBtn.textContent = opts.okLabel || 'OK';
+          okBtn.className = opts.danger ? 'btn btn-danger' : 'btn btn-primary';
+          var cancelBtn = document.getElementById('btn-dialog-cancel');
+          cancelBtn.textContent = opts.cancelLabel || 'Cancel';
+          cancelBtn.style.display = dialogMode === 'alert' ? 'none' : '';
+          var input = document.getElementById('dialog-input');
+          if (dialogMode === 'prompt') {
+            input.style.display = '';
+            input.value = opts.defaultValue || '';
+            input.placeholder = opts.placeholder || '';
+          } else {
+            input.style.display = 'none';
+            input.value = '';
+          }
+          dialogOpener = document.activeElement;
+          dialogHiddenModals = [];
+          var open = document.querySelectorAll('.modal-backdrop.open');
+          for (var i = 0; i < open.length; i++) {
+            dialogHiddenModals.push(open[i]);
+            open[i].inert = true;
+          }
+          document.getElementById('dialog-backdrop').classList.add('open');
+          setModalInert(true);
+          if (dialogMode === 'prompt') input.focus();
+          else okBtn.focus();
+        });
+      }
+
+      function closeDialog(cancelled) {
+        document.getElementById('dialog-backdrop').classList.remove('open');
+        setModalInert(false);
+        for (var i = 0; i < dialogHiddenModals.length; i++) dialogHiddenModals[i].inert = false;
+        dialogHiddenModals = [];
+        var r = dialogResolve;
+        dialogResolve = null;
+        var opener = dialogOpener; dialogOpener = null;
+        if (opener && opener.focus) opener.focus();
+        if (!r) return;
+        if (dialogMode === 'prompt') r(cancelled ? null : document.getElementById('dialog-input').value.trim());
+        else if (dialogMode === 'alert' || !cancelled) r(true);
+        else r(false);
+      }
+
+      function confirmDialog(opts) {
+        opts.mode = 'confirm';
+        return openDialog(opts);
+      }
+
+      function promptDialog(opts) {
+        opts.mode = 'prompt';
+        return openDialog(opts);
+      }
+
+      function alertDialog(opts) {
+        opts.mode = 'alert';
+        return openDialog(opts);
+      }
+
       function saveAssetFromForm(e) {
         e.preventDefault();
         var id = document.getElementById('field-id').value.trim();
@@ -6228,11 +6336,11 @@
         }
       }
 
-      function deleteAsset(assetId) {
+      async function deleteAsset(assetId) {
         var target = findAssetById(assetId);
         if (!target) return;
 
-        var confirmed = window.confirm('Remove "' + target.hostname + '" from the inventory?\n\nCtrl+Z undoes this.');
+        var confirmed = await confirmDialog({ title: 'Remove asset?', danger: true, okLabel: 'Remove', message: 'Remove "' + target.hostname + '" from the inventory?' });
         if (!confirmed) return;
 
         pushUndo('delete ' + target.hostname);
@@ -6249,18 +6357,38 @@
         markStateModified();
         rebuildTopologyGraph(false);
         refreshAllViews();
-        showToast('Removed ' + target.hostname + '. Ctrl+Z undoes; Ctrl+S persists.');
+        showToast('Removed ' + target.hostname + '. Ctrl+S persists.', { label: 'Undo', fn: undoLastChange });
       }
 
-      function showToast(message) {
+      function showToast(message, action) {
         var wrap = document.getElementById('toast-container');
         var el = document.createElement('div');
         el.className = 'toast';
         el.textContent = message;
+        if (action) {
+          el.classList.add('toast-undo');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sm';
+          btn.textContent = action.label;
+          btn.addEventListener('click', function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+            action.fn();
+          });
+          el.appendChild(btn);
+        }
         wrap.appendChild(el);
         setTimeout(function () {
           if (el.parentNode) el.parentNode.removeChild(el);
         }, 3800);
+      }
+
+      // A newer snapshot invalidates older undo buttons, so they can never undo the wrong op
+      function clearUndoToasts() {
+        var stale = document.querySelectorAll('#toast-container .toast-undo');
+        for (var i = 0; i < stale.length; i++) {
+          if (stale[i].parentNode) stale[i].parentNode.removeChild(stale[i]);
+        }
       }
 
       function setupEventListeners() {
@@ -6285,6 +6413,11 @@
         });
         document.getElementById('btn-info-x').addEventListener('click', closeInfoModal);
         document.getElementById('btn-info-close').addEventListener('click', closeInfoModal);
+        document.getElementById('btn-dialog-ok').addEventListener('click', function () { closeDialog(false); });
+        document.getElementById('btn-dialog-cancel').addEventListener('click', function () { closeDialog(true); });
+        document.getElementById('dialog-input').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') closeDialog(false);
+        });
 
         document.getElementById('btn-save-data').addEventListener('click', saveDataFile);
         document.getElementById('btn-banner-save').addEventListener('click', saveDataFile);
@@ -6297,7 +6430,8 @@
             e.preventDefault();
             undoLastChange();
           } else if (e.key === 'Escape') {
-            if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
+            if (document.getElementById('dialog-backdrop').classList.contains('open')) closeDialog(true);
+            else if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
             else if (document.getElementById('info-modal-backdrop').classList.contains('open')) closeInfoModal();
             else closeAssetModal();
           }
@@ -6348,8 +6482,12 @@
           var file = e.target.files && e.target.files[0];
           if (!file) return;
           var reader = new FileReader();
-          reader.onload = function (ev) {
-            importMasterCsvText(String(ev.target.result || ''));
+          reader.onload = async function (ev) {
+            try {
+              await importMasterCsvText(String(ev.target.result || ''));
+            } catch (err) {
+              showToast('Import error: ' + (err && err.message ? err.message : 'Invalid CSV file.'));
+            }
           };
           reader.readAsText(file);
           e.target.value = '';
@@ -6375,7 +6513,7 @@
           var file = e.target.files && e.target.files[0];
           if (!file) return;
           var reader = new FileReader();
-          reader.onload = function (ev) {
+          reader.onload = async function (ev) {
             try {
               var parsed = parseDataFileText(String(ev.target.result));
               var list = normalizeLoadedAssets(parsed.assets);
@@ -6393,7 +6531,7 @@
               var dupeNote = skippedDupeJson ? ' (' + skippedDupeJson + ' skipped: duplicate hostname)' : '';
               var fileClass = CLASSIFICATION_LEVELS[parsed.classification] ? parsed.classification : null;
               var classNote = (fileClass && fileClass !== appState.classification) ? ' Classification changes to ' + CLASSIFICATION_LEVELS[fileClass].label + '.' : '';
-              if (!window.confirm('Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from JSON?' + dupeNote + classNote + '\n\nCtrl+Z undoes this.')) return;
+              if (!await confirmDialog({ title: 'Replace inventory from JSON?', danger: true, okLabel: 'Replace', message: 'Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from JSON?' + dupeNote + classNote })) return;
               pushUndo('JSON import');
               appState.assets = kept;
               if (fileClass) { appState.classification = fileClass; applyClassification(); }
@@ -6401,7 +6539,7 @@
               rebuildTopologyGraph(true);
               refreshAllViews();
               setTimeout(fitViewToAllNodes, 60);
-              showToast('Imported ' + kept.length + ' assets' + dupeNote + '. Press Ctrl+S to save.');
+              showToast('Imported ' + kept.length + ' assets' + dupeNote + '. Press Ctrl+S to save.', { label: 'Undo', fn: undoLastChange });
             } catch (err) {
               showToast('Import error: ' + (err && err.message ? err.message : 'Invalid JSON file.'));
             }
@@ -6513,19 +6651,19 @@
         document.getElementById('btn-revert-file').addEventListener('click', revertUnsavedChanges);
         document.getElementById('btn-banner-revert').addEventListener('click', revertUnsavedChanges);
 
-        document.getElementById('btn-clear-all').addEventListener('click', function () {
+        document.getElementById('btn-clear-all').addEventListener('click', async function () {
           if (!appState.assets.length) {
             showToast('Inventory is already empty.');
             return;
           }
-          if (!window.confirm('Remove ALL assets to start a blank inventory?\n\nCtrl+Z undoes this.')) return;
+          if (!await confirmDialog({ title: 'Clear entire inventory?', danger: true, okLabel: 'Clear All', message: 'Remove ALL assets to start a blank inventory?' })) return;
           pushUndo('clear inventory');
           appState.assets = [];
           appState.selectedAssetId = null;
           markStateModified();
           rebuildTopologyGraph(true);
           refreshAllViews();
-          showToast('Cleared inventory. Ctrl+Z undoes; Ctrl+S writes to the data file.');
+          showToast('Cleared inventory. Ctrl+S writes to the data file.', { label: 'Undo', fn: undoLastChange });
         });
 
         window.addEventListener('resize', function () {
