@@ -3,6 +3,13 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.04.002 (2026-12-12)
+
+- Routers have their own colour (orchid) on the map, in the inventory and on
+  the dashboard, so they stand out from switches and firewalls; the map legend
+  lists it as "Router". Checked with the palette validator: it adds no new
+  hard-to-tell-apart colour pair
+
 ## 2.04.001 (2026-12-12)
 
 - Network map: device icons are centred in their tiles again, and devices owned

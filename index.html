@@ -109,7 +109,7 @@
       /* categorical slots (validated: tools/validate_palette, dark surface) */
       --cat-0: #8a94a6;
       --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05;
-      --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef;
+      --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #c95ad8; /* 8 = routers */
       --chart-bar: #338ced;
       --grid: #262e3c;
       --canvas-bg: #0d1118;
@@ -143,7 +143,7 @@
       --neutral-soft: rgba(77, 86, 102, 0.1);
       --cat-0: #8a94a6;
       --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
-      --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2;
+      --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #b43fc6;
       --chart-bar: #257de0;
       --grid: #e7e9ee;
       --canvas-bg: #f7f8fb;
@@ -1363,7 +1363,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.04.001';
+  const VERSION = '2.04.002';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1384,9 +1384,12 @@
     other:    { label: 'Other',        slot: 0 }
   };
 
+  // Colour slot: a category may carry its own (routers), otherwise it uses its family's.
+  const colorSlot = (cat) => { const c = getCategory(cat); return c.slot != null ? c.slot : (FAMILIES[c.family] || FAMILIES.other).slot; };
+
   const CATEGORIES = {
     firewall:             { label: 'Firewall',              short: 'FW',  family: 'network',  tier: 0, aliases: ['firewall / security edge', 'security edge', 'utm'] },
-    router:               { label: 'Router',                short: 'RTR', family: 'network',  tier: 0, aliases: ['core / edge router', 'edge router', 'core router'] },
+    router:               { label: 'Router',                short: 'RTR', family: 'network',  slot: 8, tier: 0, aliases: ['core / edge router', 'edge router', 'core router'] },
     switch:               { label: 'Switch',                short: 'SW',  family: 'network',  tier: 2, aliases: ['network switch', 'l2 switch', 'l3 switch'] },
     access_point:         { label: 'Wireless AP',           short: 'WAP', family: 'network',  tier: 3, aliases: ['wireless access point', 'access point', 'wap', 'ap'] },
     physical_server:      { label: 'Server / Hypervisor',   short: 'SRV', family: 'compute',  tier: 2, aliases: ['physical server / hypervisor', 'physical server', 'server', 'hypervisor', 'host'] },
@@ -2758,7 +2761,7 @@
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
     str, lower, clone, slugify, naturalCompare, uniqueId,
-    getCategory, getStatus, getLifecycle, effectiveLifecycle, isActive,
+    getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
     parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
     indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, deriveSite, connectionsOf, linkInterfaces,
@@ -4068,7 +4071,7 @@
   /* =====================================================================
      DASHBOARD
      ===================================================================== */
-  const familyColor = (cat) => 'var(--cat-' + (C.FAMILIES[C.getCategory(cat).family] || C.FAMILIES.other).slot + ')';
+  const familyColor = (cat) => 'var(--cat-' + C.colorSlot(cat) + ')';
   const STATUS_COLOR = { good: 'var(--good)', warning: 'var(--warn)', info: 'var(--info)', critical: 'var(--crit)', neutral: 'var(--text-3)' };
   const STATUS_ICON = { good: 'check-circle', warning: 'alert', info: 'clock', critical: 'x', neutral: 'info' };
   function statusBadge(key) {
@@ -5455,11 +5458,11 @@
         bg: cssVar('--canvas-bg'), dot: cssVar('--canvas-dot'), surface: cssVar('--surface'), surface3: cssVar('--surface-3'),
         border: cssVar('--border-strong'), text: cssVar('--text'), text2: cssVar('--text-2'), text3: cssVar('--text-3'),
         accent: cssVar('--accent'), warn: cssVar('--warn'), good: cssVar('--good'), crit: cssVar('--crit'), info: cssVar('--info'),
-        cat: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => cssVar('--cat-' + i))
+        cat: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssVar('--cat-' + i))
       };
       G.dirty = true;
     }
-    const famColor = (cat) => G.colors.cat[(C.FAMILIES[C.getCategory(cat).family] || C.FAMILIES.other).slot];
+    const famColor = (cat) => G.colors.cat[C.colorSlot(cat)];
     const statusColor = (st) => ({ good: G.colors.good, warning: G.colors.warn, info: G.colors.info, critical: G.colors.crit })[C.getStatus(st).tone] || G.colors.text3;
 
     function visibleAssets() {
@@ -6099,7 +6102,7 @@
     function renderLegend() {
       const fams = new Set(S.assets.map((a) => C.getCategory(a.category).family));
       const lg = $('#map-legend');
-      setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>`)}
+      setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
         <span><span class="ln"></span>Uplink</span>${prefs.mapExtras ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}<span><span class="ln virt"></span>VM on host</span>
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
