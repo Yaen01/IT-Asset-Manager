@@ -421,6 +421,14 @@
       font-weight: 800;
     }
 
+    .menu-version {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      padding: 8px 8px 2px;
+      border-top: 1px solid var(--border-subtle);
+      margin-top: 4px;
+    }
+
     /* Visible keyboard focus everywhere (WCAG 2.4.11) */
     :focus-visible {
       outline: 2px solid var(--accent-primary);
@@ -1562,6 +1570,7 @@
           <button type="button" class="btn menu-item" data-classification="confidential"><span class="class-dot" style="background:#0033a0"></span>CONFIDENTIAL</button>
           <button type="button" class="btn menu-item" data-classification="secret"><span class="class-dot" style="background:#c8102e"></span>SECRET</button>
           <button type="button" class="btn menu-item" data-classification="topsecret"><span class="class-dot" style="background:#ffcd00"></span>TOP SECRET/SCI</button>
+          <div class="menu-version" id="app-version"></div>
         </div>
       </details>
     </div>
@@ -2815,6 +2824,9 @@
          ======================================================================= */
       // Motion-sensitive users start static; the Packets toggle can still enable motion explicitly
       var motionOK = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+      // Bumped by every "Version: X" commit; shown at the bottom of the Settings menu.
+      var APP_VERSION = '1.08.009';
 
       var appState = {
         theme: 'dark',
@@ -7031,6 +7043,7 @@
         document.getElementById('btn-theme-toggle').addEventListener('click', function () {
           window.AppTheme.toggle();
         });
+        document.getElementById('app-version').textContent = 'IT Asset Manager v' + APP_VERSION;
 
         var classItems = document.querySelectorAll('#menu-settings [data-classification]');
         for (var ci = 0; ci < classItems.length; ci++) {
