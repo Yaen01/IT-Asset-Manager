@@ -1530,7 +1530,7 @@
         </div>
 
         <div class="topology-wrap">
-          <canvas id="topology-canvas" role="img" aria-label="Network topology map">Topology map. Use the inventory table below for a keyboard-accessible list of devices.</canvas>
+          <canvas id="topology-canvas" role="img" aria-label="Network topology map">Topology map. Use the inventory table below for a keyboard-accessible list of assets.</canvas>
           <div class="canvas-legend">
             <span class="legend-item"><span class="legend-swatch" style="background:var(--status-online)"></span>Online</span>
             <span class="legend-item"><span class="legend-swatch" style="background:var(--status-warning)"></span>Warning</span>
@@ -1539,26 +1539,26 @@
             <span class="legend-item"><span style="color:var(--accent-mesh);font-weight:700;">╍╍</span> CN/CDN Multi-Path Mesh</span>
             <span class="legend-item"><span style="color:var(--accent-virtual);font-weight:700;">┈┈</span> Hypervisor VM Tether</span>
           </div>
-          <div class="canvas-hint">Click/hover any node to trace all redundant paths &bull; Scroll to zoom &bull; Drag node to pin</div>
-          <div class="canvas-hint canvas-hint-touch">Drag to pan &bull; Pinch to zoom &bull; Tap a device or wire for details</div>
+          <div class="canvas-hint">Click/hover any asset to trace all redundant paths &bull; Scroll to zoom &bull; Drag asset to pin</div>
+          <div class="canvas-hint canvas-hint-touch">Drag to pan &bull; Pinch to zoom &bull; Tap an asset or wire for details</div>
         </div>
       </div>
 
       <!-- Right: Animated Donut Breakdown, Health Bars & Multi-Path Inspector -->
       <div class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">Fleet Breakdown &amp; Path Inspector</h2>
+          <h2 class="panel-title">Inventory Breakdown &amp; Path Inspector</h2>
         </div>
         <div class="analytics-body">
           <div class="fleet-summary">
-            <div class="section-label">Device types</div>
+            <div class="section-label">Asset types</div>
             <div class="donut-row">
               <div class="donut-wrap">
-                <svg id="donut-svg" class="donut-svg" viewBox="0 0 120 120" aria-label="Device Type Distribution">
+                <svg id="donut-svg" class="donut-svg" viewBox="0 0 120 120" aria-label="Asset Type Distribution">
                   <circle cx="60" cy="60" r="44" fill="none" stroke="var(--bg-panel-elevated)" stroke-width="16"></circle>
                   <g id="donut-svg-groups"></g>
                 </svg>
-                <div class="donut-center"><strong id="donut-total">0</strong><span>devices</span></div>
+                <div class="donut-center"><strong id="donut-total">0</strong><span>assets</span></div>
               </div>
               <div id="donut-legend" class="donut-legend"></div>
             </div>
@@ -1596,10 +1596,10 @@
         <div class="filter-bar">
           <label class="visually-hidden" for="search-input">Search inventory</label>
           <input type="search" id="search-input" class="input search-input" placeholder="Search hostname, IP, VLAN, multi-path uplinks, rack, Juniper/Dell model, firmware, notes..." />
-          <select id="filter-category" class="select" aria-label="Filter by Device Type">
-            <option value="all">All Device Types</option>
+          <select id="filter-category" class="select" aria-label="Filter by Asset Type">
+            <option value="all">All Asset Types</option>
           </select>
-          <select id="filter-status" class="select" aria-label="Filter by Operational Status">
+          <select id="filter-status" class="select" aria-label="Filter by Status">
             <option value="all">All Statuses</option>
           </select>
         </div>
@@ -1617,7 +1617,7 @@
           <thead>
             <tr>
               <th><button type="button" class="th-sort" data-sort="hostname">Hostname / Owner<span class="sort-arrow" aria-hidden="true"></span></button></th>
-              <th><button type="button" class="th-sort" data-sort="category">Device Type<span class="sort-arrow" aria-hidden="true"></span></button></th>
+              <th><button type="button" class="th-sort" data-sort="category">Asset Type<span class="sort-arrow" aria-hidden="true"></span></button></th>
               <th><button type="button" class="th-sort" data-sort="status">Status<span class="sort-arrow" aria-hidden="true"></span></button></th>
               <th><button type="button" class="th-sort" data-sort="ip">IP / VLAN<span class="sort-arrow" aria-hidden="true"></span></button></th>
               <th><button type="button" class="th-sort" data-sort="parentId">Uplinks / Mesh Paths &amp; Rack<span class="sort-arrow" aria-hidden="true"></span></button></th>
@@ -1651,11 +1651,11 @@
             <input type="text" id="field-owner" class="input" placeholder="e.g., Network Team" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="field-category">Device Type *</label>
+            <label class="form-label" for="field-category">Asset Type *</label>
             <select id="field-category" class="select" required></select>
           </div>
           <div class="form-group">
-            <label class="form-label" for="field-status">Operational Status *</label>
+            <label class="form-label" for="field-status">Status *</label>
             <select id="field-status" class="select" required></select>
           </div>
           <div class="form-group">
@@ -1671,7 +1671,7 @@
             <input type="text" id="field-vlan" class="input" placeholder="e.g., VLAN 110 / 10.1.11.0/24 or VLAN 21" />
           </div>
           <div class="form-group">
-            <label class="form-label" for="field-parent">Primary Hierarchical Parent / Hypervisor</label>
+            <label class="form-label" for="field-parent">Primary Uplink / Hypervisor</label>
             <select id="field-parent" class="select"></select>
           </div>
           <div class="form-group full-width">
@@ -1737,7 +1737,7 @@
   <div id="info-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
     <div class="modal">
       <div class="modal-header">
-        <h3 id="info-modal-title" class="panel-title">Device info</h3>
+        <h3 id="info-modal-title" class="panel-title">Asset info</h3>
         <button type="button" id="btn-info-x" class="btn btn-sm">Close (Esc)</button>
       </div>
       <div class="modal-body">
@@ -3568,12 +3568,12 @@
       function exportMasterCsv() {
         var headers = [
           'Hostname',
-          'Device Type',
+          'Asset Type',
           'Status',
           'IP Address',
           'MAC Address',
           'VLAN / Subnet',
-          'Parent Uplink',
+          'Primary Uplink',
           'Physical Rack',
           'OS / Firmware Version',
           'Hardware / Virtual Resources Specs',
@@ -3706,12 +3706,12 @@
         }
 
         var iHost = colIdx(['hostname', 'name'], 0);
-        var iType = colIdx(['device type', 'category'], 1);
+        var iType = colIdx(['asset type', 'device type', 'category'], 1);
         var iStat = colIdx(['status'], 2);
         var iIp   = colIdx(['ip address', 'ip'], 3);
         var iMac  = colIdx(['mac'], 4);
         var iVlan = colIdx(['vlan', 'subnet'], 5);
-        var iUp   = colIdx(['parent uplink', 'uplink', 'parent'], 6);
+        var iUp   = colIdx(['primary uplink', 'parent uplink', 'uplink', 'parent'], 6);
         var iRack = colIdx(['physical rack', 'rack', 'location'], 7);
         var iOs   = colIdx(['os', 'firmware'], 8);
         var iSpec = colIdx(['hardware', 'specs', 'resources'], 9);
@@ -5218,7 +5218,7 @@
         } else if (unused) {
           var note = document.createElement('div');
           note.className = 'legend-empty-note';
-          note.textContent = unused + ' other device type' + (unused === 1 ? '' : 's') + ' not in use';
+          note.textContent = unused + ' other asset type' + (unused === 1 ? '' : 's') + ' not in use';
           legendEl.appendChild(note);
         }
 
@@ -5357,9 +5357,9 @@
           var hint = document.createElement('div');
           var hintTitle = document.createElement('strong');
           hintTitle.style.color = 'var(--text-secondary)';
-          hintTitle.textContent = 'No device selected';
+          hintTitle.textContent = 'No asset selected';
           var hintP = document.createElement('div');
-          hintP.textContent = 'Click a device on the map or in the inventory to see its details and connections.';
+          hintP.textContent = 'Click an asset on the map or in the inventory to see its details and connections.';
           hint.appendChild(hintTitle);
           hint.appendChild(hintP);
           empty.appendChild(icon);
@@ -5924,7 +5924,7 @@
         for (var i = 0; i < total; i++) { if (appState.assets[i].status === 'online') online++; }
         var sel = findAssetById(appState.selectedAssetId);
         canvas.setAttribute('aria-label', 'Network topology map: ' + total + ' devices, ' +
-          online + ' online' + (sel ? '. Selected: ' + sel.hostname : '. No device selected') +
+          online + ' online' + (sel ? '. Selected: ' + sel.hostname : '. No asset selected') +
           '. Use the inventory table for a keyboard-accessible list.');
       }
 
@@ -6220,11 +6220,11 @@
         var parent = asset.parentId ? findAssetById(asset.parentId) : null;
         var extras = getAdditionalUplinkNames(asset);
         return [
-          ['Device ID', asset.id, 'mono'],
+          ['Asset ID', asset.id, 'mono'],
           ['IP Address', text(asset.ip), 'mono'],
           ['MAC Address', text(asset.mac), 'mono'],
           ['VLAN / Subnet', text(asset.vlan), ''],
-          ['Primary Parent', parent ? parent.hostname : '—', ''],
+          ['Primary Uplink', parent ? parent.hostname : '—', ''],
           ['Additional Uplinks', extras.length ? extras.join(', ') : '—', ''],
           ['Interfaces', Array.isArray(asset.interfaces) && asset.interfaces.length ? encodeInterfaces(asset.interfaces, '; ') : '—', 'mono'],
           ['Physical Rack / Room', text(asset.location), ''],
