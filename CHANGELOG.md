@@ -3,6 +3,15 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.05.000 (2026-12-12)
+
+- Network map: a hypervisor's VMs now sit inside a tinted frame titled
+  "Hosted on <host> · N VMs", joined to the host by a single trunk instead
+  of one dotted wire per VM. The host shows an "N VMs" badge, and hovering
+  or selecting the host or any of its VMs highlights the whole group
+- A VM you drag out of the frame (pinned) gets its own wire back
+- Legend: "VM on host" is now "VMs hosted on a hypervisor"
+
 ## 2.04.002 (2026-12-12)
 
 - Routers have their own colour (orchid) on the map, in the inventory and on

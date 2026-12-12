@@ -569,7 +569,7 @@
     .map-legend .legend-toggle { display: none; }
     .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--text-3); }
     .map-legend .ln.mesh { border-top-style: dashed; border-color: var(--cat-3); }
-    .map-legend .ln.virt { border-top-style: dotted; border-color: var(--cat-5); }
+    .map-legend .pod-swatch { width: 18px; height: 12px; border: 1.5px solid var(--cat-5); border-radius: 4px; background: color-mix(in srgb, var(--cat-5) 12%, transparent); }
     .map-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
     .map-zoom .btn { background: var(--surface); box-shadow: var(--shadow); }
     .map-hint { position: absolute; right: 12px; top: 12px; font-size: 12px; color: var(--text-3); background: var(--surface); border: 1px solid var(--border); padding: 5px 10px; border-radius: 8px; }
@@ -1363,7 +1363,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.04.002';
+  const VERSION = '2.05.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -5487,6 +5487,7 @@
       const sortKids = (arr) => arr.sort((x, y) => C.classifyTier(x) - C.classifyTier(y) || C.naturalCompare(x.hostname, y.hostname));
       const pos = new Map();
       const placed = new Set();
+      G.hostPods = [];
       let cursor = 0;
       function place(a, depth) {
         const key = C.lower(a.id);
@@ -5506,11 +5507,14 @@
           // VM pod: columns under the host, to the right of other children
           const cols = Math.min(vms.length > 6 ? 3 : VM_COLS, vms.length);
           const start = cursor;
+          // A hypervisor and its guests: drawn as one framed group ("Hosted on ...") instead of separate wires
+          const hostPod = !C.getCategory(a.category).virtual && vms.every((v) => C.getCategory(v.category).virtual);
           vms.forEach((vm, i) => {
             placed.add(C.lower(vm.id));
-            pos.set(C.lower(vm.id), { x: (start + (i % cols)) * GAP_X, y: y + GAP_Y * 0.9 + Math.floor(i / cols) * VM_GAP_Y, pod: true });
+            pos.set(C.lower(vm.id), { x: (start + (i % cols)) * GAP_X, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true });
           });
-          cursor += cols;
+          if (hostPod) G.hostPods.push({ host: key, vms: vms.map((v) => C.lower(v.id)) });
+          cursor += cols + (hostPod ? 0.18 : 0); // breathing room so neighbouring frames don't touch
           spans.push([start * GAP_X, (start + cols - 1) * GAP_X]);
         }
         if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; }
@@ -5549,6 +5553,7 @@
       const order = Array.from(groups.keys()).sort((x, y) => (x === '—') - (y === '—') || C.naturalCompare(x, y));
       const pos = new Map();
       G.zones = [];
+      G.hostPods = [];
       let x0 = 0, y0 = 0, rowH = 0;
       const MAX_W = 2400;
       for (const site of order) {
@@ -5601,6 +5606,14 @@
       if (prefs.mapExtras) {
         for (const a of list) for (const h of C.uplinkNames(a, index)) { const b = index.host(h); if (b) add(b, a, 'extra'); }
         for (const a of list) for (const e of a.interfaces || []) { const b = index.host(e.peer); if (b) add(a, b, 'iface'); }
+      }
+      G.podOf = new Map();
+      G.hostPods = (G.hostPods || []).filter((hp) => G.nodes.has(hp.host));
+      for (const hp of G.hostPods) { hp.vms = hp.vms.filter((k) => G.nodes.has(k)); for (const k of hp.vms) G.podOf.set(k, hp); }
+      G.hostPods = G.hostPods.filter((hp) => hp.vms.length);
+      for (const l of G.links) {
+        const hp = l.kind !== 'extra' && l.kind !== 'iface' && (G.podOf.get(l.b) || G.podOf.get(l.a));
+        if (hp && (hp.host === l.a || hp.host === l.b)) { l.pod = hp; (hp.links = hp.links || []).push(l); }
       }
       for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; }
       if (G.selected && !G.nodes.has(G.selected)) G.selected = null;
@@ -5663,6 +5676,15 @@
     }
     const toWorld = (sx, sy) => ({ x: (sx - G.view.x) / G.view.k, y: (sy - G.view.y) / G.view.k });
 
+    const inPod = (l) => { if (!l.pod) return false; const vm = G.nodes.get(l.a === l.pod.host ? l.b : l.a); return !!vm && !vm.pinned && !(G.drag && G.drag.node === vm); };
+    function podMembers(hp) { return hp.vms.map((k) => G.nodes.get(k)).filter((n) => n && !n.pinned && !(G.drag && G.drag.node === n)); }
+    function podFrame(hp) {
+      const ms = podMembers(hp);
+      if (!ms.length) return null;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of ms) { x0 = Math.min(x0, n.x - n.w / 2); x1 = Math.max(x1, n.x + n.w / 2); y0 = Math.min(y0, n.y - NODE_H / 2); y1 = Math.max(y1, n.y + NODE_H / 2); }
+      return { x: x0 - 12, y: y0 - 36, w: x1 - x0 + 24, h: y1 - y0 + 48, n: ms.length };
+    }
     function linkGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
       if (S.doc.layoutMode !== 'location' && (l.kind === 'primary' || l.kind === 'virtual')) {
@@ -5693,6 +5715,7 @@
       const tol = 7 / G.view.k;
       let best = null, bestD = tol;
       for (const l of G.links) {
+        if (inPod(l)) continue;
         const g = linkGeom(l);
         let prev = pointAt(g, 0);
         for (let i = 1; i <= 24; i++) {
@@ -5815,8 +5838,46 @@
         if (z.sub) { c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(z.sub, z.x + 14 + c.measureText(z.label).width + 10, z.y + 22); }
       }
       const dimmed = (k) => (G.path && !G.path.nodes.has(k)) || (G.matches && !G.matches.has(k));
+      // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
+      for (const hp of G.hostPods || []) {
+        const f = podFrame(hp), host = G.nodes.get(hp.host);
+        if (!f || !host) continue;
+        const keys = [hp.host, ...hp.vms];
+        const dim = keys.every(dimmed);
+        const hot = keys.includes(G.selected) || keys.some((k) => G.hoverNode && G.hoverNode.key === k);
+        const onPath = G.path && (hp.links || []).some((l) => G.path.links.has(l.sig));
+        const vc = col.cat[5];
+        c.globalAlpha = dim ? 0.15 : 1;
+        // trunk: host bottom -> frame top
+        const hx = host.x, hy = host.y + NODE_H / 2 + 17, px = Math.max(f.x + 28, Math.min(f.x + f.w - 28, hx)), py = f.y;
+        const my = (hy + py) / 2;
+        c.beginPath(); c.moveTo(hx, hy); c.bezierCurveTo(hx, my, px, my, px, py);
+        c.strokeStyle = onPath ? col.accent : vc; c.lineWidth = onPath || hot ? 2.8 : 2.2; c.stroke();
+        // frame
+        roundRect(c, f.x, f.y, f.w, f.h, 14);
+        c.fillStyle = vc; c.globalAlpha = (dim ? 0.15 : 1) * (hot ? 0.11 : 0.07); c.fill(); c.globalAlpha = dim ? 0.15 : 1;
+        c.strokeStyle = onPath || hot ? col.accent : vc; c.lineWidth = hot ? 2 : 1.4; c.stroke();
+        c.beginPath(); c.arc(px, py, 3.6, 0, Math.PI * 2); c.fillStyle = onPath ? col.accent : vc; c.fill();
+        // title: "Hosted on HV-HQ-01 · 4 VMs"
+        c.save(); c.translate(f.x + 10, f.y + 7); c.scale(14 / 24, 14 / 24);
+        c.strokeStyle = vc; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d(typeIconName(host.asset.category))); c.restore();
+        const count = ' · ' + plural(hp.vms.length, 'VM');
+        c.font = '12px ' + font; const cw = c.measureText(count).width;
+        c.font = '600 12px ' + font;
+        const title = fitText(c, 'Hosted on ' + host.asset.hostname, Math.max(40, f.w - 40 - cw));
+        c.fillStyle = col.text; c.fillText(title, f.x + 30, f.y + 18);
+        const tw = c.measureText(title).width;
+        c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(count, f.x + 30 + tw, f.y + 18);
+        if (G.packets && !dim) {
+          const t = (now / 1800) % 1, u = 1 - t;
+          const ptx = u * u * u * hx + 3 * u * u * t * hx + 3 * u * t * t * px + t * t * t * px, pty = u * u * u * hy + 3 * u * u * t * my + 3 * u * t * t * my + t * t * t * py;
+          c.beginPath(); c.arc(ptx, pty, 2.6, 0, Math.PI * 2); c.fillStyle = col.cat[1]; c.fill();
+        }
+      }
+      c.globalAlpha = 1;
       // links
       for (const l of G.links) {
+        if (inPod(l)) continue;
         const g = linkGeom(l);
         const onPath = G.path && G.path.links.has(l.sig);
         const hover = G.hoverLink === l;
@@ -5904,6 +5965,15 @@
         c.fillStyle = statusColor(a.status); c.fill();
         c.lineWidth = 2; c.strokeStyle = col.surface; c.stroke();
         if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 12, y + NODE_H - 12, 3.2, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
+        const hosted = G.hostPods && G.hostPods.find((hp) => hp.host === n.key);
+        if (hosted) {
+          const txt = plural(hosted.vms.length, 'VM'); c.font = '700 10.5px ' + font;
+          const bw = c.measureText(txt).width + 26, bx = n.x - bw / 2, by = y + NODE_H - 1;
+          roundRect(c, bx, by, bw, 18, 9); c.fillStyle = col.surface; c.fill();
+          c.strokeStyle = col.cat[5]; c.lineWidth = 1.4; c.stroke();
+          c.save(); c.translate(bx + 6, by + 3.5); c.scale(11 / 24, 11 / 24); c.strokeStyle = col.cat[5]; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('layers')); c.restore();
+          c.fillStyle = col.text; c.textBaseline = 'middle'; c.fillText(txt, bx + 20, by + 9.5); c.textBaseline = 'alphabetic';
+        }
         if (n.pinned) { c.fillStyle = col.text3; c.font = '600 9px ' + font; c.textAlign = 'right'; c.fillText('PIN', x + W - 8, y + 33); c.textAlign = 'left'; }
         if (ext) {
           c.font = '700 10.5px ' + font;
@@ -6104,7 +6174,7 @@
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${prefs.mapExtras ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}<span><span class="ln virt"></span>VM on host</span>
+        <span><span class="ln"></span>Uplink</span>${prefs.mapExtras ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
