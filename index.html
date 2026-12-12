@@ -3583,8 +3583,9 @@
         ];
         var lines = [headers.join(',')];
 
-        for (var i = 0; i < appState.assets.length; i++) {
-          var a = appState.assets[i];
+        var list = getExportAssets();
+        for (var i = 0; i < list.length; i++) {
+          var a = list[i];
           var catLabel = ASSET_CATEGORIES[a.category] ? ASSET_CATEGORIES[a.category].label : String(a.category || '');
           var statLabel = ASSET_STATUSES[a.status] ? ASSET_STATUSES[a.status].label : String(a.status || '');
           var uplinkStr = getCombinedUplinkDisplay(a);
@@ -3607,8 +3608,9 @@
           lines.push(row.join(','));
         }
 
-        downloadFile('master_asset_list_' + new Date().toISOString().slice(0, 10) + '.csv', lines.join('\r\n'), 'text/csv;charset=utf-8');
-        showToast('Exported Excel-compatible MASTER_ASSET_LIST CSV.');
+        var sum = exportSummary(list, 'CSV', 'Exported Excel-compatible MASTER_ASSET_LIST CSV.');
+        downloadFile('master_asset_list_' + new Date().toISOString().slice(0, 10) + sum.suffix + '.csv', lines.join('\r\n'), 'text/csv;charset=utf-8');
+        showToast(sum.toast);
       }
 
       // RFC-4180 compliant CSV parser (handles quoted multi-uplink cells cleanly)
@@ -5547,6 +5549,29 @@
         return filtered;
       }
 
+      // What the table shows, for filtered exports (building tiles gate only when one is open)
+      function getExportAssets() {
+        var rows = getFilteredAndSortedTableAssets();
+        if (selectedBuilding === null || selectedBuilding === '*') return rows;
+        var groups = groupAssetsByBuilding(rows);
+        for (var i = 0; i < groups.length; i++) {
+          if (groups[i].name === selectedBuilding) return groups[i].assets;
+        }
+        return [];
+      }
+
+      // Export naming + counts shared by CSV and JSON export
+      function exportSummary(list, noun, plainToast) {
+        var total = appState.assets.length;
+        var filtered = list.length !== total;
+        return {
+          suffix: filtered ? '-filtered' : '',
+          toast: filtered
+            ? 'Exported ' + list.length + ' of ' + total + ' assets to ' + noun + ' (table filters applied).'
+            : plainToast
+        };
+      }
+
       /* =======================================================================
          BUILDING GROUPS: the inventory is shown one building at a time.
          A network switch's building is the part of its hostname after the
@@ -6635,14 +6660,16 @@
         // JSON Export & Import
         document.getElementById('btn-export-json').addEventListener('click', function () {
           syncPinnedCoordinatesToAssets();
+          var list = getExportAssets();
           var dataStr = JSON.stringify({
             exportedAt: new Date().toISOString(),
             updatedBy: appState.updatedBy,
             classification: appState.classification,
-            assets: appState.assets
+            assets: list
           }, null, 2);
-          downloadFile('it-asset-manager-' + new Date().toISOString().slice(0, 10) + '.json', dataStr, 'application/json');
-          showToast('Exported JSON backup.');
+          var sum = exportSummary(list, 'JSON', 'Exported JSON backup.');
+          downloadFile('it-asset-manager-' + new Date().toISOString().slice(0, 10) + sum.suffix + '.json', dataStr, 'application/json');
+          showToast(sum.toast);
         });
 
         document.getElementById('btn-import-json').addEventListener('click', function () {
