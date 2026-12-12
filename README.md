@@ -67,6 +67,14 @@ a shared JSON file your whole team reads and writes.
 | `it-assets-log.json` | Signed change log, newest last (capped at 500 entries) |
 | `backups/` | Automatic daily snapshots, local only |
 
+## Testing
+
+No install needed: `node tests/run.mjs` runs all 21 suites (~600 checks) against
+`index.html` with plain Node. After `npm install`, `npm run test:vitest` runs the
+same suites under Vitest, and `npm run test:e2e` runs the Playwright smoke spec
+(requires `npx playwright install chromium`; the scaffold has never been executed
+in this environment).
+
 ## Shortcuts
 
 | Keys | Action |

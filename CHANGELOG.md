@@ -3,6 +3,10 @@
 Every `Version: X` commit bumps `APP_VERSION` in index.html (shown at the
 bottom of the Settings menu) and adds one entry here. Tags `vX` mark each release.
 
+## 1.08.010 (2026-12-12)
+
+- Committed test harness (dependency-free runner + Vitest wrapper) and Playwright scaffold
+
 ## 1.08.009 (2026-12-12)
 
 - Version stamp + CHANGELOG + tags
