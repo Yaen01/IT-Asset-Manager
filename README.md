@@ -27,7 +27,9 @@ a shared JSON file your whole team reads and writes.
 
 - **Map:** drag to pan, scroll to zoom, drag a device to pin it. Click a device
   to trace its connections; click a **wire** to see and edit its interfaces.
-  Hover any wire to highlight it first.
+  Hover any wire to highlight it first. On touch screens: drag to pan,
+  pinch to zoom, tap to select, touch-and-hold a device to move it, and
+  double-tap a device for its info sheet.
 - **Inventory:** pick a building tile to list its devices, or use search. Each
   row has **Focus** (jump to it on the map), **Edit**, and **Delete**.
 - **Add / edit:** **+ Add Asset**, fill the form, **Apply to Inventory**.

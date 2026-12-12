@@ -544,6 +544,7 @@
       height: 100%;
       display: block;
       cursor: grab;
+      touch-action: none; /* gestures belong to the map, not the browser */
     }
 
     #topology-canvas:active {
@@ -1292,6 +1293,39 @@
       }
     }
 
+    /* Touch + small-screen support */
+    @media (max-width: 820px) {
+      #topology-panel .panel-controls {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        padding-bottom: 4px;
+      }
+      .topology-wrap {
+        height: 60vh;
+        min-height: 380px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .canvas-hint {
+        display: none;
+      }
+      .canvas-legend {
+        font-size: 0.66rem;
+        max-width: 60%;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .btn {
+        min-height: 40px;
+      }
+      .btn-sm, .path-chip, .th-sort {
+        min-height: 30px;
+      }
+    }
+
     /* Shown until a data file is opened */
     .open-gate {
       position: fixed;
@@ -1833,6 +1867,7 @@
     };
     if (supported && remembered) box.append(button(`Reconnect to "${remembered.name}"`, true, attempt(reconnect)));
     if (supported) box.append(button(remembered ? "Choose a different folder" : "Choose data folder", !remembered, attempt(choose)));
+    if (/^https?:/.test(window.location.protocol)) box.append(button("Load Demo Data", false, () => { dismissed = true; showChip(); window.dispatchEvent(new CustomEvent("itam:load-demo")); }));
     box.append(button("Close", false, () => { dismissed = true; showChip(); }));
     overlay.append(box);
     // A refresh can drop the permission, so a click anywhere on this screen asks for it again.
@@ -3169,6 +3204,7 @@
       function setupDataFileListeners() {
         document.getElementById('btn-gate-blank').addEventListener('click', startBlankInventory);
         document.getElementById('btn-gate-demo').addEventListener('click', loadDemoData);
+        window.addEventListener('itam:load-demo', loadDemoData);
         // Demo data loads over HTTP; file:// pages cannot fetch it, so hide the option there
         if (!/^https?:/.test(window.location.protocol)) {
           document.getElementById('btn-gate-demo').style.display = 'none';
@@ -4297,6 +4333,21 @@
         return best;
       }
 
+      // Advances pinch-zoom state and viewport from two live pointer positions
+      function applyPinch(pinch, p1, p2, view) {
+        var cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
+        var dist = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
+        var nextZoom = Math.min(2.6, Math.max(0.22, pinch.startZoom * dist / (pinch.startDist || 1)));
+        view.panX += cx - pinch.lastMidX;
+        view.panY += cy - pinch.lastMidY;
+        var k = nextZoom / view.zoom;
+        view.panX = cx - (cx - view.panX) * k;
+        view.panY = cy - (cy - view.panY) * k;
+        view.zoom = nextZoom;
+        pinch.lastMidX = cx;
+        pinch.lastMidY = cy;
+      }
+
       function formatWireSideLabel(entries) {
         if (!entries.length) return '';
         var s = entries.map(function (e) { return e.name; }).join(',');
@@ -4635,11 +4686,34 @@
       }
 
       function setupCanvasInteractions() {
-        canvas.addEventListener('mousedown', function (e) {
-          if (e.button !== 0) return; // left button only: right/middle clicks keep their browser behavior
+        var activePointers = {};
+        var pinchState = null;
+        var pendingTouch = null;
+        var pendingWireTap = null;
+        var gestureWasPinch = false;
+
+        canvas.addEventListener('pointerdown', function (e) {
+          if (e.pointerType === 'mouse' && e.button !== 0) return; // left button only: right/middle clicks keep their browser behavior
           var rect = canvas.getBoundingClientRect();
           var sx = e.clientX - rect.left;
           var sy = e.clientY - rect.top;
+          activePointers[e.pointerId] = { x: sx, y: sy };
+          var downIds = Object.keys(activePointers);
+          if (downIds.length >= 2) {
+            // Second finger down: switch to pinch-zoom, cancel any pending grab
+            if (pendingTouch) { clearTimeout(pendingTouch); pendingTouch = null; }
+            var q1 = activePointers[downIds[0]], q2 = activePointers[downIds[1]];
+            pinchState = {
+              startDist: Math.hypot(q1.x - q2.x, q1.y - q2.y) || 1,
+              startZoom: graphState.zoom,
+              lastMidX: (q1.x + q2.x) / 2,
+              lastMidY: (q1.y + q2.y) / 2
+            };
+            graphState.draggingNodeId = null;
+            graphState.isPanning = false;
+            pendingWireTap = null;
+            return;
+          }
           graphState.pointerDownX = sx;
           graphState.pointerDownY = sy;
           graphState.lastMouseX = sx;
@@ -4647,26 +4721,56 @@
 
           var hit = findNodeAtScreenPos(sx, sy);
           if (hit) {
-            graphState.draggingNodeId = hit.id;
             graphState.selectedLink = null;
             appState.selectedAssetId = hit.id;
             renderInspector();
             highlightSelectedTableRow();
-          } else {
-            var wire = findLinkAtScreenPos(sx, sy);
-            if (wire) {
-              graphState.selectedLink = { a: wire.sourceId, b: wire.targetId };
-              openWireModal(wire.sourceId, wire.targetId);
+            if (e.pointerType === 'touch') {
+              // Touch: tap selects; hold still to grab the node, drag to pan instead
+              (function (nodeId) {
+                pendingTouch = setTimeout(function () {
+                  pendingTouch = null;
+                  graphState.draggingNodeId = nodeId;
+                  var n = graphState.nodes[nodeId];
+                  if (n && !n.pinned && appState.layoutMode !== 'location') {
+                    n.pinned = true;
+                    markStateModified();
+                  }
+                }, 350);
+              })(hit.id);
             } else {
-              graphState.isPanning = true;
+              graphState.draggingNodeId = hit.id;
             }
+          } else {
+            pendingWireTap = findLinkAtScreenPos(sx, sy);
+            graphState.isPanning = true;
           }
         });
 
-        window.addEventListener('mousemove', function (e) {
+        window.addEventListener('pointermove', function (e) {
           var rect = canvas.getBoundingClientRect();
           var sx = e.clientX - rect.left;
           var sy = e.clientY - rect.top;
+
+          if (activePointers[e.pointerId]) {
+            activePointers[e.pointerId].x = sx;
+            activePointers[e.pointerId].y = sy;
+            var moveIds = Object.keys(activePointers);
+            if (moveIds.length >= 2 && pinchState) {
+              applyPinch(pinchState, activePointers[moveIds[0]], activePointers[moveIds[1]], graphState);
+              gestureWasPinch = true;
+              return;
+            }
+            if (pendingTouch) {
+              if (Math.hypot(sx - graphState.pointerDownX, sy - graphState.pointerDownY) > 10) {
+                clearTimeout(pendingTouch);
+                pendingTouch = null;
+                graphState.isPanning = true;
+              } else {
+                return;
+              }
+            }
+          }
 
           if (graphState.draggingNodeId) {
             var movedDist = Math.hypot(sx - graphState.pointerDownX, sy - graphState.pointerDownY);
@@ -4696,40 +4800,64 @@
             return;
           }
 
-          if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
-            var hover = findNodeAtScreenPos(sx, sy);
-            graphState.hoveredNodeId = hover ? hover.id : null;
-            var hoverWire = hover ? null : findLinkAtScreenPos(sx, sy);
-            graphState.hoveredLink = hoverWire ? { a: hoverWire.sourceId, b: hoverWire.targetId } : null;
-            canvas.style.cursor = (hover || hoverWire) ? 'pointer' : 'grab';
-          } else {
-            graphState.hoveredNodeId = null;
-            graphState.hoveredLink = null;
-          }
-        });
-
-        window.addEventListener('mouseup', function (e) {
-          // A click on empty map space (not a drag to pan) clears the selection
-          // and its highlighted connections.
-          if (graphState.isPanning && (appState.selectedAssetId || graphState.selectedLink)) {
-            var rect = canvas.getBoundingClientRect();
-            var moved = Math.hypot(e.clientX - rect.left - graphState.pointerDownX,
-              e.clientY - rect.top - graphState.pointerDownY);
-            if (moved <= 4) {
-              appState.selectedAssetId = null;
-              graphState.selectedLink = null;
-              renderInspector();
-              highlightSelectedTableRow();
+          if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+            if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+              var hover = findNodeAtScreenPos(sx, sy);
+              graphState.hoveredNodeId = hover ? hover.id : null;
+              var hoverWire = hover ? null : findLinkAtScreenPos(sx, sy);
+              graphState.hoveredLink = hoverWire ? { a: hoverWire.sourceId, b: hoverWire.targetId } : null;
+              canvas.style.cursor = (hover || hoverWire) ? 'pointer' : 'grab';
+            } else {
+              graphState.hoveredNodeId = null;
+              graphState.hoveredLink = null;
             }
           }
-          graphState.draggingNodeId = null;
-          graphState.isPanning = false;
         });
 
-        // Releasing the mouse outside the window would otherwise leave a drag stuck on
+        function releasePointer(e, cancelled) {
+          delete activePointers[e.pointerId];
+          if (pendingTouch) { clearTimeout(pendingTouch); pendingTouch = null; }
+          if (Object.keys(activePointers).length < 2) pinchState = null;
+          if (cancelled) {
+            graphState.draggingNodeId = null;
+            graphState.isPanning = false;
+            pendingWireTap = null;
+            return;
+          }
+          var rect = canvas.getBoundingClientRect();
+          var upx = e.clientX - rect.left, upy = e.clientY - rect.top;
+          var moved = Math.hypot(upx - graphState.pointerDownX, upy - graphState.pointerDownY);
+          if (pendingWireTap && !gestureWasPinch && moved <= 10) {
+            var w2 = findLinkAtScreenPos(upx, upy);
+            if (w2 && linkPairMatches(w2, { a: pendingWireTap.sourceId, b: pendingWireTap.targetId })) {
+              graphState.selectedLink = { a: w2.sourceId, b: w2.targetId };
+              openWireModal(w2.sourceId, w2.targetId);
+            }
+          } else if (graphState.isPanning && (appState.selectedAssetId || graphState.selectedLink) && moved <= 4) {
+            // A click on empty map space (not a drag to pan) clears the selection
+            // and its highlighted connections.
+            appState.selectedAssetId = null;
+            graphState.selectedLink = null;
+            renderInspector();
+            highlightSelectedTableRow();
+          }
+          pendingWireTap = null;
+          gestureWasPinch = false;
+          graphState.draggingNodeId = null;
+          graphState.isPanning = false;
+        }
+        window.addEventListener('pointerup', function (e) { releasePointer(e, false); });
+        window.addEventListener('pointercancel', function (e) { releasePointer(e, true); });
+
+        // Releasing outside the window would otherwise leave a drag stuck on
         window.addEventListener('blur', function () {
           graphState.draggingNodeId = null;
           graphState.isPanning = false;
+          activePointers = {};
+          pinchState = null;
+          gestureWasPinch = false;
+          pendingWireTap = null;
+          if (pendingTouch) { clearTimeout(pendingTouch); pendingTouch = null; }
         });
 
         canvas.addEventListener('dblclick', function (e) {
