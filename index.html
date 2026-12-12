@@ -1246,6 +1246,49 @@
       max-width: 460px;
     }
 
+    #log-modal-body {
+      grid-column: 1 / -1;
+    }
+
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      max-height: 50vh;
+      overflow-y: auto;
+    }
+
+    .log-entry {
+      padding: 8px 2px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.8rem;
+    }
+
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+
+    .log-meta {
+      color: var(--text-secondary);
+      font-size: 0.72rem;
+    }
+
+    .log-host {
+      font-weight: 600;
+      margin-left: 6px;
+    }
+
+    .log-detail {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    .log-empty {
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
     #dialog-message {
       white-space: pre-line;
       margin: 0 0 12px;
@@ -1482,6 +1525,7 @@
           <button type="button" id="btn-import-csv" class="btn menu-item" title="Import MASTER_ASSET_LIST CSV exported from Excel">Import CSV</button>
           <button type="button" id="btn-export-json" class="btn menu-item" title="Export JSON backup">Export JSON</button>
           <button type="button" id="btn-import-json" class="btn menu-item" title="Import JSON backup">Import JSON</button>
+          <button type="button" id="btn-view-log" class="btn menu-item" title="View who changed what, newest first">View Change Log</button>
         </div>
       </details>
       <input type="file" id="input-import-csv" accept=".csv,text/csv" style="display:none;" />
@@ -1745,6 +1789,21 @@
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-info-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="log-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="log-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="log-modal-title" class="panel-title">Change Log</h3>
+        <button type="button" id="btn-log-x" class="btn btn-sm">Close (Esc)</button>
+      </div>
+      <div class="modal-body">
+        <div id="log-modal-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-log-close" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>
@@ -3274,6 +3333,107 @@
         showToast('Change log skipped: it changed while saving. The data itself was saved.');
         updateSyncIndicator();
         return false;
+      }
+
+      function logActionLabel(action) {
+        if (action === 'add') return 'Added';
+        if (action === 'delete') return 'Deleted';
+        return 'Updated';
+      }
+
+      // Pure row model for the change-log viewer, newest first: [[ts, by, action, hostname, detail]...]
+      function buildLogRowModels(entries) {
+        var rows = [];
+        for (var i = entries.length - 1; i >= 0; i--) {
+          var e = entries[i] || {};
+          var detail = '';
+          if (e.fields && typeof e.fields === 'object') {
+            var parts = [];
+            var keys = Object.keys(e.fields);
+            for (var k = 0; k < keys.length; k++) {
+              var pair = e.fields[keys[k]];
+              var o = Array.isArray(pair) && pair.length ? pair[0] : '';
+              var n = Array.isArray(pair) && pair.length > 1 ? pair[1] : '';
+              parts.push(keys[k] + ': ' + o + ' \u2192 ' + n);
+            }
+            detail = parts.join('; ');
+          }
+          rows.push([e.ts || '', e.by || '', e.action || 'update', e.hostname || '', detail]);
+        }
+        return rows;
+      }
+
+      function appendLogNote(box, text) {
+        var note = document.createElement('p');
+        note.className = 'log-empty';
+        note.textContent = text;
+        box.appendChild(note);
+      }
+
+      async function openLogViewer() {
+        var box = document.getElementById('log-modal-body');
+        clearElement(box);
+        try {
+          var res = await window.AppFiles.read(LOG_FILE_ID);
+          if (res.text === null) {
+            appendLogNote(box, 'No changes logged yet.');
+          } else {
+            var log = null;
+            try {
+              log = JSON.parse(res.text);
+            } catch (parseErr) {
+              appendLogNote(box, 'The change log file is not valid JSON.');
+            }
+            if (log) {
+              var rows = buildLogRowModels(Array.isArray(log.entries) ? log.entries : []);
+              if (!rows.length) {
+                appendLogNote(box, 'No changes logged yet.');
+              } else {
+                var list = document.createElement('div');
+                list.className = 'log-list';
+                for (var i = 0; i < rows.length; i++) {
+                  var entry = document.createElement('div');
+                  entry.className = 'log-entry';
+                  var meta = document.createElement('div');
+                  meta.className = 'log-meta';
+                  meta.textContent = (rows[i][0] || 'unknown time') + (rows[i][1] ? ' \u00B7 ' + rows[i][1] : '');
+                  var head = document.createElement('div');
+                  var tag = document.createElement('span');
+                  tag.className = 'badge status-' + (rows[i][2] === 'add' ? 'online' : rows[i][2] === 'delete' ? 'offline' : 'warning');
+                  tag.textContent = logActionLabel(rows[i][2]);
+                  var host = document.createElement('span');
+                  host.className = 'log-host';
+                  host.textContent = rows[i][3] || '(unknown asset)';
+                  head.appendChild(tag);
+                  head.appendChild(host);
+                  entry.appendChild(meta);
+                  entry.appendChild(head);
+                  if (rows[i][4]) {
+                    var detail = document.createElement('div');
+                    detail.className = 'log-detail';
+                    detail.textContent = rows[i][4];
+                    entry.appendChild(detail);
+                  }
+                  list.appendChild(entry);
+                }
+                box.appendChild(list);
+              }
+            }
+          }
+        } catch (err) {
+          appendLogNote(box, err && err.disconnected ? 'Connect a data folder to view the change log.' : 'Could not read the change log.');
+        }
+        modalOpener = document.activeElement;
+        document.getElementById('log-modal-backdrop').classList.add('open');
+        setModalInert(true);
+        document.getElementById('btn-log-close').focus();
+      }
+
+      function closeLogViewer() {
+        document.getElementById('log-modal-backdrop').classList.remove('open');
+        setModalInert(false);
+        if (modalOpener && modalOpener.focus) modalOpener.focus();
+        modalOpener = null;
       }
 
       function downloadFile(filename, text, mimeType) {
@@ -6577,6 +6737,9 @@
         });
         document.getElementById('btn-info-x').addEventListener('click', closeInfoModal);
         document.getElementById('btn-info-close').addEventListener('click', closeInfoModal);
+        document.getElementById('btn-log-x').addEventListener('click', closeLogViewer);
+        document.getElementById('btn-log-close').addEventListener('click', closeLogViewer);
+        document.getElementById('btn-view-log').addEventListener('click', function () { openLogViewer(); });
         document.getElementById('btn-dialog-ok').addEventListener('click', function () { closeDialog(false); });
         document.getElementById('btn-dialog-cancel').addEventListener('click', function () { closeDialog(true); });
         document.getElementById('dialog-input').addEventListener('keydown', function (e) {
@@ -6597,6 +6760,7 @@
             if (document.getElementById('dialog-backdrop').classList.contains('open')) closeDialog(true);
             else if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
             else if (document.getElementById('info-modal-backdrop').classList.contains('open')) closeInfoModal();
+            else if (document.getElementById('log-modal-backdrop').classList.contains('open')) closeLogViewer();
             else closeAssetModal();
           }
         });
