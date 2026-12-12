@@ -3,6 +3,10 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.00.003 (2026-12-12)
+
+- Rebalanced the sidebar: the app name sits in a header band aligned with the top bar, and the footer has a matching divider
+
 ## 2.00.002 (2026-12-12)
 
 - Removed the logo mark from the sidebar and the start screen
