@@ -75,7 +75,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self';" />
   <meta name="color-scheme" content="dark light" />
   <title>IT Asset Manager</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fec'/%3E%3Cpath d='M9 10h6v6H9zM17 10h6v6h-6zM13 19h6v5h-6z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 1.5 36 36'%3E%3Cg class='m-ant'%3E%3Cpath d='M20 10V5.5' stroke='%233d6ef5' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle class='m-bulb' cx='20' cy='4.6' r='2.7' fill='%23ffc83d'/%3E%3C/g%3E%3Crect x='5' y='9' width='30' height='26' rx='8' fill='%233d6ef5'/%3E%3Cpath d='M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z' fill='%23fff' opacity='.13'/%3E%3Crect x='9.5' y='13.5' width='21' height='12.5' rx='4' fill='%230e1830'/%3E%3Cg class='m-eyes' fill='%236ef2c2'%3E%3Crect x='13.4' y='16.4' width='3.6' height='4.8' rx='1.8'/%3E%3Crect x='23' y='16.4' width='3.6' height='4.8' rx='1.8'/%3E%3C/g%3E%3Ccircle cx='12.3' cy='23.4' r='1.2' fill='%23ff8fb1' opacity='.85'/%3E%3Ccircle cx='27.7' cy='23.4' r='1.2' fill='%23ff8fb1' opacity='.85'/%3E%3Cpath class='m-smile' d='M17.2 22.4q2.8 2.3 5.6 0' stroke='%236ef2c2' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3Ccircle class='m-led m-led-a' cx='10.6' cy='30.3' r='1.45' fill='%233ee08f'/%3E%3Ccircle class='m-led m-led-b' cx='14.8' cy='30.3' r='1.45' fill='%23ffc83d'/%3E%3Cpath d='M21 30.3h9' stroke='%23fff' stroke-opacity='.38' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E" />
 
   <style>
     /* =========================================================================
@@ -206,10 +206,31 @@
     }
     /* Header band: same height and bottom rule as the top bar, so both read as one line across the window */
     .brand {
-      display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: none;
+      display: flex; align-items: center; gap: 11px; flex: none;
       height: var(--topbar-h); margin: -12px -10px 8px; padding: 0 20px; border-bottom: 1px solid var(--border);
     }
-    .brand-text { min-width: 0; }
+    .brand-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .app.collapsed .brand { justify-content: center; padding: 0; }
+    /* Bitsy, the rack buddy: blinks, flickers its status lights and reacts to saving / connection trouble */
+    .mascot { flex: none; display: block; overflow: visible; }
+    .mascot .m-eyes { transform-box: fill-box; transform-origin: center; animation: m-blink 5.5s infinite; }
+    .mascot .m-led-a { animation: m-led 1.7s steps(1) infinite; }
+    .mascot .m-led-b { animation: m-led 2.3s steps(1) 0.6s infinite; }
+    .mascot .m-ant { transform-box: view-box; transform-origin: 20px 10px; animation: m-sway 4s ease-in-out infinite; }
+    .mascot .m-frown { display: none; }
+    .brand .mascot { cursor: pointer; transition: transform 0.2s; }
+    .brand .mascot:hover { transform: rotate(-8deg) scale(1.06); }
+    .mascot.cheer { animation: m-hop 0.7s ease-out; }
+    body[data-mood="busy"] .mascot .m-bulb { animation: m-pulse 0.45s ease-in-out infinite alternate; }
+    body[data-mood="worried"] .mascot .m-smile { display: none; }
+    body[data-mood="worried"] .mascot .m-frown { display: block; }
+    body[data-mood="worried"] .mascot .m-eyes { fill: #ffc83d; }
+    body[data-mood="worried"] .mascot .m-led-a { fill: #ff5d5d; }
+    @keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+    @keyframes m-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    @keyframes m-sway { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+    @keyframes m-pulse { from { opacity: 1; } to { opacity: 0.2; } }
+    @keyframes m-hop { 0% { transform: translateY(0); } 35% { transform: translateY(-7px) rotate(-6deg); } 65% { transform: translateY(0) rotate(4deg); } 82% { transform: translateY(-2px); } 100% { transform: none; } }
     .brand-name { font-weight: 700; font-size: 15.5px; letter-spacing: -0.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .brand-sub { font-size: 12px; color: var(--text-3); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav { display: flex; flex-direction: column; gap: 2px; }
@@ -709,6 +730,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+      .mascot, .mascot * { animation: none !important; }
     }
     @media (forced-colors: active) {
       .bar-fill, .col-fill, .stackbar > div { forced-color-adjust: none; background: CanvasText !important; }
@@ -736,6 +758,7 @@
   <div class="app" id="app">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
+        <svg class="mascot m-brand" width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><g class="m-ant"><path d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/><circle class="m-bulb" cx="20" cy="4.6" r="2.7" fill="#ffc83d"/></g><rect x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/><path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/><rect x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/><g class="m-eyes" fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g><circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><path class="m-smile" d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="m-frown" d="M17.2 23.9q2.8-2 5.6 0" stroke="#ffc83d" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle class="m-led m-led-a" cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/><circle class="m-led m-led-b" cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/><path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/></svg>
         <div class="brand-text">
           <div class="brand-name">IT Asset Manager</div>
           <div class="brand-sub" id="brand-sub">No inventory open</div>
@@ -803,6 +826,7 @@
 
   <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
     <div class="gate-card">
+      <svg class="mascot m-gate" width="60" height="60" viewBox="0 0 40 40" aria-hidden="true"><g class="m-ant"><path d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/><circle class="m-bulb" cx="20" cy="4.6" r="2.7" fill="#ffc83d"/></g><rect x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/><path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/><rect x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/><g class="m-eyes" fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g><circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><path class="m-smile" d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="m-frown" d="M17.2 23.9q2.8-2 5.6 0" stroke="#ffc83d" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle class="m-led m-led-a" cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/><circle class="m-led m-led-b" cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/><path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/></svg>
       <h1 id="gate-title">Loading inventory…</h1>
       <p id="gate-text"><span class="spinner"></span> Reading it-assets.json from the shared data folder.</p>
       <div class="gate-options" id="gate-options"></div>
@@ -1239,7 +1263,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.00.003';
+  const VERSION = '2.01.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2729,6 +2753,7 @@
   const $ = (sel, rootEl) => (rootEl || document).querySelector(sel);
   const $$ = (sel, rootEl) => Array.from((rootEl || document).querySelectorAll(sel));
   const setHTML = (el, h) => { el.innerHTML = h instanceof Raw ? h.s : h; hydrateIcons(el); };
+  const MASCOT = (size) => raw('<svg class="mascot " width="' + size + '" height="' + size + '" viewBox="0 0 40 40" aria-hidden="true"><g class="m-ant"><path d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/><circle class="m-bulb" cx="20" cy="4.6" r="2.7" fill="#ffc83d"/></g><rect x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/><path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/><rect x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/><g class="m-eyes" fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g><circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><path class="m-smile" d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="m-frown" d="M17.2 23.9q2.8-2 5.6 0" stroke="#ffc83d" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle class="m-led m-led-a" cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/><circle class="m-led m-led-b" cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/><path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/></svg>');
   function hydrateIcons(rootEl) {
     for (const s of $$('svg[data-icon]', rootEl)) {
       if (s.firstChild) continue;
@@ -3198,6 +3223,7 @@
           recomputeDirty();
           refresh();
           const n = entries.length;
+          cheer();
           toast((merged ? 'Merged and saved. ' : 'Saved. ') + (n ? plural(n, 'change') + (logged ? ' logged.' : ' (log not updated).') : 'No asset changes to log.'), { tone: logged ? 'good' : 'warn' });
           diag('info', 'Saved ' + plural(stamped.length, 'asset') + ', ' + plural(n, 'log entry', 'log entries'));
           return;
@@ -3619,6 +3645,10 @@
   }
 
   let reportedDirty = null;
+  function cheer() {
+    if (!motionOK) return;
+    for (const m of $$('.brand .mascot')) { m.classList.remove('cheer'); void m.getBoundingClientRect(); m.classList.add('cheer'); setTimeout(() => m.classList.remove('cheer'), 800); }
+  }
   function updateSyncUI() {
     const pill = $('#sync-pill'), text = $('#sync-text'), saveBtn = $('#btn-save');
     pill.className = 'sync-pill';
@@ -3633,6 +3663,7 @@
     else { label = S.doc.lastSaved ? 'Saved ' + timeAgo(S.doc.lastSaved) : 'In sync'; title = 'In sync with ' + C.DATA_FILE + (S.doc.updatedBy ? ', last saved by ' + S.doc.updatedBy + ' on ' + fmtDateTime(S.doc.lastSaved) : ''); }
     if (S.syncError) { pill.classList.add('problem'); label = (S.dirty ? 'Unsaved · ' : '') + S.syncError; }
     text.textContent = label;
+    document.body.dataset.mood = S.saving ? 'busy' : S.syncError || S.folderLost ? 'worried' : 'ok';
     pill.title = S.folderLost ? 'Data folder not connected. Click to reconnect.' : (title || label);
     if (S.folderLost && !framed) { pill.setAttribute('role', 'button'); pill.tabIndex = 0; } else { pill.removeAttribute('role'); pill.removeAttribute('tabindex'); }
     saveBtn.classList.toggle('attn', S.dirty);
@@ -3924,7 +3955,8 @@
     const el = $('#view-dashboard');
     if (!S.loaded) return;
     if (!S.assets.length) {
-      setHTML(el, html`<div class="card"><div class="empty" style="padding:64px 16px">
+      setHTML(el, html`<div class="card"><div class="empty" style="padding:56px 16px">
+        <div style="display:flex;justify-content:center;margin-bottom:14px">${MASCOT(72)}</div>
         <strong>Your inventory is empty</strong>Add your first asset, or import a spreadsheet (CSV) or a JSON backup.
         <div class="row" style="justify-content:center;margin-top:16px"><button type="button" class="btn primary" data-act="add-asset">${icon('plus')} Add asset</button>
         <button type="button" class="btn" data-act="import">${icon('upload')} Import</button></div></div></div>`);
@@ -5115,7 +5147,7 @@
         <div class="card-body"><div class="diag" id="diag"></div></div></div>
 
       <div class="card"><div class="card-head"><h2 class="card-title">About</h2></div><div class="card-body">
-        <p style="margin:0 0 6px"><b id="app-version">IT Asset Manager v${C.VERSION}</b></p>
+        <div class="row" style="gap:12px;align-items:center;margin:0 0 10px">${MASCOT(44)}<div><b id="app-version">IT Asset Manager v${C.VERSION}</b><div class="faint" style="font-size:12.5px">Bitsy the rack buddy keeps an eye on your saves.</div></div></div>
         <p class="faint" style="margin:0;font-size:12.5px">A single-file app. No server, no account, no tracking: a strict content-security policy blocks every outside connection. Asset data stays in ${C.DATA_FILE}; this browser keeps only your name and display preferences.</p></div></div>
     </div>`);
     renderDiag();
@@ -5945,6 +5977,11 @@
   });
 
   for (const n of $$('.nav-item[data-route]')) n.addEventListener('click', () => go(n.getAttribute('data-route')));
+  $('.brand .mascot').addEventListener('click', () => {
+    cheer();
+    const lines = ['Beep boop. All systems nominal.', 'Have you tried turning it off and on again?', 'Ctrl+K finds anything.', 'Remember to save (Ctrl+S)!', 'It\u2019s always DNS.'];
+    toast(lines[Math.floor(Math.random() * lines.length)], { key: 'bitsy' });
+  });
   $('#btn-collapse').addEventListener('click', () => { prefs.collapsed = !prefs.collapsed; savePrefs(); $('#app').classList.toggle('collapsed', prefs.collapsed); setTimeout(() => S.route === 'map' && Map_.show(), 250); });
   $('#btn-palette').addEventListener('click', () => openPalette());
   $('#btn-add').addEventListener('click', () => openAssetForm());

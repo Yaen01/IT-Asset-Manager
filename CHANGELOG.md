@@ -3,6 +3,14 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.01.000 (2026-12-12)
+
+- New app icon: Bitsy, a little rack-server buddy, in the sidebar, start screen,
+  browser tab, empty inventory and About card
+- Bitsy blinks and flickers its status lights, flashes its antenna while saving,
+  hops after a successful save, frowns when the data folder is unreachable, and
+  says hello when clicked (animations stop with reduced motion)
+
 ## 2.00.003 (2026-12-12)
 
 - Rebalanced the sidebar: the app name sits in a header band aligned with the top bar, and the footer has a matching divider
