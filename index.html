@@ -1616,6 +1616,21 @@
     </div>
   </div>
 
+  <div id="info-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="info-modal-title" class="panel-title">Device info</h3>
+        <button type="button" id="btn-info-x" class="btn btn-sm">Close (Esc)</button>
+      </div>
+      <div class="modal-body">
+        <div id="info-modal-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-info-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="open-gate" class="open-gate" role="dialog" aria-modal="true" aria-labelledby="open-gate-title">
     <div class="open-gate-card">
       <h2 id="open-gate-title" class="panel-title">Loading inventory...</h2>
@@ -3608,6 +3623,7 @@
         hoveredNodeId: null,
         hoveredLink: null,
         selectedLink: null,
+        lastNodeDragAt: 0,
         pulsePhase: 0
       };
 
@@ -4641,6 +4657,7 @@
             if (n && movedDist > 4) {
               n.x = world.x;
               n.y = world.y;
+              graphState.lastNodeDragAt = Date.now();
               if (appState.layoutMode === 'location') {
                 n.movedHere = true; // stays put until the layout is redrawn; never saved
               } else if (!n.pinned) {
@@ -4695,6 +4712,13 @@
         window.addEventListener('blur', function () {
           graphState.draggingNodeId = null;
           graphState.isPanning = false;
+        });
+
+        canvas.addEventListener('dblclick', function (e) {
+          if (Date.now() - graphState.lastNodeDragAt < 400) return; // was a drag, not a double-click
+          var rect = canvas.getBoundingClientRect();
+          var hit = findNodeAtScreenPos(e.clientX - rect.left, e.clientY - rect.top);
+          if (hit) openInfoModal(hit.id);
         });
 
         canvas.addEventListener('wheel', function (e) {
@@ -5660,10 +5684,7 @@
 
       function trapModalTab(e) {
         if (e.key !== 'Tab') return;
-        var assetBackdrop = document.getElementById('asset-modal-backdrop');
-        var wireBackdrop = document.getElementById('wire-modal-backdrop');
-        var backdrop = assetBackdrop.classList.contains('open') ? assetBackdrop
-          : (wireBackdrop.classList.contains('open') ? wireBackdrop : null);
+        var backdrop = document.querySelector('.modal-backdrop.open');
         if (!backdrop) return;
         var focusables = backdrop.querySelectorAll('button, input, select, textarea');
         var list = [];
@@ -5789,6 +5810,82 @@
         document.getElementById('wire-modal-backdrop').classList.remove('open');
         setModalInert(false);
         wireModalPair = null;
+        if (modalOpener && modalOpener.focus) modalOpener.focus();
+        modalOpener = null;
+      }
+
+      // Pure row model for the read-only info popup: [[label, text, cssClass]...]
+      function buildInfoRows(asset) {
+        function text(v) { return v ? String(v) : '—'; }
+        var parent = asset.parentId ? findAssetById(asset.parentId) : null;
+        var extras = getAdditionalUplinkNames(asset);
+        return [
+          ['Device ID', asset.id, 'mono'],
+          ['IP Address', text(asset.ip), 'mono'],
+          ['MAC Address', text(asset.mac), 'mono'],
+          ['VLAN / Subnet', text(asset.vlan), ''],
+          ['Primary Parent', parent ? parent.hostname : '—', ''],
+          ['Additional Uplinks', extras.length ? extras.join(', ') : '—', ''],
+          ['Interfaces', Array.isArray(asset.interfaces) && asset.interfaces.length ? encodeInterfaces(asset.interfaces, '; ') : '—', 'mono'],
+          ['Physical Rack / Room', text(asset.location), ''],
+          ['OS / Firmware', text(asset.os), ''],
+          ['Hardware / Specs', text(asset.specs), ''],
+          ['Owner', text(asset.owner), ''],
+          ['Notes', text(asset.notes), '']
+        ];
+      }
+
+      function openInfoModal(assetId) {
+        var asset = findAssetById(assetId);
+        if (!asset) return;
+        var catKnown = Boolean(ASSET_CATEGORIES[asset.category]);
+        var catMeta = ASSET_CATEGORIES[asset.category] || ASSET_CATEGORIES.switch;
+        var statusKnown = Boolean(ASSET_STATUSES[asset.status]);
+        var statMeta = ASSET_STATUSES[asset.status] || ASSET_STATUSES.warning;
+        document.getElementById('info-modal-title').textContent = asset.hostname;
+        var box = document.getElementById('info-modal-body');
+        clearElement(box);
+        var head = document.createElement('div');
+        head.className = 'inspector-header';
+        var titleWrap = document.createElement('div');
+        titleWrap.className = 'inspector-title-wrap';
+        titleWrap.appendChild(createDeviceMiniSvg(asset.category));
+        var titleText = document.createElement('div');
+        var sub = document.createElement('div');
+        sub.className = 'inspector-sub';
+        sub.textContent = (catKnown ? catMeta.label : 'Unknown type') + ' · ' + buildingLabel(getAssetBuilding(asset));
+        titleText.appendChild(sub);
+        titleWrap.appendChild(titleText);
+        var badge = document.createElement('span');
+        badge.className = 'badge status-' + (statusKnown ? asset.status : 'warning');
+        badge.textContent = statusKnown ? statMeta.label : 'Unknown';
+        head.appendChild(titleWrap);
+        head.appendChild(badge);
+        box.appendChild(head);
+        var grid = document.createElement('dl');
+        grid.className = 'inspector-grid';
+        var rows = buildInfoRows(asset);
+        for (var i = 0; i < rows.length; i++) {
+          var cell = document.createElement('div');
+          var dt = document.createElement('dt');
+          dt.textContent = rows[i][0];
+          var dd = document.createElement('dd');
+          dd.textContent = rows[i][1];
+          if (rows[i][2]) dd.className = rows[i][2];
+          cell.appendChild(dt);
+          cell.appendChild(dd);
+          grid.appendChild(cell);
+        }
+        box.appendChild(grid);
+        modalOpener = document.activeElement;
+        document.getElementById('info-modal-backdrop').classList.add('open');
+        setModalInert(true);
+        document.getElementById('btn-info-close').focus();
+      }
+
+      function closeInfoModal() {
+        document.getElementById('info-modal-backdrop').classList.remove('open');
+        setModalInert(false);
         if (modalOpener && modalOpener.focus) modalOpener.focus();
         modalOpener = null;
       }
@@ -5971,6 +6068,8 @@
           var a = wireModalPair && findAssetById(wireModalPair.a);
           addWireRow('wire-rows-b', '', '', a ? a.hostname : '');
         });
+        document.getElementById('btn-info-x').addEventListener('click', closeInfoModal);
+        document.getElementById('btn-info-close').addEventListener('click', closeInfoModal);
 
         document.getElementById('btn-save-data').addEventListener('click', saveDataFile);
         document.getElementById('btn-banner-save').addEventListener('click', saveDataFile);
@@ -5984,6 +6083,7 @@
             undoLastChange();
           } else if (e.key === 'Escape') {
             if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
+            else if (document.getElementById('info-modal-backdrop').classList.contains('open')) closeInfoModal();
             else closeAssetModal();
           }
         });
