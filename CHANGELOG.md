@@ -3,6 +3,14 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.05.001 (2026-12-12)
+
+- Network map opens with every device in view, instead of starting at a
+  fixed readable zoom anchored to the top. The fit allows for hypervisor
+  frames, owner chips and VM badges, and keeps clear of the legend and the
+  hint; the Fit button and window resizes use the same view
+- Zoom range extended down to 5% so very large networks still fit
+
 ## 2.05.000 (2026-12-12)
 
 - Network map: a hypervisor's VMs now sit inside a tinted frame titled
