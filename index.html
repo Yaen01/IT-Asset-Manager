@@ -1303,6 +1303,7 @@
       }
       .topology-wrap {
         height: 60vh;
+        height: 60svh;
         min-height: 380px;
       }
     }
@@ -1323,6 +1324,66 @@
       }
       .btn-sm, .path-chip, .th-sort {
         min-height: 30px;
+      }
+    }
+
+    .canvas-hint-touch {
+      display: none;
+    }
+
+    @media (pointer: coarse) and (min-width: 521px) {
+      .canvas-hint:not(.canvas-hint-touch) {
+        display: none;
+      }
+      .canvas-hint-touch {
+        display: block;
+      }
+    }
+
+    /* Small phones: table rows become labeled cards */
+    @media (max-width: 640px) {
+      #bldg-detail-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+      #bldg-detail-table, #bldg-detail-table tbody, #bldg-detail-table tr, #bldg-detail-table td {
+        display: block;
+      }
+      #bldg-detail-table tbody tr {
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        margin-bottom: 10px;
+        padding: 4px 12px 8px;
+        background: var(--bg-panel);
+      }
+      #bldg-detail-table td {
+        padding: 6px 0;
+      }
+      #bldg-detail-table td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+      }
+      #bldg-detail-table td[data-label="Actions"]::before {
+        content: none;
+      }
+      #bldg-detail-table .row-actions .btn {
+        flex: 1;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .toast-container {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
       }
     }
 
@@ -1457,6 +1518,7 @@
             <span class="legend-item"><span style="color:var(--accent-virtual);font-weight:700;">┈┈</span> Hypervisor VM Tether</span>
           </div>
           <div class="canvas-hint">Click/hover any node to trace all redundant paths &bull; Scroll to zoom &bull; Drag node to pin</div>
+          <div class="canvas-hint canvas-hint-touch">Drag to pan &bull; Pinch to zoom &bull; Tap a device or wire for details</div>
         </div>
       </div>
 
@@ -5495,6 +5557,7 @@
 
           // 1. Hostname + Owner
           var tdHost = document.createElement('td');
+          tdHost.dataset.label = 'Device';
           var hostStrong = document.createElement('strong');
           hostStrong.textContent = asset.hostname;
           var ownerSub = document.createElement('div');
@@ -5507,6 +5570,7 @@
 
           // 2. Device Type Badge with SVG Icon
           var tdCat = document.createElement('td');
+          tdCat.dataset.label = 'Type';
           var catKnown = Boolean(ASSET_CATEGORIES[asset.category]);
           var catMeta = ASSET_CATEGORIES[asset.category] || ASSET_CATEGORIES.switch;
           var catTag = document.createElement('span');
@@ -5520,6 +5584,7 @@
 
           // 3. Operational Status
           var tdStat = document.createElement('td');
+          tdStat.dataset.label = 'Status';
           var statusKnown = Boolean(ASSET_STATUSES[asset.status]);
           var statMeta = ASSET_STATUSES[asset.status] || ASSET_STATUSES.warning;
           var badge = document.createElement('span');
@@ -5530,6 +5595,7 @@
 
           // 4. IP / VLAN
           var tdNet = document.createElement('td');
+          tdNet.dataset.label = 'Network';
           var ipDiv = document.createElement('div');
           ipDiv.className = 'mono';
           ipDiv.textContent = asset.ip || '—';
@@ -5542,6 +5608,7 @@
 
           // 5. Multi-Path Uplinks & Rack
           var tdLoc = document.createElement('td');
+          tdLoc.dataset.label = 'Uplinks';
           var uplinkStr = getCombinedUplinkDisplay(asset);
           var upDiv = document.createElement('div');
           upDiv.textContent = uplinkStr ? ('↑ ' + uplinkStr) : 'No uplink';
@@ -5554,6 +5621,7 @@
 
           // 6. OS / Firmware & Hardware Model / VM Specs
           var tdSpec = document.createElement('td');
+          tdSpec.dataset.label = 'System';
           var osDiv = document.createElement('div');
           osDiv.textContent = asset.os || '—';
           var hwDiv = document.createElement('div');
@@ -5565,6 +5633,7 @@
 
           // 7. Actions
           var tdAct = document.createElement('td');
+          tdAct.dataset.label = 'Actions';
           var actWrap = document.createElement('div');
           actWrap.className = 'row-actions';
 
