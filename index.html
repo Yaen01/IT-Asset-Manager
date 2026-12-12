@@ -574,19 +574,80 @@
     .view.map-fullscreen { position: fixed; inset: 0; z-index: 150; background: var(--bg); }
 
     /* ---------- Settings ---------- */
-    .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
-    .setting { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 860px); gap: 32px; justify-content: center; align-items: start; }
+    .settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+    .settings-nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--text-2); text-decoration: none; font-weight: 550; font-size: 13.5px; }
+    .settings-nav a:hover { background: var(--hover); color: var(--text); }
+    .settings-nav a[aria-current="true"] { background: var(--accent-soft); color: var(--text); }
+    .settings-nav a[aria-current="true"] svg { color: var(--accent-strong); }
+    .settings-nav .nav-dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+    .settings-main { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+    .s-section { scroll-margin-top: 12px; }
+    .s-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+    .s-head h2 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+    .s-head p { margin: 2px 0 0; color: var(--text-3); font-size: 13px; flex-basis: 100%; }
+    .scope { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; font-weight: 650;
+      background: var(--surface-3); color: var(--text-2); }
+    .scope svg { width: 13px; height: 13px; }
+    .scope.team { background: var(--info-soft, var(--accent-soft)); color: var(--text); }
+    .s-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .setting { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
     .setting:last-child { border-bottom: 0; }
+    .setting.stack { flex-direction: column; align-items: stretch; gap: 12px; }
     .setting .s-text { flex: 1; min-width: 0; }
-    .setting .s-title { font-weight: 600; }
-    .setting .s-desc { font-size: 12.5px; color: var(--text-3); }
-    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
-    .seg button { border: 0; background: none; padding: 6px 12px; cursor: pointer; color: var(--text-2); font-weight: 600; font-size: 13px; }
-    .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+    .setting .s-title { font-weight: 650; }
+    .setting .s-desc { font-size: 12.5px; color: var(--text-3); margin-top: 2px; line-height: 1.45; }
+    .setting .s-control { flex: none; display: flex; align-items: center; gap: 8px; }
+    .s-unsaved { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: var(--warn-soft); color: var(--text); font-size: 13px; border-bottom: 1px solid var(--border); }
+    .s-unsaved .grow { flex: 1; }
+    .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+    .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 7px 13px; cursor: pointer; color: var(--text-2); font-weight: 600; font-size: 13px; }
+    .seg button svg { width: 15px; height: 15px; }
+    .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
     .seg button + button { border-left: 1px solid var(--border-strong); }
-    .cls-option { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; cursor: pointer; margin-bottom: 6px; color: var(--text); font-weight: 600; font-size: 12.5px; text-align: left; }
-    .cls-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-    .cls-option .sw { width: 34px; height: 18px; border-radius: 4px; flex: none; border: 1px solid var(--border); }
+    .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .cls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+    .cls-option { display: flex; flex-direction: column; align-items: stretch; gap: 8px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 10px; padding: 10px; cursor: pointer;
+      color: var(--text-2); font-weight: 600; font-size: 12px; text-align: left; }
+    .cls-option:hover { border-color: var(--border-strong); }
+    .cls-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); color: var(--text); }
+    .cls-option .cls-preview { display: block; text-align: center; border-radius: 5px; padding: 4px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid rgba(0,0,0,0.08); }
+    .cls-option .cls-preview.none { background: transparent; border: 1px dashed var(--border-strong); color: var(--text-3); font-weight: 600; letter-spacing: 0; }
+    .cls-option .cls-name { display: flex; align-items: center; gap: 6px; }
+    .cls-option .cls-name svg { width: 14px; height: 14px; color: var(--accent-strong); margin-left: auto; }
+    .stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--border); }
+    .stat-tiles > div { background: var(--surface); padding: 12px 18px; }
+    .stat-tiles .k { font-size: 11.5px; color: var(--text-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-tiles .v { font-size: 15px; font-weight: 650; margin-top: 2px; overflow-wrap: anywhere; }
+    .stat-tiles .v small { display: block; font-size: 12px; font-weight: 450; color: var(--text-3); }
+    .source-line { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+    .source-line .src-icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); flex: none; }
+    .source-line .src-icon.local { background: var(--surface-3); color: var(--text-2); }
+    .source-line b { display: block; }
+    .source-line .s-text { flex: 1; min-width: 0; }
+    .stat-tiles { border-bottom: 1px solid var(--border); }
+    .owner-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .owner-pills .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface-3); font-size: 12px; color: var(--text-2); }
+    .owner-pills .pill b { color: var(--text); }
+    .owner-pills .pill svg { width: 12px; height: 12px; }
+    details.s-details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; padding: 14px 18px; font-weight: 650; }
+    details.s-details > summary::-webkit-details-marker { display: none; }
+    details.s-details > summary .chev { transition: transform 0.15s; color: var(--text-3); }
+    details.s-details[open] > summary .chev { transform: rotate(90deg); }
+    details.s-details > div { padding: 0 18px 16px; }
+    @media (max-width: 960px) {
+      .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .settings-nav { flex-direction: row; overflow-x: auto; background: var(--bg); z-index: 2; padding: 4px 0 8px; margin: -4px 0 0; }
+      .settings-nav a { flex: none; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; }
+      .settings-nav a span.lbl-long { display: none; }
+    }
+    @media (max-width: 640px) {
+      .setting { flex-wrap: wrap; }
+      .setting .s-control { width: 100%; }
+      .setting .s-control .seg { width: 100%; } .setting .s-control .seg button { flex: 1; justify-content: center; }
+      .cls-grid { grid-template-columns: 1fr 1fr; }
+    }
     .diag { font-family: var(--mono); font-size: 12px; max-height: 260px; overflow: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
     .diag div { padding: 2px 0; white-space: pre-wrap; word-break: break-word; }
     .diag .lv-error { color: var(--crit); } .diag .lv-warn { color: var(--warn); }
@@ -674,7 +735,10 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ---------- Toasts ---------- */
-    .toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 500; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: min(560px, calc(100vw - 24px)); }
+    /* Bottom-right on desktop, out of the way of the content; above the bottom classification banner when shown */
+    .toasts { position: fixed; bottom: 18px; right: 18px; z-index: 500; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; width: min(440px, calc(100vw - 24px)); }
+    body:has(#banner-bottom:not([hidden])) .toasts { bottom: 42px; }
+    @media (max-width: 860px) { .toasts, body:has(#banner-bottom:not([hidden])) .toasts { right: 50%; transform: translateX(50%); align-items: center; bottom: calc(76px + env(safe-area-inset-bottom)); } }
     .toast {
       pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 10px;
       background: #1d2430; color: #eef1f6; box-shadow: var(--shadow-lg); font-size: 13.5px; max-width: 100%; border: 1px solid #333d4d;
@@ -1271,7 +1335,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.03.000';
+  const VERSION = '2.04.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2740,6 +2804,10 @@
     tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
     keyboard: 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
     sidebar: 'M3 3h18v18H3zM9 3v18',
+    monitor: 'M3 4h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 20h8M12 16v4',
+    users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+    palette: 'M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2.2a1.8 1.8 0 0 0-1.3 3.1A1.8 1.8 0 0 1 12 22zM7.5 11.5h.01M10.5 7.5h.01M15 7.5h.01M17.5 11h.01',
+    database: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
     lock: 'M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4',
     merge: 'M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21V9a9 9 0 0 0 9 9',
     history: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2',
@@ -5148,66 +5216,135 @@
     if (v === (S.doc.defaultOwner || '')) return;
     commit(v ? 'Default owner: ' + v : 'Cleared the default owner', () => { S.doc.defaultOwner = v; });
   }
+  const SETTINGS_SECTIONS = [['s-profile', 'user', 'Profile'], ['s-appearance', 'palette', 'Appearance'], ['s-team', 'users', 'Team settings'],
+    ['s-data', 'database', 'Data & files'], ['s-help', 'info', 'Help & about']];
   function renderSettings() {
     const el = $('#view-settings');
+    const keepScroll = $('#views').scrollTop;
     const theme = document.documentElement.dataset.theme;
     const lvls = Object.entries(C.CLASSIFICATION_LEVELS);
-    const srcLabel = { folder: 'Shared data folder', file: 'Opened file: ' + S.fileName, demo: 'Demo data (not saved)', blank: 'New inventory (not saved yet)', none: 'Nothing open' }[S.source];
-    setHTML(el, html`<div class="settings-grid">
-      <div class="card"><div class="card-head"><h2 class="card-title">You</h2></div><div class="card-body">
-        <div class="setting"><span class="avatar" style="width:36px;height:36px;font-size:13px">${initials(getUser())}</span><div class="s-text"><div class="s-title">${getUser() || 'No name set'}</div><div class="s-desc">Signs every change you save in the log. Stored in this browser only.</div></div>
-          <button type="button" class="btn sm" data-act="edit-user">${getUser() ? 'Change' : 'Set name'}</button></div></div></div>
+    const user = getUser();
+    const teamDirty = S.base.classification !== S.doc.classification || (S.base.defaultOwner || '') !== (S.doc.defaultOwner || '');
+    const scopeLocal = html`<span class="scope" title="Kept in this browser. Other people are not affected.">${icon('monitor')} This browser only</span>`;
+    const scopeTeam = html`<span class="scope team" title="Saved in ${C.DATA_FILE}: everyone who opens it sees the same. Changes are logged.">${icon('users')} Shared with the team</span>`;
+    const row = (title, desc, control, extra) => html`<div class="setting ${extra || ''}"><div class="s-text"><div class="s-title">${title}</div>${desc ? html`<div class="s-desc">${desc}</div>` : ''}</div>${control ? html`<div class="s-control">${control}</div>` : ''}</div>`;
+    const seg = (act, cur, opts) => html`<div class="seg" role="group">${opts.map(([v, label, ic]) => html`<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${ic ? icon(ic) : ''}${label}</button>`)}</div>`;
+    const sw = (act, on, label) => html`<label class="switch"><input type="checkbox" data-act="${act}" ${on ? raw('checked') : ''} aria-label="${label}" /></label>`;
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Appearance</h2></div><div class="card-body">
-        <div class="setting"><div class="s-text"><div class="s-title">Theme</div><div class="s-desc">Your own choice, saved in this browser only.</div></div>
-          <div class="seg"><button type="button" data-act="theme" data-v="dark" aria-pressed="${theme === 'dark'}">${icon('moon')} Dark</button><button type="button" data-act="theme" data-v="light" aria-pressed="${theme === 'light'}">${icon('sun')} Light</button></div></div>
-        <div class="setting"><div class="s-text"><div class="s-title">Table density</div></div>
-          <div class="seg"><button type="button" data-act="density" data-v="comfortable" aria-pressed="${prefs.density !== 'compact'}">Comfortable</button><button type="button" data-act="density" data-v="compact" aria-pressed="${prefs.density === 'compact'}">Compact</button></div></div>
-        <div class="setting"><div class="s-text"><div class="s-title">Animated traffic on the map</div><div class="s-desc">Off when your system asks for reduced motion.</div></div>
-          <label class="switch"><input type="checkbox" data-act="pref-packets" ${prefs.mapPackets ? raw('checked') : ''} /></label></div></div></div>
+    // Data source summary
+    const src = {
+      folder: ['folder', 'Shared data folder', S.folderLost ? 'Not connected: reconnect to load and save.' : 'Reads and saves ' + C.DATA_FILE + ' directly. Teammates’ saves load automatically.'],
+      file: ['file', 'Opened file: ' + S.fileName, 'Saving downloads updated copies of the files.'],
+      demo: ['layers', 'Demo data', 'Nothing is saved anywhere until you choose to save.'],
+      blank: ['plus', 'New inventory', 'Not saved yet.'],
+      none: ['file', 'Nothing open', '']
+    }[S.source] || ['file', S.source, ''];
+    const ext = S.assets.filter(isExternal);
+    const others = Array.from(new Set(ext.map((a) => a.owner.trim()))).sort(C.naturalCompare);
+    const schema = S.doc.schemaVersion || 1;
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Classification banner</h2><span class="card-sub">stored in the shared file, logged</span></div><div class="card-body">
-        ${lvls.map(([k, v]) => html`<button type="button" class="cls-option" data-act="classification" data-v="${k}" aria-pressed="${S.doc.classification === k}">
-          <span class="sw" style="background:${v ? v.bg : 'transparent'}"></span>${v ? v.label : 'No banner'}</button>`)}</div></div>
+    setHTML(el, html`<div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">${SETTINGS_SECTIONS.map(([id, ic, label]) => html`<a href="#${id}" data-act="settings-jump" data-target="${id}">${icon(ic)}<span>${label}</span>${id === 's-team' && teamDirty ? html`<span class="nav-dot" title="Unsaved"></span>` : ''}</a>`)}</nav>
+      <div class="settings-main">
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Default owner</h2><span class="card-sub">stored in the shared file, logged</span></div><div class="card-body">
-        <p class="faint" style="margin:0 0 12px;font-size:13px">The team this inventory belongs to. Assets owned by anyone else are marked on the network map (dashed outline, hatching and a lock) so technicians can see they have no control over them. An asset with no owner counts as the default owner's.</p>
-        <form class="row" id="owner-form" style="gap:8px">
-          <input class="input" id="set-owner" list="owner-list" value="${S.doc.defaultOwner || ''}" placeholder="e.g. Network Team" aria-label="Default owner" style="flex:1;min-width:160px" />
-          <datalist id="owner-list">${ownerNames().map((o) => html`<option value="${o}"></option>`)}</datalist>
-          <button type="submit" class="btn primary">Set</button>
-          ${S.doc.defaultOwner ? html`<button type="button" class="btn ghost" data-act="clear-owner">Clear</button>` : ''}
-        </form>
-        <p style="margin:12px 0 0;font-size:13px">${defaultOwner() ? (() => { const ext = S.assets.filter(isExternal); const others = Array.from(new Set(ext.map((a) => a.owner.trim()))).sort(C.naturalCompare);
-          return html`<b>${S.assets.length - ext.length}</b> managed by ${defaultOwner()} · <b>${ext.length}</b> owned by others${others.length ? html` <span class="faint">(${others.join(', ')})</span>` : ''}`; })()
-          : html`<span class="faint">Not set: every asset is treated as yours.</span>`}</p></div></div>
+      <section class="s-section" id="s-profile" aria-labelledby="h-profile">
+        <div class="s-head"><h2 id="h-profile">Profile</h2>${scopeLocal}<p>Who you are in the change log.</p></div>
+        <div class="s-card">
+          <form class="setting" id="user-form">
+            <span class="avatar" style="width:40px;height:40px;font-size:14px;flex:none">${initials(user)}</span>
+            <div class="s-text"><label class="s-title" for="set-user">Your name</label><div class="s-desc">Signs every change you save. Use the name your team will recognise.</div></div>
+            <div class="s-control"><input class="input" id="set-user" value="${user}" placeholder="e.g. Sam Rivera" autocomplete="name" style="width:220px" />
+              <button type="submit" class="btn">${user ? 'Update' : 'Save'}</button></div>
+          </form>
+        </div>
+      </section>
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Data</h2></div><div class="card-body">
-        <dl class="kv" style="grid-template-columns:130px 1fr"><dt>Source</dt><dd>${srcLabel}</dd>
-          <dt>Assets</dt><dd>${fmtNum(S.assets.length)}</dd>
-          <dt>Last saved</dt><dd>${S.doc.lastSaved ? fmtDateTime(S.doc.lastSaved) + (S.doc.updatedBy ? ' by ' + S.doc.updatedBy : '') : 'never'}</dd>
-          <dt>Change log</dt><dd>${S.log.error || plural(S.log.entries.length, 'entry', 'entries')}</dd>
-          <dt>File format</dt><dd>schema ${S.doc.schemaVersion || 1}${(S.doc.schemaVersion || 1) < C.SCHEMA_VERSION ? ' (upgraded to ' + C.SCHEMA_VERSION + ' on next save, still readable by v1)' : ''}</dd></dl>
-        <div class="row" style="flex-wrap:wrap">
-          ${Files.canPickFolder() ? html`<button type="button" class="btn sm" data-act="choose-folder">${icon('folder')} ${S.source === 'folder' ? 'Change data folder' : 'Connect data folder'}</button>` : ''}
-          ${S.source === 'folder' ? html`<button type="button" class="btn sm" data-act="reload">${icon('refresh')} Reload</button>` : ''}
-          ${S.source === 'folder' && Files.canBackups() ? html`<button type="button" class="btn sm" data-act="restore-backup">${icon('history')} Restore daily backup…</button>` : ''}
-          <button type="button" class="btn sm" data-act="open-file">${icon('file')} Open file…</button>
-          <button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button>
-          <button type="button" class="btn sm" data-act="export-json">${icon('download')} JSON backup</button>
-        </div></div></div>
+      <section class="s-section" id="s-appearance" aria-labelledby="h-appearance">
+        <div class="s-head"><h2 id="h-appearance">Appearance</h2>${scopeLocal}<p>How the app looks for you. Saved in this browser only.</p></div>
+        <div class="s-card">
+          ${row('Theme', '', seg('theme', theme, [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun']]))}
+          ${row('Table density', 'Compact fits more rows on screen and hides secondary text.', seg('density', prefs.density === 'compact' ? 'compact' : 'comfortable', [['comfortable', 'Comfortable'], ['compact', 'Compact']]))}
+          ${row('Port labels on map wires', 'Interface names near each end of a link when zoomed in.', sw('pref-map-labels', prefs.mapLabels, 'Port labels on map wires'))}
+          ${row('Additional uplinks on the map', 'Draw redundant uplinks and port-to-port links as dashed lines.', sw('pref-map-extras', prefs.mapExtras, 'Additional uplinks on the map'))}
+          ${row('Animated traffic on the map', motionOK ? 'Small packets travel along uplinks.' : 'Off: your system asks for reduced motion.', sw('pref-packets', prefs.mapPackets, 'Animated traffic on the map'))}
+        </div>
+      </section>
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Keyboard</h2><button type="button" class="btn sm ghost" data-act="shortcuts">All shortcuts</button></div><div class="card-body">
-        <div class="shortcut-list"><kbd>Ctrl K</kbd><span>Search assets and commands</span><kbd>Ctrl S</kbd><span>Save</span><kbd>N</kbd><span>Add asset</span><kbd>Ctrl Z</kbd><span>Undo (${S.undo.length} step${S.undo.length === 1 ? '' : 's'} available)</span></div></div></div>
+      <section class="s-section" id="s-team" aria-labelledby="h-team">
+        <div class="s-head"><h2 id="h-team">Team settings</h2>${scopeTeam}<p>Saved in ${C.DATA_FILE} for everyone and recorded in the change log.</p></div>
+        <div class="s-card">
+          ${teamDirty ? html`<div class="s-unsaved">${icon('alert')}<span class="grow">Team settings changed. Save so everyone sees them.</span><button type="button" class="btn sm primary" data-act="save-now">${icon('save')} Save</button></div>` : ''}
+          <form class="setting stack" id="owner-form">
+            <div class="s-text"><label class="s-title" for="set-owner">Default owner</label>
+              <div class="s-desc">The team this inventory belongs to. Assets owned by anyone else get a dashed, hatched look and a lock on the network map, so technicians can see they don't control them. Assets with no owner count as the default owner's.</div></div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <input class="input" id="set-owner" list="owner-list" value="${S.doc.defaultOwner || ''}" placeholder="e.g. Network Team" style="flex:1;min-width:200px" />
+              <datalist id="owner-list">${ownerNames().map((o) => html`<option value="${o}"></option>`)}</datalist>
+              <button type="submit" class="btn primary">Set owner</button>
+              ${S.doc.defaultOwner ? html`<button type="button" class="btn ghost" data-act="clear-owner">Clear</button>` : ''}
+            </div>
+            <div class="owner-pills">${defaultOwner()
+              ? html`<span class="pill">${icon('check')}<b>${fmtNum(S.assets.length - ext.length)}</b> managed by ${defaultOwner()}</span>
+                  <button type="button" class="pill" style="border:0;cursor:pointer" data-act="kpi" data-q="is:external" title="List them in the inventory">${icon('lock')}<b>${fmtNum(ext.length)}</b> owned by others</button>
+                  ${others.map((o) => html`<span class="pill">${o}</span>`)}`
+              : html`<span class="pill">${icon('info')} Not set: every asset is treated as yours.</span>`}</div>
+          </form>
+          <div class="setting stack">
+            <div class="s-text"><div class="s-title" id="cls-label">Classification banner</div><div class="s-desc">Shown across the top and bottom of the app for everyone who opens this inventory.</div></div>
+            <div class="cls-grid" role="group" aria-labelledby="cls-label">${lvls.map(([k, v]) => html`<button type="button" class="cls-option" data-act="classification" data-v="${k}" aria-pressed="${S.doc.classification === k}">
+              ${v ? html`<span class="cls-preview" style="background:${v.bg};color:${v.fg}">${v.label}</span>` : html`<span class="cls-preview none">No banner</span>`}
+              <span class="cls-name">${v ? (k === 'cui' ? 'CUI' : v.label) : 'None'}${S.doc.classification === k ? icon('check') : ''}</span></button>`)}</div>
+          </div>
+        </div>
+      </section>
 
-      <div class="card"><div class="card-head"><h2 class="card-title">Session diagnostics</h2><span class="card-sub">this tab only, not saved</span><button type="button" class="btn sm ghost" data-act="export-diag">${icon('download')} Export</button></div>
-        <div class="card-body"><div class="diag" id="diag"></div></div></div>
+      <section class="s-section" id="s-data" aria-labelledby="h-data">
+        <div class="s-head"><h2 id="h-data">Data & files</h2><p>Where the inventory lives, plus import, export and backups.</p></div>
+        <div class="s-card">
+          <div class="source-line"><span class="src-icon ${S.source === 'folder' && !S.folderLost ? '' : 'local'}">${icon(src[0])}</span>
+            <div class="s-text"><b>${src[1]}</b><span class="faint" style="font-size:12.5px">${src[2]}</span></div>
+            <div class="s-control">
+              ${Files.canPickFolder() ? html`<button type="button" class="btn sm" data-act="choose-folder">${icon('folder')} ${S.source === 'folder' ? 'Change folder' : 'Connect folder'}</button>` : ''}
+              ${S.source === 'folder' ? html`<button type="button" class="btn sm" data-act="reload">${icon('refresh')} Reload</button>` : ''}
+            </div></div>
+          <div class="stat-tiles">
+            <div><div class="k">Assets</div><div class="v">${fmtNum(S.assets.length)}</div></div>
+            <div><div class="k">Last saved</div><div class="v">${S.doc.lastSaved ? timeAgo(S.doc.lastSaved) : 'Never'}<small>${S.doc.lastSaved ? fmtDateTime(S.doc.lastSaved) + (S.doc.updatedBy ? ' · ' + S.doc.updatedBy : '') : ''}</small></div></div>
+            <div><div class="k">Change log</div><div class="v">${S.log.error ? 'Unavailable' : fmtNum(S.log.entries.length)}<small>${S.log.error || 'entries, newest 5,000 kept'}</small></div></div>
+            <div><div class="k">File format</div><div class="v">Schema ${schema}<small>${schema < C.SCHEMA_VERSION ? 'Upgraded to ' + C.SCHEMA_VERSION + ' on next save' : 'Current'}</small></div></div>
+          </div>
+          ${row('Import', 'Add or replace assets from a CSV spreadsheet or a JSON file. You get a preview first.', html`<button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button>`)}
+          ${row('Export', 'Download the inventory as a JSON backup or a CSV spreadsheet, or the change log as CSV.', html`<button type="button" class="btn sm" data-act="export-json">${icon('download')} JSON</button><button type="button" class="btn sm" data-act="export-csv-all">${icon('download')} CSV</button><button type="button" class="btn sm" data-act="export-log">${icon('download')} Log</button>`)}
+          ${S.source === 'folder' && Files.canBackups() ? row('Daily backups', 'The first save each day keeps a copy in backups/ for 30 days. Restoring loads it as unsaved changes.', html`<button type="button" class="btn sm" data-act="restore-backup">${icon('history')} Restore…</button>`) : ''}
+          ${row('Open another file', 'Work on an it-assets.json without connecting a folder.', html`<button type="button" class="btn sm" data-act="open-file">${icon('file')} Open file…</button>`)}
+        </div>
+      </section>
 
-      <div class="card"><div class="card-head"><h2 class="card-title">About</h2></div><div class="card-body">
-        <div class="row" style="gap:12px;align-items:center;margin:0 0 10px">${MASCOT(44)}<div><b id="app-version">IT Asset Manager v${C.VERSION}</b><div class="faint" style="font-size:12.5px">Bitsy the rack buddy keeps an eye on your saves.</div></div></div>
-        <p class="faint" style="margin:0;font-size:12.5px">A single-file app. No server, no account, no tracking: a strict content-security policy blocks every outside connection. Asset data stays in ${C.DATA_FILE}; this browser keeps only your name and display preferences.</p></div></div>
-    </div>`);
+      <section class="s-section" id="s-help" aria-labelledby="h-help">
+        <div class="s-head"><h2 id="h-help">Help & about</h2></div>
+        <div class="s-card">
+          ${row('Keyboard shortcuts', html`<kbd>Ctrl K</kbd> search · <kbd>Ctrl S</kbd> save · <kbd>N</kbd> add asset · <kbd>?</kbd> all shortcuts`, html`<button type="button" class="btn sm" data-act="shortcuts">${icon('keyboard')} View all</button>`)}
+          ${row('Search syntax', html`Try <code class="mono">status:offline</code>, <code class="mono">warranty:&lt;30</code> or <code class="mono">is:external</code>.`, html`<button type="button" class="btn sm" data-act="search-help">${icon('search')} View syntax</button>`)}
+          <div class="setting">${MASCOT(44)}<div class="s-text"><div class="s-title" id="app-version">IT Asset Manager v${C.VERSION}</div>
+            <div class="s-desc">A single file: no server, no account, no tracking. A strict content-security policy blocks every outside connection. Asset data stays in ${C.DATA_FILE}; this browser keeps only your name and display preferences. Bitsy the rack buddy keeps an eye on your saves.</div></div></div>
+          <details class="s-details" id="diag-details"><summary><span class="chev">${icon('chevron-right')}</span>Session diagnostics <span class="faint" style="font-weight:450;font-size:12.5px">this tab only, not saved · ${plural(diagLog.length, 'event')}</span>
+            <span class="grow"></span><button type="button" class="btn sm ghost" data-act="export-diag">${icon('download')} Export</button></summary>
+            <div><div class="diag" id="diag"></div></div></details>
+        </div>
+      </section>
+      </div></div>`);
     renderDiag();
+    $('#views').scrollTop = keepScroll;
+    settingsSpy();
+  }
+  // Highlight the section in view in the settings menu
+  function settingsSpy() {
+    if (S.route !== 'settings') return;
+    const view = $('#views'), top = view.getBoundingClientRect().top;
+    let cur = SETTINGS_SECTIONS[0][0];
+    for (const [id] of SETTINGS_SECTIONS) { const sec = document.getElementById(id); if (sec && sec.getBoundingClientRect().top - top < 120) cur = id; }
+    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 4) cur = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1][0];
+    for (const a of $$('.settings-nav a')) a.setAttribute('aria-current', String(a.getAttribute('data-target') === cur));
   }
   function renderDiag() {
     const box = $('#diag');
@@ -6046,6 +6183,9 @@
     'merge-now': async () => { if (S.remoteText) { const r = await integrateRemote(S.remoteText, 'merge'); if (r) toast('Merged the teammate’s changes. Your edits are still unsaved.', { tone: 'good' }); } },
     'dismiss-log-warning': () => { S.logWarning = ''; updateNotice(); },
     'clear-owner': () => setDefaultOwner(''),
+    'settings-jump': (el) => { const t = document.getElementById(el.getAttribute('data-target')); if (t) t.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' }); },
+    'save-now': () => save(),
+    'export-csv-all': () => exportCsv('all'),
     'gate-demo': startDemo,
     'gate-blank': startBlank,
     'gate-open': () => { const f = $('#file-open'); f.value = ''; f.click(); },
@@ -6073,7 +6213,7 @@
         renderInventoryResults();
         return;
       }
-      if (name === 'page-size' || name === 'pref-packets') return; // handled on change
+      if (name === 'page-size' || name === 'pref-packets' || name === 'pref-map-labels' || name === 'pref-map-extras') return; // handled on change
       if (ACT[name]) { e.preventDefault(); ACT[name](el, e); }
       return;
     }
@@ -6086,6 +6226,14 @@
   });
   document.addEventListener('submit', (e) => {
     if (e.target.id === 'owner-form') { e.preventDefault(); setDefaultOwner($('#set-owner').value); }
+    if (e.target.id === 'user-form') {
+      e.preventDefault();
+      const v = $('#set-user').value.trim();
+      if (v === getUser()) return;
+      setUser(v);
+      toast(v ? 'You are signed as ' + v + '.' : 'Name cleared.', { tone: 'good', key: 'user' });
+      renderSettings();
+    }
   });
   document.addEventListener('dblclick', (e) => {
     const tr = e.target.closest('#inv-table tbody tr[data-id]');
@@ -6095,6 +6243,8 @@
     const a = e.target.getAttribute && e.target.getAttribute('data-act');
     if (a === 'page-size') { prefs.pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value); inv.page = 0; savePrefs(); renderInventoryResults(); }
     if (a === 'pref-packets') { prefs.mapPackets = e.target.checked; savePrefs(); }
+    if (a === 'pref-map-labels') { prefs.mapLabels = e.target.checked; savePrefs(); Map_.markDirty(); }
+    if (a === 'pref-map-extras') { prefs.mapExtras = e.target.checked; savePrefs(); Map_.rebuild(false); }
   });
 
   for (const n of $$('.nav-item[data-route]')) n.addEventListener('click', () => go(n.getAttribute('data-route')));
@@ -6130,6 +6280,8 @@
     if (!f) return;
     if (!S.loaded) openFiles(e.dataTransfer.files); else importFile(f);
   });
+  { let spyRaf = 0; const spy = () => { if (!spyRaf) spyRaf = requestAnimationFrame(() => { spyRaf = 0; settingsSpy(); }); };
+    $('#views').addEventListener('scroll', spy, { passive: true }); window.addEventListener('scroll', spy, { passive: true }); }
   window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (ROUTES[r] && r !== S.route) go(r); });
   window.addEventListener('beforeunload', (e) => { if (S.dirty && !framed) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loaded) pollSoon(50); });

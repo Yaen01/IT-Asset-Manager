@@ -3,6 +3,22 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.04.000 (2026-12-12)
+
+- Settings page redesigned: one readable column with a section menu that
+  follows your scrolling (chips on phones), and each section labelled
+  "This browser only" or "Shared with the team"
+- Your name is edited inline; map display options (port labels, additional
+  uplinks, animated traffic) are all here
+- Team settings show a "Save so everyone sees them" bar while unsaved; the
+  owned-by-others count links to the matching inventory list
+- Classification options show a live preview of each banner
+- Data & files: source status, asset/save/log/format summary, and grouped
+  import, export (JSON, CSV, log), backups and open-file actions
+- Help & about: shortcuts and search syntax; diagnostics folded away
+- Toasts moved to the bottom-right corner (above the classification banner
+  and the phone navigation) so they no longer cover the content
+
 ## 2.03.000 (2026-12-12)
 
 - Default owner (Settings): the team the inventory belongs to, stored in the
