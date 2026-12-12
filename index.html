@@ -460,6 +460,13 @@
     table.grid tbody tr.focused td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
     table.grid tbody tr.changed td.host-cell::after { content: "•"; color: var(--warn); margin-left: 6px; font-weight: 700; }
     .host-cell { white-space: nowrap; }
+    .host-cell .ext-lock { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--text-3); }
+    .host-cell .ext-lock svg { width: 13px; height: 13px; }
+    .ext-swatch { display: inline-block; width: 18px; height: 12px; border-radius: 3px; border: 1.5px dashed var(--text-3); vertical-align: -1px;
+      background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--text-3) 35%, transparent) 3px 4.5px); }
+    .owner-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin: 0 0 16px; border-radius: 10px;
+      border: 1.5px dashed var(--border-strong); background: var(--surface-2); font-size: 13px; color: var(--text-2); }
+    .owner-note svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--text-3); }
     .host-cell .host { font-weight: 650; font-family: var(--mono); font-size: 13px; }
     .host-cell .sub { font-size: 11.5px; color: var(--text-3); display: block; line-height: 1.2; }
     [data-density="compact"] .host-cell .sub { display: none; }
@@ -497,6 +504,7 @@
     .drawer-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
     .drawer-title { display: flex; align-items: center; gap: 12px; }
     .drawer-title h2 { margin: 0; font-size: 18px; font-family: var(--mono); letter-spacing: -0.01em; word-break: break-all; }
+    .drawer-title h2:focus { outline: none; } /* focus lands here for screen readers when the panel opens */
     .drawer-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 14px; }
     .tab { border: 0; background: none; padding: 10px 10px; cursor: pointer; color: var(--text-2); font-weight: 600; font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -522,7 +530,7 @@
     .tl-item::before { content: ""; position: absolute; left: 6px; top: 14px; bottom: 0; width: 1px; background: var(--border); }
     .tl-item:last-child::before { display: none; }
     .tl-dot { width: 13px; height: 13px; border-radius: 50%; border: 3px solid var(--surface); background: var(--text-3); margin-top: 3px; position: relative; }
-    .tl-dot.add { background: var(--good); } .tl-dot.update { background: var(--accent); } .tl-dot.delete { background: var(--crit); } .tl-dot.classification { background: var(--info); }
+    .tl-dot.add { background: var(--good); } .tl-dot.update { background: var(--accent); } .tl-dot.delete { background: var(--crit); } .tl-dot.classification, .tl-dot.setting { background: var(--info); }
 
     /* ---------- Change rows (log & diffs) ---------- */
     .diff-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
@@ -1263,7 +1271,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.02.000';
+  const VERSION = '2.03.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1373,7 +1381,7 @@
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
     'assignedTo', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
-  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'];
+  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'];
 
   /* ---------------------------------------------------------------------
      Small utilities
@@ -1522,6 +1530,7 @@
         theme: parsed.theme === 'light' ? 'light' : 'dark',
         layoutMode: parsed.layoutMode === 'location' ? 'location' : 'hierarchy',
         classification: Object.prototype.hasOwnProperty.call(CLASSIFICATION_LEVELS, parsed.classification) ? parsed.classification : 'none',
+        defaultOwner: str(parsed.defaultOwner).trim(),
         lastSaved: str(parsed.lastSaved),
         updatedBy: str(parsed.updatedBy)
       },
@@ -1556,6 +1565,7 @@
       theme: doc.theme === 'light' ? 'light' : 'dark',
       layoutMode: doc.layoutMode === 'location' ? 'location' : 'hierarchy',
       classification: doc.classification || 'none',
+      ...(str(doc.defaultOwner).trim() ? { defaultOwner: str(doc.defaultOwner).trim() } : {}), // only written once set
       lastSaved: doc.lastSaved || '',
       updatedBy: doc.updatedBy || '',
       assets: (doc.assets || []).map(serializeAsset)
@@ -2039,6 +2049,8 @@
       if (v === 'active') return isActive(a);
       if (v === 'orphan') return !a.parentId && !ctx.idx.kids(a.id).length;
       if (v === 'unassigned') return !str(a.assignedTo).trim();
+      if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
+      if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
       return false;
     }
     if (t.field === 'warranty' || t.field === 'eol') {
@@ -2061,13 +2073,22 @@
   }
 
   // Returns a predicate (asset) => boolean
+  /* Ownership: an asset whose owner is filled in and differs from the team's default owner
+     belongs to someone else (the technician has no control over it). Blank owner = default owner. */
+  function isExternal(a, defaultOwner) {
+    const d = lower(str(defaultOwner).trim());
+    if (!d) return false;
+    const o = lower(str(a && a.owner).trim());
+    return !!o && o !== d;
+  }
+
   function compileQuery(q, opts) {
     const tokens = tokenizeQuery(q);
     if (!tokens.length) return () => true;
     const idx = (opts && opts.idx) || indexAssets([]);
     const cache = new WeakMap();
     const ctx = {
-      idx, now: opts && opts.now, changed: opts && opts.changed,
+      idx, now: opts && opts.now, changed: opts && opts.changed, defaultOwner: (opts && opts.defaultOwner) || '',
       hay: (a) => { let h = cache.get(a); if (h === undefined) { h = assetHaystack(a, idx); cache.set(a, h); } return h; }
     };
     return (a) => tokens.every((t) => matchesToken(a, t, ctx) !== t.neg);
@@ -2129,6 +2150,10 @@
     if (info.classification && info.classification[0] !== info.classification[1]) {
       out.push(Object.assign({}, base, { action: 'classification', from: info.classification[0], to: info.classification[1] }));
     }
+    const owner = info.settings && info.settings.defaultOwner;
+    if (owner && str(owner[0]) !== str(owner[1])) {
+      out.push(Object.assign({}, base, { action: 'setting', field: 'defaultOwner', from: str(owner[0]), to: str(owner[1]) }));
+    }
     return out;
   }
 
@@ -2148,7 +2173,7 @@
     return JSON.stringify(log, null, 2) + '\n';
   }
 
-  const ACTION_LABELS = { add: 'Added', update: 'Updated', delete: 'Deleted', classification: 'Classification', restore: 'Restored' };
+  const ACTION_LABELS = { add: 'Added', update: 'Updated', delete: 'Deleted', classification: 'Classification', setting: 'Setting', restore: 'Restored' };
   const actionLabel = (a) => ACTION_LABELS[a] || 'Updated';
 
   // Groups entries into save batches, newest first
@@ -2172,6 +2197,9 @@
   function fieldLabel(key) { return FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].label : key; }
 
   function describeLogEntry(e) {
+    if (e.action === 'setting') {
+      return { label: 'Setting', subject: 'Default owner', changes: [{ field: e.field || 'defaultOwner', label: 'Default owner', from: str(e.from) || 'none', to: str(e.to) || 'none' }] };
+    }
     if (e.action === 'classification') {
       const lv = (k) => (CLASSIFICATION_LEVELS[k] ? CLASSIFICATION_LEVELS[k].label : 'No banner');
       return { label: 'Classification', subject: 'Banner', changes: [{ field: 'classification', label: 'Banner', from: lv(e.from), to: lv(e.to) }] };
@@ -2631,12 +2659,12 @@
     mk('UPS-ANNEX-01', 'power', { ip: '10.1.10.50', parentId: annex.id, location: 'Annex MDF Rack 1', manufacturer: 'Eaton', model: '5PX G2 3000', owner: 'Facilities', purchaseDate: d(-300), purchaseCost: '2100', warrantyExpires: d(795) });
     mk('MOB-HQ-01', 'mobile_device', { ip: 'DHCP', location: 'HQ', manufacturer: 'Apple', model: 'iPhone 15', os: 'iOS 18', owner: 'Executive', assignedTo: 'A. Rivera', purchaseDate: d(-200), purchaseCost: '999', warrantyExpires: d(165), tags: ['vip'] });
     mk('WS-HQ-OLD-07', 'physical_workstation', { location: 'HQ Storage Cage', manufacturer: 'Dell', model: 'OptiPlex 7050', os: 'Windows 10', owner: 'Service Desk', lifecycle: 'retired', status: 'offline', purchaseDate: d(-2600), warrantyExpires: d(-1500), notes: 'Fictional demo asset. Awaiting data wipe.' });
-    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', lastSaved: '', updatedBy: '', assets: A, extra: {} };
+    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, extra: {} };
   }
 
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
-    FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
+    isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
     str, lower, clone, slugify, naturalCompare, uniqueId,
     getCategory, getStatus, getLifecycle, effectiveLifecycle, isActive,
     parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
@@ -2712,6 +2740,7 @@
     tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01',
     keyboard: 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
     sidebar: 'M3 3h18v18H3zM9 3v18',
+    lock: 'M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4',
     merge: 'M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21V9a9 9 0 0 0 9 9',
     history: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2',
     printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
@@ -2826,9 +2855,9 @@
     loaded: false,
     source: 'none',            // folder | file | demo | blank
     fileName: C.DATA_FILE,
-    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
+    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
     assets: [],
-    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', signature: '' },
+    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', defaultOwner: '', signature: '' },
     loadedText: null,          // file text as last read or written: writes only succeed if disk still holds it
     dirty: false,
     changeCount: 0,
@@ -2865,18 +2894,21 @@
   const changedSet = () => memoized('changed', () => C.changedIds(S.base.assets, S.assets));
   const stats = () => memoized('stats', () => C.computeStats(S.assets, Date.now()));
   const issues = () => memoized('issues', () => C.healthIssues(S.assets, Date.now()));
-  const signature = (assets, cls, layout) => C.buildDataFileContent({ classification: cls, layoutMode: layout, assets, extra: {} });
+  const signature = (assets, cls, layout, owner) => C.buildDataFileContent({ classification: cls, layoutMode: layout, defaultOwner: owner, assets, extra: {} });
+  const defaultOwner = () => (S.doc.defaultOwner || '').trim();
+  const isExternal = (a) => C.isExternal(a, S.doc.defaultOwner);
 
   /* ---------------------------------------------------------------------
      Mutations: every change goes through commit() (undoable, marks dirty)
      --------------------------------------------------------------------- */
   function snapshot(label) {
-    return { label, assets: C.clone(S.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, context: S.pendingContext.slice() };
+    return { label, assets: C.clone(S.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', context: S.pendingContext.slice() };
   }
   function restoreSnapshot(snap) {
     S.assets = snap.assets;
     S.doc.classification = snap.classification;
     S.doc.layoutMode = snap.layoutMode;
+    S.doc.defaultOwner = snap.defaultOwner || '';
     S.pendingContext = snap.context;
   }
   function commit(label, mutate, opts) {
@@ -2902,7 +2934,7 @@
     warnTopology(opts.onlyId);
   }
   function recomputeDirty() {
-    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode);
+    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode, S.doc.defaultOwner);
     S.dirty = sig !== S.base.signature;
     updateSyncUI();
   }
@@ -2950,8 +2982,8 @@
     const keepView = !!opts.keepView;
     S.doc = Object.assign({}, parsed.meta, { extra: parsed.extra || {} });
     S.assets = parsed.assets;
-    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode);
+    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
+    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
     S.loadedText = opts.text === undefined ? null : opts.text;
     S.source = opts.source || S.source;
     if (opts.fileName) S.fileName = opts.fileName;
@@ -3163,15 +3195,17 @@
     const merged = result.assets;
     const mergedCls = cls.conflict ? (choices.classification === 'theirs' ? theirs.meta.classification : S.doc.classification) : cls.value;
     const layout = C.mergeScalar(S.base.layoutMode, S.doc.layoutMode, theirs.meta.layoutMode).value;
+    const owner = C.mergeScalar(S.base.defaultOwner || '', S.doc.defaultOwner || '', theirs.meta.defaultOwner || '').value;
     // Their file becomes the new baseline; what remains different is exactly our contribution
     S.undo.push(snapshot('Merge with teammate changes'));
     S.redo = [];
-    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode);
+    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, defaultOwner: theirs.meta.defaultOwner || '', signature: '' };
+    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
     S.doc.extra = Object.assign({}, theirs.extra, S.doc.extra);
     S.assets = merged;
     S.doc.classification = mergedCls;
     S.doc.layoutMode = layout;
+    S.doc.defaultOwner = owner;
     S.loadedText = diskText;
     S.remoteText = null;
     if (result.collisions.length) toast('Both sides added ' + result.collisions.join(', ') + '. Rename one of them.', { tone: 'warn' });
@@ -3208,13 +3242,13 @@
           const diff = C.diffAssets(S.base.assets, stamped);
           const entries = C.buildLogEntries(diff, { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
             context: S.pendingContext.concat(merged ? ['Merged with a teammate’s save'] : []).join('; '),
-            classification: [S.base.classification, S.doc.classification] });
+            classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] } });
           const logged = entries.length ? await appendLog(entries) : true;
           S.loadedText = content;
           S.doc.lastSaved = nowIso;
           S.doc.updatedBy = author;
-          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, signature: '' };
-          S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode);
+          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
+          S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
           if (S.changeCount === countAtStart) S.assets = stamped; // keep edits made while the write was running
           S.pendingContext = [];
           S.remoteText = null;
@@ -3295,15 +3329,15 @@
     const stamped = stampAssets(S.base.assets, S.assets, nowIso);
     const content = C.buildDataFileContent(Object.assign({}, S.doc, { lastSaved: nowIso, updatedBy: author, assets: stamped }));
     const entries = C.buildLogEntries(C.diffAssets(S.base.assets, stamped), { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
-      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification] });
+      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] } });
     let logText = S.log.text;
     try { logText = C.appendLog(S.log.text, entries); } catch (e) { logText = C.appendLog(null, entries); }
     downloadText(C.DATA_FILE, content);
     if (entries.length) setTimeout(() => downloadText(C.LOG_FILE, logText), 400);
     S.log = { text: logText, entries: C.parseLog(logText).entries, loaded: true, error: '' };
     S.doc.lastSaved = nowIso; S.doc.updatedBy = author;
-    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode);
+    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
+    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
     S.assets = stamped;
     S.pendingContext = [];
     if (S.source === 'demo' || S.source === 'blank') S.source = 'file';
@@ -3373,6 +3407,7 @@
       S.assets = C.clone(S.base.assets);
       S.doc.classification = S.base.classification;
       S.doc.layoutMode = S.base.layoutMode;
+      S.doc.defaultOwner = S.base.defaultOwner || '';
       S.pendingContext = [];
       applyClassification();
     }, { snap: true });
@@ -3526,6 +3561,7 @@
     for (const u of d.updated) lines.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><span class="mono">${u.asset.hostname}</span> <span class="faint">${Object.keys(u.fields).map(C.fieldLabel).join(', ')}</span></div></div>`);
     for (const a of d.deleted) lines.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner changed</span></div>`);
+    if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const m = openModal({
       title: 'Save changes', focus: 'textarea',
       body: html`
@@ -3633,7 +3669,7 @@
   }
   function updateNav() {
     $('#nav-count').textContent = S.loaded ? fmtNum(S.assets.length) : '';
-    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) : 0;
+    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) : 0;
     const badge = $('#nav-pending');
     badge.hidden = !n;
     badge.textContent = n > 99 ? '99+' : String(n);
@@ -3653,7 +3689,7 @@
     const pill = $('#sync-pill'), text = $('#sync-text'), saveBtn = $('#btn-save');
     pill.className = 'sync-pill';
     let label, title;
-    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) : 0;
+    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) : 0;
     if (!S.loaded) { label = 'Not loaded'; pill.classList.add('local'); }
     else if (S.saving) { label = 'Saving…'; pill.classList.add('dirty'); }
     else if (S.dirty) { label = n ? plural(n, 'unsaved change') : 'Unsaved layout'; pill.classList.add('dirty'); }
@@ -3771,14 +3807,14 @@
 
   function startDemo() {
     const d = C.makeDemoInventory(Date.now());
-    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
+    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: d.defaultOwner || '', lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
     S.log = { text: null, entries: [], loaded: true, error: '' };
     toast('Demo data loaded. Explore freely: nothing is saved until you choose Save.', { tone: 'good' });
     go(S.route);
   }
   function startBlank() {
     const inFolder = S.gateKind === 'missing'; // the data folder is connected but empty
-    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: [], extra: {} },
+    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: [], extra: {} },
       { source: inFolder ? 'folder' : 'blank', fileName: C.DATA_FILE });
     S.log = { text: null, entries: [], loaded: true, error: '' };
     if (inFolder) loadLog(true);
@@ -3863,7 +3899,7 @@
           const ql = q.toLowerCase();
           items = [];
           if (S.loaded) {
-            const pred = q ? C.compileQuery(q, { idx: idx(), now: Date.now(), changed: changedSet() }) : null;
+            const pred = q ? C.compileQuery(q, { idx: idx(), now: Date.now(), changed: changedSet(), defaultOwner: defaultOwner() }) : null;
             const hits = (pred ? S.assets.filter(pred) : []).slice();
             hits.sort((a, b) => {
               const ah = C.lower(a.hostname).startsWith(ql) ? 0 : 1, bh = C.lower(b.hostname).startsWith(ql) ? 0 : 1;
@@ -3921,7 +3957,7 @@
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
       ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'],
-      ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections']];
+      ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
   }
@@ -4127,7 +4163,7 @@
   const colValue = (key, a) => (COLUMNS[key].sort ? COLUMNS[key].sort(a) : a[key]);
 
   function inventoryRows() {
-    const pred = C.compileQuery(inv.q, { idx: idx(), now: Date.now(), changed: changedSet() });
+    const pred = C.compileQuery(inv.q, { idx: idx(), now: Date.now(), changed: changedSet(), defaultOwner: defaultOwner() });
     const index = idx();
     let rows = S.assets.filter((a) => {
       if (inv.ids && !inv.ids.has(C.lower(a.id))) return false;
@@ -4267,7 +4303,7 @@
       const sub = [a.assetTag, a.serial && !a.assetTag ? 'S/N ' + a.serial : ''].filter(Boolean).join(' · ');
       return html`<tr data-id="${a.id}" class="${inv.selection.has(a.id) ? 'selected' : ''} ${inv.focusId === a.id ? 'focused' : ''} ${changed.has(C.lower(a.id)) ? 'changed' : ''}">
         <td class="sel"><input type="checkbox" class="check" data-act="select-row" aria-label="Select ${a.hostname}" ${inv.selection.has(a.id) ? raw('checked') : ''} /></td>
-        <td class="host-cell"><span class="host">${a.hostname}</span>${sub ? html`<span class="sub">${sub}</span>` : ''}</td>
+        <td class="host-cell"><span class="host">${a.hostname}</span>${isExternal(a) ? html`<span class="ext-lock" title="${'Owned by ' + a.owner + ', not ' + defaultOwner()}">${icon('lock')}</span>` : ''}${sub ? html`<span class="sub">${sub}</span>` : ''}</td>
         ${cols.map((k) => html`<td class="${COLUMNS[k].cls || ''} ${k === 'status' || k === 'category' ? '' : 'c-extra'}">${COLUMNS[k].cell ? COLUMNS[k].cell(a) : a[k]}</td>`)}</tr>`;
     });
     const empty = !rows.length ? html`<tbody><tr><td colspan="${cols.length + 2}"><div class="empty"><strong>No assets match</strong>${S.assets.length ? html`Clear the filters or try a different search. <button type="button" class="btn sm" data-act="clear-filter" data-f="all">Clear filters</button>` : 'Add your first asset or import a spreadsheet.'}</div></td></tr></tbody>` : '';
@@ -4442,7 +4478,8 @@
         return html`<dt>${f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
-    return html`${blocks}
+    const note = isExternal(a) ? html`<div class="owner-note">${icon('lock')}<div><b>Owned by ${a.owner}</b><br>Not managed by ${defaultOwner()}. Coordinate any change to this asset with its owner.</div></div>` : '';
+    return html`${note}${blocks}
       ${a.notes ? html`<div class="section-title">Notes</div><p style="white-space:pre-wrap;margin:0 0 18px">${a.notes}</p>` : ''}
       ${empty ? html`<p class="faint" style="font-size:12.5px">${plural(empty, 'field')} not filled in. <button type="button" class="btn sm ghost" data-act="edit-asset" data-id="${a.id}">Add details</button></p>` : ''}
       <div class="section-title" style="margin-top:12px">Record</div>
@@ -5035,6 +5072,7 @@
     else if (e.action === 'update' && exists && canRevert(e)) tools = html`<button type="button" class="btn sm ghost" data-act="revert-entry" data-i="${e._orig === undefined ? e._index : e._orig}" title="Set these fields back to their earlier values">${icon('undo')} Revert</button>`;
     return html`<div class="entry"><span class="badge ${ACTION_TONE[e.action] || ''} action-badge">${d.label}</span>
       <div class="entry-body">${e.action === 'classification' ? html`<span>Classification banner: <b>${d.changes[0].from}</b> → <b>${d.changes[0].to}</b></span>`
+        : e.action === 'setting' ? html`<span>${d.subject}: <b>${d.changes[0].from}</b> → <b>${d.changes[0].to}</b></span>`
         : exists ? html`<button type="button" class="host-link" data-act="open-asset" data-id="${e.id}">${e.hostname}</button>` : html`<span class="mono" style="font-weight:650">${e.hostname}</span>${e.action !== 'delete' ? html` <span class="faint">(no longer in inventory)</span>` : ''}`}
         ${e.action === 'update' ? diffTable(e.fields) : ''}</div>${tools}</div>`;
   }
@@ -5087,6 +5125,7 @@
     for (const u of d.updated) pend.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><button type="button" class="host-link" data-act="open-asset" data-id="${u.asset.id}">${u.asset.hostname}</button>${diffTable(u.fields)}</div></div>`);
     for (const a of d.deleted) pend.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner</span></div>`);
+    if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const counts = new Map();
     for (const e of S.log.entries) if (e && e.by) counts.set(e.by, (counts.get(e.by) || 0) + 1);
     const people = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -5103,6 +5142,12 @@
   /* =====================================================================
      SETTINGS
      ===================================================================== */
+  const ownerNames = () => Array.from(new Set(S.assets.map((a) => C.str(a.owner).trim()).filter(Boolean))).sort(C.naturalCompare);
+  function setDefaultOwner(v) {
+    v = C.str(v).trim();
+    if (v === (S.doc.defaultOwner || '')) return;
+    commit(v ? 'Default owner: ' + v : 'Cleared the default owner', () => { S.doc.defaultOwner = v; });
+  }
   function renderSettings() {
     const el = $('#view-settings');
     const theme = document.documentElement.dataset.theme;
@@ -5124,6 +5169,18 @@
       <div class="card"><div class="card-head"><h2 class="card-title">Classification banner</h2><span class="card-sub">stored in the shared file, logged</span></div><div class="card-body">
         ${lvls.map(([k, v]) => html`<button type="button" class="cls-option" data-act="classification" data-v="${k}" aria-pressed="${S.doc.classification === k}">
           <span class="sw" style="background:${v ? v.bg : 'transparent'}"></span>${v ? v.label : 'No banner'}</button>`)}</div></div>
+
+      <div class="card"><div class="card-head"><h2 class="card-title">Default owner</h2><span class="card-sub">stored in the shared file, logged</span></div><div class="card-body">
+        <p class="faint" style="margin:0 0 12px;font-size:13px">The team this inventory belongs to. Assets owned by anyone else are marked on the network map (dashed outline, hatching and a lock) so technicians can see they have no control over them. An asset with no owner counts as the default owner's.</p>
+        <form class="row" id="owner-form" style="gap:8px">
+          <input class="input" id="set-owner" list="owner-list" value="${S.doc.defaultOwner || ''}" placeholder="e.g. Network Team" aria-label="Default owner" style="flex:1;min-width:160px" />
+          <datalist id="owner-list">${ownerNames().map((o) => html`<option value="${o}"></option>`)}</datalist>
+          <button type="submit" class="btn primary">Set</button>
+          ${S.doc.defaultOwner ? html`<button type="button" class="btn ghost" data-act="clear-owner">Clear</button>` : ''}
+        </form>
+        <p style="margin:12px 0 0;font-size:13px">${defaultOwner() ? (() => { const ext = S.assets.filter(isExternal); const others = Array.from(new Set(ext.map((a) => a.owner.trim()))).sort(C.naturalCompare);
+          return html`<b>${S.assets.length - ext.length}</b> managed by ${defaultOwner()} · <b>${ext.length}</b> owned by others${others.length ? html` <span class="faint">(${others.join(', ')})</span>` : ''}`; })()
+          : html`<span class="faint">Not set: every asset is treated as yours.</span>`}</p></div></div>
 
       <div class="card"><div class="card-head"><h2 class="card-title">Data</h2></div><div class="card-body">
         <dl class="kv" style="grid-template-columns:130px 1fr"><dt>Source</dt><dd>${srcLabel}</dd>
@@ -5208,7 +5265,8 @@
         ctx.font = '600 13px ' + mono; const w1 = ctx.measureText(a.hostname).width;
         ctx.font = '12px ' + mono; const w2 = ctx.measureText(ipLine(a)).width;
         ctx.font = '11px ' + font; const w3 = Math.min(118, ctx.measureText(typeLine(a)).width); // the type line may shorten; hostname and IP never do
-        const w = Math.ceil(Math.max(w1, w2, w3)) + 62 + 24; // icon tile + gaps + status dot
+        let w = Math.ceil(Math.max(w1, w2, w3)) + 62 + 24; // icon tile + gaps + status dot
+        if (isExternal(a)) { ctx.font = '700 10.5px ' + font; w = Math.max(w, Math.min(240, ctx.measureText(a.owner.trim()).width + 44)); }
         widths.set(C.lower(a.id), w);
         widest = Math.max(widest, w);
       }
@@ -5244,6 +5302,8 @@
       if (f === 'infra') return S.assets.filter((a) => ['network', 'compute', 'storage', 'power', 'virtual'].includes(C.getCategory(a.category).family));
       if (f === 'physical') return S.assets.filter((a) => !C.getCategory(a.category).virtual);
       if (f === 'active') return S.assets.filter(C.isActive);
+      if (f === 'mine') return S.assets.filter((a) => !isExternal(a));
+      if (f === 'external') return S.assets.filter(isExternal);
       return S.assets;
     }
 
@@ -5378,7 +5438,7 @@
       updateMatches();
       G.dirty = true;
       if (fit || !G.fitted) fitSoon();
-      if (G.visible) { renderToolbar(); kick(); }
+      if (G.visible) { renderToolbar(); renderLegend(); kick(); }
     }
 
     /* ---------- view & geometry ---------- */
@@ -5523,7 +5583,7 @@
     }
     function updateMatches() {
       if (!G.query) { G.matches = null; return; }
-      const pred = C.compileQuery(G.query, { idx: idx(), now: Date.now(), changed: changedSet() });
+      const pred = C.compileQuery(G.query, { idx: idx(), now: Date.now(), changed: changedSet(), defaultOwner: defaultOwner() });
       G.matches = new Set();
       for (const n of G.nodes.values()) if (pred(n.asset)) G.matches.add(n.key);
     }
@@ -5631,14 +5691,26 @@
         const a = n.asset, W = n.w, x = n.x - W / 2, y = n.y - NODE_H / 2;
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
         const alpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
-        const fam = famColor(a.category);
+        const ext = isExternal(a);
+        const fam = ext ? col.text3 : famColor(a.category);
         c.globalAlpha = alpha;
         if (sel) { roundRect(c, x - 4, y - 4, W + 8, NODE_H + 8, 14); c.strokeStyle = col.accent; c.globalAlpha = alpha * 0.35; c.lineWidth = 3; c.stroke(); c.globalAlpha = alpha; }
         roundRect(c, x, y, W, NODE_H, 11);
         c.fillStyle = col.surface; c.fill();
-        c.lineWidth = sel ? 2.2 : 1.2;
-        c.strokeStyle = sel || match ? col.accent : hov ? col.text3 : col.border;
+        if (ext) {
+          // Someone else's asset: diagonal hatching + dashed outline + owner chip with a lock
+          c.save(); roundRect(c, x, y, W, NODE_H, 11); c.clip();
+          c.strokeStyle = col.text3; c.globalAlpha = alpha * 0.16; c.lineWidth = 1.2; c.beginPath();
+          for (let hx = x - NODE_H; hx < x + W; hx += 9) { c.moveTo(hx, y + NODE_H); c.lineTo(hx + NODE_H, y); }
+          c.stroke(); c.restore(); c.globalAlpha = alpha;
+          roundRect(c, x + 56, y + 8, W - 64, NODE_H - 16, 6); c.fillStyle = col.surface; c.globalAlpha = alpha * 0.85; c.fill(); c.globalAlpha = alpha;
+        }
+        roundRect(c, x, y, W, NODE_H, 11);
+        c.lineWidth = sel ? 2.2 : ext ? 1.6 : 1.2;
+        c.strokeStyle = sel || match ? col.accent : ext ? col.text3 : hov ? col.text3 : col.border;
+        if (ext && !sel) c.setLineDash([6, 4]);
         c.stroke();
+        c.setLineDash([]);
         // icon tile, tinted with the device family colour
         roundRect(c, x + 10, y + 10, 40, 40, 9);
         c.fillStyle = fam; c.globalAlpha = alpha * 0.14; c.fill(); c.globalAlpha = alpha;
@@ -5661,6 +5733,15 @@
         c.lineWidth = 2; c.strokeStyle = col.surface; c.stroke();
         if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 12, y + NODE_H - 12, 3.2, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
         if (n.pinned) { c.fillStyle = col.text3; c.font = '600 9px ' + font; c.textAlign = 'right'; c.fillText('PIN', x + W - 8, y + 33); c.textAlign = 'left'; }
+        if (ext) {
+          c.font = '700 10.5px ' + font;
+          const label = fitText(c, a.owner.trim(), 200), cw = c.measureText(label).width + 30, cx = x + 10, cy = y - 9;
+          roundRect(c, cx, cy, cw, 18, 9);
+          c.fillStyle = col.text2; c.fill();
+          c.save(); c.translate(cx + 7, cy + 3.5); c.scale(11 / 24, 11 / 24);
+          c.strokeStyle = col.surface; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('lock')); c.restore();
+          c.fillStyle = col.surface; c.textBaseline = 'middle'; c.fillText(label, cx + 22, cy + 9.5); c.textBaseline = 'alphabetic';
+        }
       }
       c.globalAlpha = 1;
     }
@@ -5740,7 +5821,7 @@
       if (n !== G.hoverNode || l !== G.hoverLink) {
         G.hoverNode = n; G.hoverLink = l;
         canvas.classList.toggle('pointer', !!(n || l));
-        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label : l ? 'Edit ports: ' + G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname : '';
+        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? 'Edit ports: ' + G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname : '';
         G.dirty = true; kick();
       }
     });
@@ -5790,7 +5871,8 @@
         <select class="select sm" id="map-layout" style="width:auto" aria-label="Layout"><option value="hierarchy">Layout: Uplink hierarchy</option><option value="location">Layout: By site</option></select>
         <select class="select sm" id="map-filter" style="width:auto" aria-label="Show">
           <option value="all">Show: everything</option><option value="infra">Show: infrastructure</option><option value="network">Show: network gear</option>
-          <option value="physical">Show: physical only</option><option value="active">Show: active only</option></select>
+          <option value="physical">Show: physical only</option><option value="active">Show: active only</option>
+          <option value="mine">Show: ours (default owner)</option><option value="external">Show: other owners</option></select>
         <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" /></div>
         <span class="grow"></span>
         <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu">${icon('layers')} Display</button>
@@ -5848,6 +5930,7 @@
     function renderLegend() {
       const fams = new Set(S.assets.map((a) => C.getCategory(a.category).family));
       setHTML($('#map-legend'), html`${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>`)}
+        ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
         <span><span class="ln"></span>Uplink</span>${prefs.mapExtras ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}<span><span class="ln virt"></span>VM on host</span>
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
@@ -5962,6 +6045,7 @@
     'reconnect': () => { if (window.AppFiles && window.AppFiles.allow) window.AppFiles.allow().then(() => pollSoon(100)); if (window.AppFiles && window.AppFiles.chooseFolder) setTimeout(() => { if (S.folderLost) window.AppFiles.chooseFolder(); }, 600); },
     'merge-now': async () => { if (S.remoteText) { const r = await integrateRemote(S.remoteText, 'merge'); if (r) toast('Merged the teammate’s changes. Your edits are still unsaved.', { tone: 'good' }); } },
     'dismiss-log-warning': () => { S.logWarning = ''; updateNotice(); },
+    'clear-owner': () => setDefaultOwner(''),
     'gate-demo': startDemo,
     'gate-blank': startBlank,
     'gate-open': () => { const f = $('#file-open'); f.value = ''; f.click(); },
@@ -5999,6 +6083,9 @@
       if (e.shiftKey || e.ctrlKey || e.metaKey) { toggleSelect(id, e.shiftKey); return; }
       openDrawer(id);
     }
+  });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'owner-form') { e.preventDefault(); setDefaultOwner($('#set-owner').value); }
   });
   document.addEventListener('dblclick', (e) => {
     const tr = e.target.closest('#inv-table tbody tr[data-id]');

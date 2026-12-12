@@ -32,7 +32,7 @@ The first save asks for your name; it signs your log entries.
   check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields)
   and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `has:serial`, `is:changed`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `has:serial`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, and a details panel with overview, connections and history tabs.
@@ -43,9 +43,12 @@ The first save asks for your name; it signs your log entries.
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.
-- **Settings** – theme, density, your name, the classification banner (stored
-  in the file so the whole team sees the same marking), data folder,
-  backups restore, JSON/CSV import and export, diagnostics.
+- **Settings** – theme, density, your name, the classification banner and the
+  **default owner** (both stored in the file so the whole team shares them),
+  data folder, backups restore, JSON/CSV import and export, diagnostics.
+- **Ownership** – set a default owner and every asset owned by someone else is
+  marked on the map (dashed, hatched, lock chip with the owner's name), flagged
+  in the inventory and details panel, and searchable with `is:external`.
 
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
 VLAN, location, primary and additional uplinks, interfaces/ports, specs,

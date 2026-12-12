@@ -3,6 +3,20 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.03.000 (2026-12-12)
+
+- Default owner (Settings): the team the inventory belongs to, stored in the
+  shared file and logged; a blank asset owner counts as the default owner
+- Assets owned by anyone else are differentiated on the network map: dashed
+  outline, hatching, grey icon and a lock chip with the owner's name, plus a
+  legend entry, hover text and "Show: ours / other owners" filters
+- The details panel says who owns such an asset and to coordinate changes with
+  them; the inventory shows a lock next to the hostname
+- Search: `is:external` and `is:mine`
+- Changing the default owner merges with teammates' saves and appears in the
+  Activity log
+- The drawer heading no longer shows a focus box when the panel opens
+
 ## 2.02.000 (2026-12-12)
 
 - Network map nodes redesigned: device icon, full hostname, full IP and type on
