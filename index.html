@@ -1246,7 +1246,8 @@
       max-width: 460px;
     }
 
-    #log-modal-body {
+    #log-modal-body,
+    #restore-modal-body {
       grid-column: 1 / -1;
     }
 
@@ -1287,6 +1288,20 @@
     .log-empty {
       color: var(--text-secondary);
       margin: 0;
+    }
+
+    .restore-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .restore-row .log-host {
+      margin-left: 0;
+    }
+
+    .restore-row .btn {
+      margin-left: auto;
     }
 
     #dialog-message {
@@ -1526,6 +1541,7 @@
           <button type="button" id="btn-export-json" class="btn menu-item" title="Export JSON backup">Export JSON</button>
           <button type="button" id="btn-import-json" class="btn menu-item" title="Import JSON backup">Import JSON</button>
           <button type="button" id="btn-view-log" class="btn menu-item" title="View who changed what, newest first">View Change Log</button>
+          <button type="button" id="btn-restore-backup" class="btn menu-item" title="Replace the inventory with a daily backup">Restore Backup...</button>
         </div>
       </details>
       <input type="file" id="input-import-csv" accept=".csv,text/csv" style="display:none;" />
@@ -1804,6 +1820,21 @@
       </div>
       <div class="modal-footer">
         <button type="button" id="btn-log-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="restore-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="restore-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="restore-modal-title" class="panel-title">Restore Backup</h3>
+        <button type="button" id="btn-restore-x" class="btn btn-sm">Close (Esc)</button>
+      </div>
+      <div class="modal-body">
+        <div id="restore-modal-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-restore-close" class="btn btn-primary">Close</button>
       </div>
     </div>
   </div>
@@ -2192,6 +2223,35 @@
         if (copy.test(entry)) found.push(entry);
       }
       return found;
+    }),
+
+    /* Daily backups for the restore picker, newest first. */
+    listBackups: (name) => guard(async (directory) => {
+      checkName(name);
+      let backups;
+      try {
+        backups = await directory.getDirectoryHandle("backups");
+      } catch (error) {
+        if (error.name === "NotFoundError") return [];
+        throw error;
+      }
+      const found = [];
+      const pat = new RegExp(`^${name}-(\\d{4}-\\d{2}-\\d{2})\\.json$`);
+      for await (const entry of backups.keys()) {
+        const m = pat.exec(entry);
+        if (!m) continue;
+        found.push({ file: entry, day: m[1], bytes: await size(backups, entry) });
+      }
+      found.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+      return found;
+    }),
+
+    readBackup: (name, file) => guard(async (directory) => {
+      checkName(name);
+      if (!new RegExp(`^${name}-\\d{4}-\\d{2}-\\d{2}\\.json$`).test(file)) throw new Error("Unknown backup file.");
+      const backups = await directory.getDirectoryHandle("backups");
+      const handle = await backups.getFileHandle(file);
+      return { text: await (await handle.getFile()).text() };
     })
   };
 
@@ -3431,6 +3491,106 @@
 
       function closeLogViewer() {
         document.getElementById('log-modal-backdrop').classList.remove('open');
+        setModalInert(false);
+        if (modalOpener && modalOpener.focus) modalOpener.focus();
+        modalOpener = null;
+      }
+
+      function formatBackupBytes(n) {
+        if (!n || n <= 0) return 'empty';
+        if (n < 1024) return n + ' B';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+        return (n / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      async function openRestorePicker() {
+        var box = document.getElementById('restore-modal-body');
+        clearElement(box);
+        try {
+          var files = await window.AppFiles.listBackups(FILE_ID);
+          if (!files.length) {
+            appendLogNote(box, 'No backups yet. A backup is saved daily in the backups folder.');
+          } else {
+            var list = document.createElement('div');
+            list.className = 'log-list';
+            for (var i = 0; i < files.length; i++) {
+              (function (entry) {
+                var row = document.createElement('div');
+                row.className = 'log-entry restore-row';
+                var label = document.createElement('span');
+                label.className = 'log-host';
+                label.textContent = entry.day;
+                var meta = document.createElement('span');
+                meta.className = 'log-meta';
+                meta.textContent = formatBackupBytes(entry.bytes);
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-sm';
+                btn.textContent = 'Restore';
+                btn.addEventListener('click', function () { restoreBackup(entry.file, entry.day); });
+                row.appendChild(label);
+                row.appendChild(meta);
+                row.appendChild(btn);
+                list.appendChild(row);
+              })(files[i]);
+            }
+            box.appendChild(list);
+          }
+        } catch (err) {
+          appendLogNote(box, err && err.disconnected ? 'Connect a data folder to restore a backup.' : 'Could not list backups.');
+        }
+        modalOpener = document.activeElement;
+        document.getElementById('restore-modal-backdrop').classList.add('open');
+        setModalInert(true);
+        document.getElementById('btn-restore-close').focus();
+      }
+
+      async function restoreBackup(file, day) {
+        var text;
+        try {
+          text = (await window.AppFiles.readBackup(FILE_ID, file)).text;
+        } catch (err) {
+          showToast(err && err.disconnected ? 'Connect a data folder to restore a backup.' : 'Could not read that backup.');
+          return;
+        }
+        var parsed;
+        try {
+          parsed = parseDataFileText(String(text));
+        } catch (err) {
+          showToast('Could not restore: the backup file is not valid.');
+          return;
+        }
+        var list = normalizeLoadedAssets(parsed.assets);
+        var seenHost = {}, kept = [], skippedDupeJson = 0;
+        for (var k = 0; k < list.length; k++) {
+          var hk = String(list[k].hostname || '').trim().toLowerCase();
+          if (seenHost[hk]) { skippedDupeJson++; continue; }
+          seenHost[hk] = true;
+          kept.push(list[k]);
+        }
+        if (!kept.length) {
+          showToast('Could not restore: the backup holds no usable assets.');
+          return;
+        }
+        var dupeNote = skippedDupeJson ? ' (' + skippedDupeJson + ' skipped: duplicate hostname)' : '';
+        var fileClass = CLASSIFICATION_LEVELS[parsed.classification] ? parsed.classification : null;
+        var classNote = (fileClass && fileClass !== appState.classification) ? ' Classification changes to ' + CLASSIFICATION_LEVELS[fileClass].label + '.' : '';
+        if (!await confirmDialog({ title: 'Restore backup from ' + day + '?', danger: true, okLabel: 'Restore',
+          message: 'Replace all ' + appState.assets.length + ' assets with ' + kept.length + ' from the ' + day + ' backup?' + dupeNote + classNote })) return;
+        pushUndo('Restore backup');
+        appState.assets = kept;
+        if (fileClass) { appState.classification = fileClass; applyClassification(); }
+        markStateModified();
+        rebuildTopologyGraph(true);
+        refreshAllViews();
+        setTimeout(fitViewToAllNodes, 60);
+        closeRestorePicker();
+        showToast('Restored backup from ' + day + '. Press Ctrl+S to save.', { label: 'Undo', fn: undoLastChange });
+        warnTopologyIssues(appState.assets);
+      }
+
+      function closeRestorePicker() {
+        document.getElementById('restore-modal-backdrop').classList.remove('open');
         setModalInert(false);
         if (modalOpener && modalOpener.focus) modalOpener.focus();
         modalOpener = null;
@@ -6740,6 +6900,9 @@
         document.getElementById('btn-log-x').addEventListener('click', closeLogViewer);
         document.getElementById('btn-log-close').addEventListener('click', closeLogViewer);
         document.getElementById('btn-view-log').addEventListener('click', function () { openLogViewer(); });
+        document.getElementById('btn-restore-x').addEventListener('click', closeRestorePicker);
+        document.getElementById('btn-restore-close').addEventListener('click', closeRestorePicker);
+        document.getElementById('btn-restore-backup').addEventListener('click', function () { openRestorePicker(); });
         document.getElementById('btn-dialog-ok').addEventListener('click', function () { closeDialog(false); });
         document.getElementById('btn-dialog-cancel').addEventListener('click', function () { closeDialog(true); });
         document.getElementById('dialog-input').addEventListener('keydown', function (e) {
@@ -6761,6 +6924,7 @@
             else if (document.getElementById('wire-modal-backdrop').classList.contains('open')) closeWireModal();
             else if (document.getElementById('info-modal-backdrop').classList.contains('open')) closeInfoModal();
             else if (document.getElementById('log-modal-backdrop').classList.contains('open')) closeLogViewer();
+            else if (document.getElementById('restore-modal-backdrop').classList.contains('open')) closeRestorePicker();
             else closeAssetModal();
           }
         });
