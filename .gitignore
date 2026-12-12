@@ -1,7 +1,4 @@
 # App-created daily snapshots; never commit these
 backups/
-# JS tooling (tests run without it; install only for Vitest/Playwright)
+# JS tooling (tests run without it; install only for the optional Vitest wrapper)
 node_modules/
-test-results/
-playwright-report/
-playwright/.cache/

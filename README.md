@@ -1,86 +1,106 @@
 # IT Asset Manager
 
-A single-file web app for visualizing IT assets and managing configuration. No
-install, no server, no account — open it in a browser and go. All data lives in
-a shared JSON file your whole team reads and writes.
+A single-file web app for tracking IT assets. No install, no server, no
+account: open `index.html` in a browser. The inventory lives in a JSON file in
+a shared folder, and every save appends a signed, field-level entry to a
+change log beside it.
 
 ## Open it
 
-- **Easiest:** double-click `index.html`, or host this folder with GitHub Pages
-  (repo Settings → Pages → Deploy from branch) for a link that works anywhere.
-- **Best browser:** Chrome or Edge on a computer unlocks everything, including
-  saving straight to the shared file. Firefox and Safari can view, edit, and
-  use Import/Export, but can't use the one-click folder save.
+- Double-click `index.html`, or host the folder (e.g. GitHub Pages).
+- **Chrome or Edge** can read and save the shared file directly. Firefox and
+  Safari work too: open the file, and saving downloads updated copies.
+- Inside the desktop app, file access goes through the desktop app.
 
-## First run (2 minutes)
+## First run
 
-1. On first open the app asks for a **data folder** — a synced folder your team
-   shares (OneDrive/SharePoint works well). Pick it once; the browser
-   remembers it.
-2. No shared file yet? Click **Load Demo Data** (on the hosted site), start
-   a **Blank Inventory**, or use **Import / Export** → **Import JSON** to
-   load the included `it-assets.json` demo inventory (16 fictional devices).
-3. Press **Ctrl+S**: type your name when asked. It's remembered in your browser
-   and signs your entries in the change log.
+The start screen offers four choices:
 
-## Daily use
+1. **Connect data folder** – pick the synced folder (OneDrive/SharePoint
+   works well) that holds `it-assets.json`. The browser remembers it.
+2. **Open it-assets.json…** – work on a file without a folder connection.
+3. **Explore with demo data** – a fictional two-site inventory; nothing is
+   saved unless you choose to.
+4. **Start a new inventory** – begin empty, add assets or import a spreadsheet.
 
-- **Map:** drag to pan, scroll to zoom, drag a device to pin it. Click a device
-  to trace its connections; click a **wire** to see and edit its interfaces.
-  Hover any wire to highlight it first. On touch screens: drag to pan,
-  pinch to zoom, tap to select, touch-and-hold a device to move it, and
-  double-tap a device for its info sheet.
-- **Inventory:** pick a building tile to list its devices, or use search. Each
-  row has **Focus** (jump to it on the map), **Edit**, and **Delete**.
-- **Add / edit:** **+ Add Asset**, fill the form, **Apply to Inventory**.
-  Hostnames must be unique. Interfaces go one per line as
-  `local>Peer:remote` (e.g. `xe-0/0/1>DN-ANNEX-MDF-01:ge-0/0/23`).
-- **Saving:** the top bar shows **Unsaved Edits** whenever the file differs
-  from disk. **Save to JSON File (Ctrl+S)** writes everything, including a
-  signed entry per change in `it-assets-log.json`. **Ctrl+Z** undoes an
-  import, clear, or delete.
-- **Settings menu (gear, top right):** switch light/dark theme and show a
-  classification banner (`UNCLASSIFIED` … `TOP SECRET/SCI`) across the top
-  and bottom. The banner level is stored in the shared file so the team sees
-  the same marking, and changes to it are logged.
-- **Toolbar extras:** switch map layout (hierarchy / physical location),
-  filter the view, toggle mesh paths and packets, **Re-Order Tiers** to clear
-  manual pins, **Full Screen** for ops walls.
+The first save asks for your name; it signs your log entries.
 
-## Sharing with a team
+## What's inside
 
-- Everyone opens the same app and points it at the **same synced folder**.
-  The app auto-loads teammates' saves within seconds and warns before you
-  overwrite someone (your version is downloaded as a backup first).
-- If you see `Sync conflict: also check it-assets-<name>.json`, OneDrive kept
-  two copies after simultaneous saves — merge anything missing, then delete
-  the extra copy and the warning clears.
-- A `backups/` folder keeps one snapshot per file per day (pruned after 30
-  days). It is git-ignored; never commit it.
+- **Dashboard** – asset counts, operational status, lifecycle, types, sites,
+  warranty expirations by month, upcoming warranty/EOL dates, a data-health
+  check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields)
+  and recent activity. Every number is clickable and opens the matching list.
+- **Inventory** – fast table with search syntax (`status:offline`,
+  `type:switch site:HQ`, `warranty:<30`, `has:serial`, `is:changed`, `-retired`
+  … press the ⓘ next to the search box), filters, sortable and configurable
+  columns, density, multi-select with bulk edit / mark audited / export /
+  delete, and a details panel with overview, connections and history tabs.
+- **Network map** – uplink hierarchy or by-site layout, pan/zoom/pinch, drag
+  to pin a device (pins are saved in the file), click to trace upstream and
+  downstream paths, click a wire to edit its ports, highlight search, PNG
+  export and full screen.
+- **Activity** – the change log: who changed what and when, with before →
+  after values, save notes, filters, CSV export, **Revert** for an update and
+  **Restore** for a deleted asset. Unsaved edits are listed beside it.
+- **Settings** – theme, density, your name, the classification banner (stored
+  in the file so the whole team sees the same marking), data folder,
+  backups restore, JSON/CSV import and export, diagnostics.
+
+Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
+VLAN, location, primary and additional uplinks, interfaces/ports, specs,
+make, model, serial, OS, owner, assigned to, vendor, cost, purchase date,
+warranty end, end of life, last audited, tags and notes. Unknown fields in the
+file are kept as they are.
+
+## Saving and teamwork
+
+- Edits stay in the page until you save (**Ctrl+S**; **Ctrl+Shift+S** adds a
+  note). **Ctrl+Z / Ctrl+Shift+Z** undo and redo any change.
+- The app only writes when the file on disk is the one it loaded. If a
+  teammate saved in the meantime, their changes are merged with yours
+  automatically; if you both changed the same field, you choose which value
+  to keep.
+- A teammate's save is picked up within seconds when you have no edits.
+- If the change log file is damaged, the app never overwrites it and warns
+  you instead.
+- A `backups/` folder keeps one snapshot per file per day (30 days). It is
+  git-ignored.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `index.html` | The entire application |
-| `it-assets.json` | The shared inventory (lives in your data folder) |
-| `it-assets-log.json` | Signed change log, newest last (capped at 500 entries) |
+| `it-assets.json` | The inventory (`schemaVersion: 2`; version 1 files open unchanged) |
+| `it-assets-log.json` | Change log, newest last, capped at 5,000 entries |
 | `backups/` | Automatic daily snapshots, local only |
 
 ## Testing
 
-No install needed: `node tests/run.mjs` runs all 21 suites (~600 checks) against
-`index.html` with plain Node. After `npm install`, `npm run test:vitest` runs the
-same suites under Vitest, and `npm run test:e2e` runs the Playwright smoke spec
-(requires `npx playwright install chromium`; the scaffold has never been executed
-in this environment).
+No install needed:
+
+- `node tests/run.mjs` runs everything.
+- `node tests/core.test.mjs` checks the data logic: parsing, validation,
+  search, diff/log, three-way merge, CSV and import.
+- `node tests/e2e/browser.test.mjs` drives headless Chromium or Chrome through
+  real workflows, including a simulated desktop data folder: save and log,
+  teammate merge, conflicts, restore, revert, import, disconnects, phone
+  layout. Set `CHROME=/path/to/browser` to choose a browser, and
+  `SHOTS=dir` to save screenshots.
 
 ## Shortcuts
 
 | Keys | Action |
 |---|---|
-| Ctrl/⌘ + S | Save to the shared file |
-| Ctrl/⌘ + Z | Undo import / clear / delete (outside text fields) |
-| Esc | Close dialog, then exit full-screen map |
-| Enter / Space | Select the focused table row |
-| Tab / Shift+Tab | Move through dialogs (trapped while open) |
+| Ctrl/⌘ K | Search assets and commands |
+| Ctrl/⌘ S / Shift S | Save / save with a note |
+| Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
+| N | Add asset |
+| / | Search the inventory |
+| G then D / I / M / A / S | Go to a view |
+| ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
+| J / K | Next / previous asset in the details panel |
+| F, +, − | Fit, zoom on the map |
+| Esc | Close menu, dialog, panel or full-screen map |
+| ? | All shortcuts |

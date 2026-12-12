@@ -1,7 +1,33 @@
 # Changelog
 
-Every `Version: X` commit bumps `APP_VERSION` in index.html (shown at the
-bottom of the Settings menu) and adds one entry here. Tags `vX` mark each release.
+Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
+sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
+
+## 2.00.000 (2026-12-12)
+
+Complete overhaul. Same single `index.html`, same data folder, same files:
+version 1 inventories and logs open unchanged.
+
+- New layout: sidebar with Dashboard, Inventory, Map, Activity and Settings;
+  command palette (Ctrl+K), keyboard shortcuts, light/dark themes, phone layout
+- Dashboard: KPIs, status, lifecycle, type, site and warranty charts, upcoming
+  dates, data-health checks, recent activity; everything clickable
+- Inventory: search syntax, facets, sortable/configurable columns, bulk edit,
+  details panel with connections and per-asset history
+- New fields: asset tag, lifecycle, make, serial, OS, specs, owner, assigned to,
+  vendor, cost, purchase/warranty/EOL/audit dates, tags; unknown fields preserved
+- Validation: duplicate hostname blocks saving; duplicate IP/MAC/serial,
+  uplink loops and broken references warn
+- Change log: one entry per asset with before/after values, author, batch, save
+  note and context; revert updates and restore deleted assets from the log
+- Safe saving: undo/redo for every change, write-if-unchanged, three-way merge
+  with a teammate's save and a per-field conflict chooser
+- Map rewritten: hierarchy and by-site layouts, compact pods, path tracing,
+  port labels, highlight search, saved pins, PNG export
+- CSV/JSON import with preview (merge or replace, matched by hostname or id)
+  and CSV/JSON/log exports
+- Tests: 121 core checks and a headless-Chromium browser suite that replace
+  the old extraction suites and the unrun Playwright scaffold
 
 ## 1.08.010 (2026-12-12)
 
