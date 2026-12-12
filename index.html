@@ -96,6 +96,7 @@
       --text-2: #a3acbb;
       --text-3: #8a94a6;
       --accent: #4d8dff;
+      --accent-btn: #2a66db; --accent-btn-hover: #2459c4; /* white text stays above 4.5:1 */
       --accent-strong: #6aa0ff;
       --accent-ink: #ffffff;
       --accent-soft: rgba(77, 141, 255, 0.15);
@@ -130,6 +131,7 @@
       --text-2: #4d5666;
       --text-3: #646d7d;
       --accent: #2563eb;
+      --accent-btn: #2563eb; --accent-btn-hover: #1d4fd8;
       --accent-strong: #1d4fd8;
       --accent-ink: #ffffff;
       --accent-soft: rgba(37, 99, 235, 0.1);
@@ -283,7 +285,7 @@
       border: 1px solid var(--border); background: none; cursor: pointer; color: var(--text-2); font-weight: 550; max-width: 180px;
     }
     .user-chip:hover { background: var(--hover); color: var(--text); }
-    .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--cat-7); flex: none; }
+    .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: #6a4ce2; flex: none; } /* fixed violet: white initials at 5:1 in both themes */
 
     .notice-bar { display: none; align-items: center; gap: 10px; padding: 8px 18px; font-size: 13px; border-bottom: 1px solid var(--border); }
     .notice-bar.show { display: flex; }
@@ -305,8 +307,8 @@
     }
     .btn:hover { background: var(--surface-3); }
     .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-    .btn.primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+    .btn.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
+    .btn.primary:hover { background: var(--accent-btn-hover); border-color: var(--accent-btn-hover); }
     .btn.danger { color: var(--crit); }
     .btn.danger.solid { background: var(--crit); border-color: var(--crit); color: #fff; }
     .btn.ghost { border-color: transparent; background: none; color: var(--text-2); }
@@ -564,6 +566,7 @@
       padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); max-width: calc(100% - 24px); box-shadow: var(--shadow);
     }
     .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .map-legend .legend-toggle { display: none; }
     .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--text-3); }
     .map-legend .ln.mesh { border-top-style: dashed; border-color: var(--cat-3); }
     .map-legend .ln.virt { border-top-style: dotted; border-color: var(--cat-5); }
@@ -753,6 +756,13 @@
     @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 
     /* ---------- Responsive ---------- */
+    @media (max-width: 1200px) and (min-width: 861px) {
+      .user-chip #user-name { display: none; } /* avatar only; the name is in Settings and on hover */
+      .user-chip { padding-right: 4px; }
+      .search-trigger { min-width: 140px; }
+      .search-trigger kbd { display: none; }
+      .sync-pill { flex: none; white-space: nowrap; }
+    }
     @media (max-width: 1200px) {
       .span-3 { grid-column: span 6; } .span-4, .span-5, .span-7, .span-8 { grid-column: span 12; } .span-6 { grid-column: span 12; }
       .activity-layout { grid-template-columns: 1fr; }
@@ -766,7 +776,7 @@
       .nav-item .dot-badge { position: absolute; top: 0; right: 8px; }
       .main { grid-row: 1; }
       .topbar { padding: 0 10px; gap: 6px; }
-      .search-trigger { min-width: 0; margin-left: 4px; }
+      .search-trigger { min-width: 0; margin-left: 4px; flex: 0 0 auto; width: 40px; padding: 0; justify-content: center; }
       .search-trigger span, .search-trigger kbd, .hide-sm { display: none; }
       .view { padding: 14px 12px 30px; }
       .view.full { padding: 0; }
@@ -779,7 +789,7 @@
       table.grid, table.grid tbody { display: block; }
       table.grid tbody tr.selected { background: var(--accent-soft); }
       table.grid tbody tr.selected td { background: transparent; }
-      table.grid tr { display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+      table.grid tr { display: grid; grid-template-columns: 38px 1fr auto; gap: 2px 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
       table.grid td { display: block; height: auto; padding: 0; border: 0; max-width: none; }
       table.grid td.sel { grid-row: span 3; padding-top: 2px; width: auto; }
       table.grid td.c-status { grid-column: 3; grid-row: 1; }
@@ -795,8 +805,26 @@
       .drawer { width: 100vw; }
       .map-hint { display: none; }
       .map-toolbar .search-box { width: 100%; order: 10; }
+      .map-toolbar { gap: 6px; padding: 8px 10px; }
+      .map-toolbar .select { flex: 1 1 140px; min-width: 0; }
+      .map-toolbar .grow { display: none; }
+      .map-toolbar .btn .lbl { display: none; }
+      .map-legend { padding: 4px; gap: 6px 12px; }
+      .map-legend > span { display: none; }
+      .map-legend.open { padding: 8px 12px; max-height: 50%; overflow: auto; }
+      .map-legend.open > span { display: inline-flex; }
+      .map-legend .legend-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); font-weight: 650; font-size: 12.5px; padding: 6px 8px; cursor: pointer; }
+      .map-legend.open .legend-toggle { flex-basis: 100%; padding: 0 0 4px; }
     }
     @media (pointer: coarse) {
+      .check { width: 24px; height: 24px; }
+      td.sel, th.sel { min-width: 40px; }
+      .switch input { width: 44px; height: 26px; border-radius: 13px; }
+      .switch input::after { width: 20px; height: 20px; }
+      .switch input:checked::after { transform: translateX(18px); }
+      .legend-item { min-height: 32px; padding: 4px 6px; }
+      .owner-pills .pill { min-height: 30px; }
+      .tag-input .chip button { min-width: 28px; min-height: 28px; padding: 0; font-size: 16px; }
       .btn { height: 40px; } .btn.sm { height: 34px; } .btn.icon { width: 40px; } .btn.sm.icon { width: 34px; }
       .input, .select { height: 40px; }
     }
@@ -1335,7 +1363,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.04.000';
+  const VERSION = '2.04.001';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -3564,7 +3592,7 @@
   }
   function promptDialog(o) {
     const m = openModal({ title: o.title, size: 'narrow', focus: 'input',
-      body: html`<p>${o.message}</p><input class="input" type="text" value="${o.value || ''}" placeholder="${o.placeholder || ''}" maxlength="120" />`,
+      body: html`<p>${o.message}</p><input class="input" type="text" value="${o.value || ''}" placeholder="${o.placeholder || ''}" maxlength="120" aria-label="${o.title}" />`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${o.okLabel || 'OK'}</button>`,
       setup: (dlg, close) => {
         const submit = (e) => { e.preventDefault(); close($('input', dlg).value); };
@@ -3821,6 +3849,8 @@
     const u = getUser();
     $('#user-name').textContent = u || 'Set your name';
     $('#user-avatar').textContent = initials(u);
+    $('#btn-user').title = u ? u + ': your name in the change log (click to change)' : 'Set your name: it signs the change log';
+    $('#btn-user').setAttribute('aria-label', u ? 'Your name: ' + u : 'Set your name');
   }
   async function editUser() {
     const v = await promptDialog({ title: 'Your name', message: 'Signs your saves in the change log. Kept in this browser only.', value: getUser(), placeholder: 'e.g. Sam Rivera', okLabel: 'Save name' });
@@ -4876,7 +4906,7 @@
     const ids = Array.from(inv.selection);
     if (!ids.length) return;
     const optionList = (obj, extra) => html`${extra || ''}${Object.entries(obj).map(([k, v]) => html`<option value="${k}">${v.label}</option>`)}`;
-    const row = (key, label, control) => html`<div class="field" data-bulk="${key}"><label class="switch"><input type="checkbox" data-on="${key}" /> ${label}</label>${control}</div>`;
+    const row = (key, label, control) => html`<div class="field" data-bulk="${key}"><label class="switch"><input type="checkbox" data-on="${key}" /> ${label}</label>${raw(String(control).replace(/^<(select|input)/, '<$1 aria-label="' + esc(label) + '"'))}</div>`;
     const m = openModal({ title: 'Edit ' + plural(ids.length, 'asset'), size: 'wide',
       body: html`<p class="muted">Switch on the fields to change. Everything else stays as it is.</p><div class="form-grid">
         ${row('status', 'Status', html`<select class="select" name="status" disabled>${optionList(C.STATUSES)}</select>`)}
@@ -5614,12 +5644,14 @@
         G.view.y = pad + 24 - b.y0 * minK;
       }
       G.fitted = true;
+      G.userMoved = false;
       G.dirty = true;
       kick();
     }
     let fitTimer = 0;
     function fitSoon() { G.fitted = false; clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (G.visible) fit(null, 1.2, 0.85); }, 30); }
     function zoomAt(sx, sy, factor) {
+      G.userMoved = true;
       const k = Math.max(0.12, Math.min(3, G.view.k * factor));
       G.view.x = sx - (sx - G.view.x) * (k / G.view.k);
       G.view.y = sy - (sy - G.view.y) * (k / G.view.k);
@@ -5829,7 +5861,7 @@
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
         const alpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
         const ext = isExternal(a);
-        const fam = ext ? col.text3 : famColor(a.category);
+        const fam = famColor(a.category); // family colour always; ownership is shown by outline, hatching and the lock chip
         c.globalAlpha = alpha;
         if (sel) { roundRect(c, x - 4, y - 4, W + 8, NODE_H + 8, 14); c.strokeStyle = col.accent; c.globalAlpha = alpha * 0.35; c.lineWidth = 3; c.stroke(); c.globalAlpha = alpha; }
         roundRect(c, x, y, W, NODE_H, 11);
@@ -5852,7 +5884,7 @@
         roundRect(c, x + 10, y + 10, 40, 40, 9);
         c.fillStyle = fam; c.globalAlpha = alpha * 0.14; c.fill(); c.globalAlpha = alpha;
         c.save();
-        c.translate(x + 16, y + 16);
+        c.translate(x + 18, y + 18); // 24px glyph centred in the 40px tile at (x+10, y+10)
         c.strokeStyle = fam; c.lineWidth = 1.9; c.lineCap = 'round'; c.lineJoin = 'round';
         c.stroke(path2d(typeIconName(a.category)));
         c.restore();
@@ -5927,7 +5959,7 @@
         const cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
         G.view.x = cx - (G.pinch.cx - G.pinch.vx) * (k / G.pinch.k);
         G.view.y = cy - (G.pinch.cy - G.pinch.vy) * (k / G.pinch.k);
-        G.view.k = k;
+        G.view.k = k; G.userMoved = true;
         G.dirty = true; kick();
         return;
       }
@@ -5946,7 +5978,7 @@
           d.node.tx = d.node.x; d.node.ty = d.node.y;
           G.dirty = true; kick();
         } else if (d.moved && d.pan) {
-          G.view.x += p.x - d.last.x; G.view.y += p.y - d.last.y;
+          G.view.x += p.x - d.last.x; G.view.y += p.y - d.last.y; G.userMoved = true;
           G.dirty = true; kick();
         }
         d.last = p;
@@ -6012,10 +6044,10 @@
           <option value="mine">Show: ours (default owner)</option><option value="external">Show: other owners</option></select>
         <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" /></div>
         <span class="grow"></span>
-        <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu">${icon('layers')} Display</button>
-        <button type="button" class="btn sm" id="map-reset" title="Clear all manual positions">${icon('refresh')} Re-layout</button>
-        <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG">${icon('image')} PNG</button>
-        <button type="button" class="btn sm" id="map-full" aria-pressed="false" title="Full screen (Esc to leave)">${icon('maximize')} Full screen</button>`);
+        <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu" aria-label="Display options">${icon('layers')} <span class="lbl">Display</span></button>
+        <button type="button" class="btn sm" id="map-reset" title="Clear all manual positions" aria-label="Re-layout">${icon('refresh')} <span class="lbl">Re-layout</span></button>
+        <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG" aria-label="Download PNG">${icon('image')} <span class="lbl">PNG</span></button>
+        <button type="button" class="btn sm" id="map-full" aria-pressed="false" title="Full screen (Esc to leave)" aria-label="Full screen">${icon('maximize')} <span class="lbl">Full screen</span></button>`);
       $('#map-layout').value = S.doc.layoutMode;
       $('#map-filter').value = G.filter;
       $('#map-layout').addEventListener('change', (e) => {
@@ -6066,13 +6098,14 @@
     }
     function renderLegend() {
       const fams = new Set(S.assets.map((a) => C.getCategory(a.category).family));
-      setHTML($('#map-legend'), html`${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>`)}
+      const lg = $('#map-legend');
+      setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
         <span><span class="ln"></span>Uplink</span>${prefs.mapExtras ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}<span><span class="ln virt"></span>VM on host</span>
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
-    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted) fit(null, 1.2, 0.85); kick(); } }).observe(wrap);
+    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted || !G.userMoved) fit(null, 1.2, 0.85); kick(); } }).observe(wrap);
     $('#map-zoom-in').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 1.25));
     $('#map-zoom-out').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 0.8));
     $('#map-fit').addEventListener('click', () => fit());
@@ -6183,6 +6216,7 @@
     'merge-now': async () => { if (S.remoteText) { const r = await integrateRemote(S.remoteText, 'merge'); if (r) toast('Merged the teammate’s changes. Your edits are still unsaved.', { tone: 'good' }); } },
     'dismiss-log-warning': () => { S.logWarning = ''; updateNotice(); },
     'clear-owner': () => setDefaultOwner(''),
+    'toggle-legend': (el) => { const lg = $('#map-legend'); const open = lg.classList.toggle('open'); el.setAttribute('aria-expanded', String(open)); },
     'settings-jump': (el) => { const t = document.getElementById(el.getAttribute('data-target')); if (t) t.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' }); },
     'save-now': () => save(),
     'export-csv-all': () => exportCsv('all'),

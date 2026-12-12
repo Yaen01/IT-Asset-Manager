@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.04.001 (2026-12-12)
+
+- Network map: device icons are centred in their tiles again, and devices owned
+  by another team keep their type colour (the dashed outline, hatching and lock
+  chip still show they belong to someone else)
+- Full QA pass over every page, panel, dialog and menu, at four screen sizes
+  in both themes:
+  - Primary buttons and avatars are darker, so white text meets WCAG AA
+    contrast in dark mode
+  - The top bar no longer pushes the page sideways at laptop widths (the user
+    chip shrinks to its avatar and shows your name on hover)
+  - Bulk edit fields and the name prompt have accessible labels
+  - Bigger touch targets on phones and tablets: row checkboxes, switches,
+    status legend, owner pills and tag remove buttons
+  - On phones the map toolbar is icon-only, and the legend folds behind a
+    Legend button so it doesn't cover the map
+  - The map refits when the window is resized, until you pan or zoom yourself
+- Checked with 3,000 assets: every view renders in under 50 ms
+
 ## 2.04.000 (2026-12-12)
 
 - Settings page redesigned: one readable column with a section menu that
