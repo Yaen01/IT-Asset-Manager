@@ -3,6 +3,18 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.02.000 (2026-12-12)
+
+- Network map nodes redesigned: device icon, full hostname, full IP and type on
+  every node (nodes size themselves so nothing is cut off; extra IPs show as +N,
+  a non-online status is spelled out)
+- Standard network-diagram icons: router (circle with arrows), switch (box with
+  crossing arrows), server (rack unit), storage (disk cylinder), VM (server in a
+  dashed frame), virtual desktop (dashed monitor); used on the map, inventory
+  and dashboard alike
+- The map opens at a readable zoom starting from the top of the network; Fit
+  (F) still shows everything
+
 ## 2.01.000 (2026-12-12)
 
 - New app icon: Bitsy, a little rack-server buddy, in the sidebar, start screen,

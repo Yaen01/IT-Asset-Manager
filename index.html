@@ -1263,7 +1263,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.01.000';
+  const VERSION = '2.02.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2719,13 +2719,13 @@
     command: 'M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z',
     // Asset types
     firewall: 'M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19',
-    router: 'M2 13h20v7H2zM6 16.5h.01M10 16.5h.01M7 13L5 6M17 13l2-7',
-    switch: 'M2 7h20v10H2zM6 11h1M9.5 11h1M13 11h1M16.5 11h1M6 14h12',
+    router: 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18zM12 9.6V5.6M10.6 7 12 5.6 13.4 7M12 14.4v4M10.6 17 12 18.4l1.4-1.4M5.6 12h3.4M7.6 10.6 9 12l-1.4 1.4M18.4 12H15M16.4 10.6 15 12l1.4 1.4',
+    switch: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM6 10h10M14 8l2 2-2 2M18 14H8M10 12l-2 2 2 2',
     access_point: 'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 20h.01',
-    physical_server: 'M3 3h18v7H3zM3 14h18v7H3zM7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6',
-    storage: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
-    virtual_server: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
-    virtual_workstation: 'M2 3h20v13H2zM8 21h8M12 16v5M9 7h6v5H9z',
+    physical_server: 'M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM4 8.5h16M4 15h16M7.5 5.25h.01M7.5 11.75h.01M7.5 18.5h.01M11 5.25h5M11 11.75h5M11 18.5h5',
+    storage: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3M16.5 17.5h.01',
+    virtual_server: 'M3 6V3h3M10 3h4M18 3h3v3M21 10v4M21 18v3h-3M14 21h-4M6 21H3v-3M3 14v-4M7 7h10v4.5H7zM7 13h10v4H7zM9.5 9.25h.01M9.5 15h.01',
+    virtual_workstation: 'M2 4V3h2M8 3h3M15 3h3M20 3h2v4M22 11v1M22 16h-2M16 16h-3M10 16H7M4 16H2v-3M2 9V8M8 21h8M12 16v5',
     physical_workstation: 'M2 3h20v13H2zM8 21h8M12 16v5',
     laptop: 'M4 5h16v10H4zM2 19h20M2 19l2-4M22 19l-2-4',
     mobile_device: 'M7 2h10v20H7zM11 18h2',
@@ -5193,7 +5193,29 @@
     const canvas = $('#map-canvas');
     const ctx = canvas.getContext('2d');
     const wrap = $('#map-wrap');
-    const NODE_W = 124, NODE_H = 46, GAP_X = 142, GAP_Y = 118, VM_GAP_Y = 58, VM_COLS = 2;
+    const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 156, NODE_MAX_W = 300;
+    let NODE_W = NODE_MIN_W, GAP_X = NODE_MIN_W + 28; // set from the widest label on each rebuild
+    const ipLine = (a) => {
+      const ips = C.str(a.ip).split(/[\s,;]+/).filter(Boolean);
+      return ips.length ? ips[0] + (ips.length > 1 ? '  +' + (ips.length - 1) : '') : 'No IP';
+    };
+    const typeLine = (a) => (a.status && a.status !== 'online' ? C.getStatus(a.status).label + ' · ' : '') + C.getCategory(a.category).label;
+    function measureNodes(list) {
+      const mono = cssVar('--mono'), font = getComputedStyle(document.body).fontFamily;
+      const widths = new Map();
+      let widest = 0;
+      for (const a of list) {
+        ctx.font = '600 13px ' + mono; const w1 = ctx.measureText(a.hostname).width;
+        ctx.font = '12px ' + mono; const w2 = ctx.measureText(ipLine(a)).width;
+        ctx.font = '11px ' + font; const w3 = Math.min(118, ctx.measureText(typeLine(a)).width); // the type line may shorten; hostname and IP never do
+        const w = Math.ceil(Math.max(w1, w2, w3)) + 62 + 24; // icon tile + gaps + status dot
+        widths.set(C.lower(a.id), w);
+        widest = Math.max(widest, w);
+      }
+      NODE_W = Math.max(NODE_MIN_W, Math.min(NODE_MAX_W, widest));
+      GAP_X = NODE_W + 28;
+      return widths;
+    }
     const G = {
       nodes: new Map(), links: [], zones: [], view: { x: 0, y: 0, k: 1 },
       selected: null, hoverNode: null, hoverLink: null, path: null, query: '', matches: null,
@@ -5318,6 +5340,7 @@
       G.built = true;
       const list = visibleAssets();
       const mode = S.doc.layoutMode === 'location' ? 'location' : 'hierarchy';
+      const widths = measureNodes(list);
       const pos = mode === 'location' ? layoutSites(list) : layoutHierarchy(list);
       const old = G.nodes;
       G.nodes = new Map();
@@ -5327,7 +5350,7 @@
         const pinned = mode === 'hierarchy' && Number.isFinite(a.posX) && Number.isFinite(a.posY);
         const tx = pinned ? a.posX : p.x, ty = pinned ? a.posY : p.y;
         const prev = old.get(key);
-        G.nodes.set(key, { key, asset: a, tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod });
+        G.nodes.set(key, { key, asset: a, w: Math.max(NODE_W, widths.get(key) || 0), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod });
       }
       // Links
       const index = idx();
@@ -5371,13 +5394,14 @@
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const n of G.nodes.values()) {
         if (onlyKeys && !onlyKeys.has(n.key)) continue;
-        x0 = Math.min(x0, n.tx - NODE_W / 2); x1 = Math.max(x1, n.tx + NODE_W / 2);
+        x0 = Math.min(x0, n.tx - n.w / 2); x1 = Math.max(x1, n.tx + n.w / 2);
         y0 = Math.min(y0, n.ty - NODE_H / 2); y1 = Math.max(y1, n.ty + NODE_H / 2);
       }
       if (!onlyKeys) for (const z of G.zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
       return x0 === Infinity ? null : { x0, y0, x1, y1 };
     }
-    function fit(onlyKeys, maxK) {
+    // minK: don't zoom out past readable labels; the view then starts at the top of the map, centred
+    function fit(onlyKeys, maxK, minK) {
       if (!G.w) resize();
       const b = bounds(onlyKeys);
       if (!b || !G.w) return;
@@ -5386,12 +5410,18 @@
       G.view.k = Math.max(0.12, k);
       G.view.x = G.w / 2 - ((b.x0 + b.x1) / 2) * G.view.k;
       G.view.y = (G.h - 40) / 2 - ((b.y0 + b.y1) / 2) * G.view.k;
+      if (minK && G.view.k < minK) {
+        G.view.k = minK;
+        const top = Array.from(G.nodes.values()).reduce((m, n) => (n.ty < m.ty ? n : m), { ty: Infinity, tx: (b.x0 + b.x1) / 2 });
+        G.view.x = G.w / 2 - top.tx * minK;
+        G.view.y = pad + 24 - b.y0 * minK;
+      }
       G.fitted = true;
       G.dirty = true;
       kick();
     }
     let fitTimer = 0;
-    function fitSoon() { G.fitted = false; clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (G.visible) fit(); }, 30); }
+    function fitSoon() { G.fitted = false; clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (G.visible) fit(null, 1.2, 0.85); }, 30); }
     function zoomAt(sx, sy, factor) {
       const k = Math.max(0.12, Math.min(3, G.view.k * factor));
       G.view.x = sx - (sx - G.view.x) * (k / G.view.k);
@@ -5423,7 +5453,7 @@
     function nodeAt(sx, sy) {
       const w = toWorld(sx, sy);
       let hit = null;
-      for (const n of G.nodes.values()) if (Math.abs(w.x - n.x) <= NODE_W / 2 && Math.abs(w.y - n.y) <= NODE_H / 2) hit = n;
+      for (const n of G.nodes.values()) if (Math.abs(w.x - n.x) <= n.w / 2 && Math.abs(w.y - n.y) <= NODE_H / 2) hit = n;
       return hit;
     }
     function linkAt(sx, sy) {
@@ -5598,35 +5628,39 @@
       // nodes
       const changed = changedSet();
       for (const n of G.nodes.values()) {
-        const a = n.asset, x = n.x - NODE_W / 2, y = n.y - NODE_H / 2;
+        const a = n.asset, W = n.w, x = n.x - W / 2, y = n.y - NODE_H / 2;
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
-        c.globalAlpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
-        roundRect(c, x, y, NODE_W, NODE_H, 9);
+        const alpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
+        const fam = famColor(a.category);
+        c.globalAlpha = alpha;
+        if (sel) { roundRect(c, x - 4, y - 4, W + 8, NODE_H + 8, 14); c.strokeStyle = col.accent; c.globalAlpha = alpha * 0.35; c.lineWidth = 3; c.stroke(); c.globalAlpha = alpha; }
+        roundRect(c, x, y, W, NODE_H, 11);
         c.fillStyle = col.surface; c.fill();
-        c.lineWidth = (sel ? 2.4 : 1.2) / Math.max(0.6, G.view.k) * Math.max(0.6, G.view.k);
+        c.lineWidth = sel ? 2.2 : 1.2;
         c.strokeStyle = sel || match ? col.accent : hov ? col.text3 : col.border;
         c.stroke();
-        if (sel) { roundRect(c, x - 4, y - 4, NODE_W + 8, NODE_H + 8, 12); c.strokeStyle = col.accent; c.globalAlpha *= 0.35; c.lineWidth = 3; c.stroke(); c.globalAlpha = dimmed(n.key) ? 0.22 : 1; }
-        // icon tile
-        roundRect(c, x + 6, y + 7, 32, 32, 7);
-        c.fillStyle = col.surface3; c.fill();
+        // icon tile, tinted with the device family colour
+        roundRect(c, x + 10, y + 10, 40, 40, 9);
+        c.fillStyle = fam; c.globalAlpha = alpha * 0.14; c.fill(); c.globalAlpha = alpha;
         c.save();
-        c.translate(x + 12, y + 13);
-        c.scale(20 / 24, 20 / 24);
-        c.strokeStyle = famColor(a.category); c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.translate(x + 16, y + 16);
+        c.strokeStyle = fam; c.lineWidth = 1.9; c.lineCap = 'round'; c.lineJoin = 'round';
         c.stroke(path2d(typeIconName(a.category)));
         c.restore();
-        // text
-        c.fillStyle = col.text; c.font = '600 11.5px ' + mono;
-        c.fillText(fitText(c, a.hostname, NODE_W - 58), x + 45, y + 20);
-        c.fillStyle = col.text3; c.font = '10.5px ' + font;
-        c.fillText(fitText(c, [C.getCategory(a.category).short, C.ipList(a.ip)[0]].filter(Boolean).join(' · '), NODE_W - 58), x + 45, y + 34);
-        // status dot
-        c.beginPath(); c.arc(x + NODE_W - 10, y + 10, 4.2, 0, Math.PI * 2);
+        // hostname, IP, type: always in full (the node is sized to fit them)
+        const tx = x + 60, tw = W - 60 - 22;
+        c.fillStyle = col.text; c.font = '600 13px ' + mono;
+        c.fillText(fitText(c, a.hostname, tw), tx, y + 22);
+        c.fillStyle = col.text2; c.font = '12px ' + mono;
+        c.fillText(fitText(c, ipLine(a), tw), tx, y + 38);
+        c.fillStyle = col.text3; c.font = '11px ' + font;
+        c.fillText(fitText(c, typeLine(a), tw), tx, y + 52);
+        // status dot (status is also spelled out on the type line unless online)
+        c.beginPath(); c.arc(x + W - 12, y + 12, 4.4, 0, Math.PI * 2);
         c.fillStyle = statusColor(a.status); c.fill();
         c.lineWidth = 2; c.strokeStyle = col.surface; c.stroke();
-        if (changed.has(n.key)) { c.beginPath(); c.arc(x + NODE_W - 10, y + NODE_H - 10, 3, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
-        if (n.pinned) { c.fillStyle = col.text3; c.font = '9px ' + font; c.fillText('PIN', x + NODE_W - 26, y + NODE_H - 6); }
+        if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 12, y + NODE_H - 12, 3.2, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
+        if (n.pinned) { c.fillStyle = col.text3; c.font = '600 9px ' + font; c.textAlign = 'right'; c.fillText('PIN', x + W - 8, y + 33); c.textAlign = 'left'; }
       }
       c.globalAlpha = 1;
     }
@@ -5818,7 +5852,7 @@
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
-    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted) fit(); kick(); } }).observe(wrap);
+    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted) fit(null, 1.2, 0.85); kick(); } }).observe(wrap);
     $('#map-zoom-in').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 1.25));
     $('#map-zoom-out').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 0.8));
     $('#map-fit').addEventListener('click', () => fit());
@@ -5835,7 +5869,7 @@
         const empty = !S.assets.length;
         $('#map-empty').hidden = !empty;
         $('#map-empty').textContent = empty ? 'Add assets to see them on the map.' : '';
-        if (!G.fitted) fit();
+        if (!G.fitted) fit(null, 1.2, 0.85);
         if (S.drawerId) select(S.drawerId);
         G.dirty = true;
         kick();
