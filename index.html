@@ -2767,6 +2767,123 @@
         return list.join(', ');
       }
 
+      // Finds uplink loops (parent + multi-path edges) for user warnings.
+      // Returns [{ ids, names }] with each loop reported once (canonical rotation), capped at 5.
+      function findUplinkCycles(assets) {
+        var byId = {}, byHost = {}, i;
+        for (i = 0; i < assets.length; i++) {
+          byId[String(assets[i].id).toLowerCase()] = assets[i];
+          byHost[String(assets[i].hostname || '').trim().toLowerCase()] = assets[i];
+        }
+        function neighbors(a) {
+          var out = [];
+          if (a.parentId && byId[String(a.parentId).toLowerCase()]) out.push(byId[String(a.parentId).toLowerCase()].id);
+          var tokens = String(a.additionalUplinks || '').split(',');
+          for (var t = 0; t < tokens.length; t++) {
+            var peer = byHost[tokens[t].trim().toLowerCase()];
+            if (peer) out.push(peer.id);
+          }
+          return out;
+        }
+        var color = {}, cycles = [], seenKeys = {};
+        function visit(id, stack) {
+          color[String(id).toLowerCase()] = 1;
+          stack.push(id);
+          var next = neighbors(byId[String(id).toLowerCase()]);
+          for (var n = 0; n < next.length; n++) {
+            var key = String(next[n]).toLowerCase();
+            if (color[key] === 1) {
+              var at = -1;
+              for (var s = 0; s < stack.length; s++) {
+                if (String(stack[s]).toLowerCase() === key) { at = s; break; }
+              }
+              var cyc = stack.slice(at);
+              cyc.push(next[n]);
+              var names = cyc.map(function (x) { return byId[String(x).toLowerCase()].hostname; });
+              var minAt = 0;
+              for (var m = 1; m < names.length - 1; m++) {
+                if (names[m].toLowerCase() < names[minAt].toLowerCase()) minAt = m;
+              }
+              var rotIds = cyc.slice(minAt, cyc.length - 1).concat(cyc.slice(0, minAt));
+              rotIds.push(rotIds[0]);
+              var rotNames = names.slice(minAt, names.length - 1).concat(names.slice(0, minAt));
+              rotNames.push(rotNames[0]);
+              var sig = rotNames.join('>').toLowerCase();
+              if (!seenKeys[sig]) { seenKeys[sig] = true; cycles.push({ ids: rotIds, names: rotNames }); }
+              if (cycles.length >= 5) return true;
+            } else if (!color[key]) {
+              if (visit(next[n], stack)) return true;
+            }
+          }
+          stack.pop();
+          color[String(id).toLowerCase()] = 2;
+          return false;
+        }
+        for (i = 0; i < assets.length; i++) {
+          if (!color[String(assets[i].id).toLowerCase()] && visit(assets[i].id, [])) break;
+        }
+        return cycles;
+      }
+
+      // References pointing at devices that do not exist (stale parentIds, renamed/deleted hosts)
+      function findDanglingRefs(assets) {
+        var byId = {}, byHost = {}, i;
+        for (i = 0; i < assets.length; i++) {
+          byId[String(assets[i].id).toLowerCase()] = true;
+          var h = String(assets[i].hostname || '').trim().toLowerCase();
+          if (h) byHost[h] = true;
+        }
+        var badParents = [], badTokens = [];
+        for (i = 0; i < assets.length; i++) {
+          var a = assets[i];
+          if (a.parentId && !byId[String(a.parentId).toLowerCase()]) {
+            badParents.push({ from: a.hostname, to: a.parentId });
+          }
+          var tokens = String(a.additionalUplinks || '').split(',');
+          for (var t = 0; t < tokens.length; t++) {
+            var tok = tokens[t].trim();
+            if (tok && !byHost[tok.toLowerCase()]) badTokens.push({ from: a.hostname, to: tok });
+          }
+        }
+        return { parents: badParents, uplinks: badTokens };
+      }
+
+      var lastTopologyWarnSig = '';
+
+      // Toasts data-health issues, but only when the set changes (never spams on poll reloads).
+      // onlyAssetId narrows to issues involving one asset (used after single-asset saves).
+      function warnTopologyIssues(assets, onlyAssetId) {
+        var cycles = findUplinkCycles(assets);
+        var dangling = findDanglingRefs(assets);
+        if (onlyAssetId) {
+          var want = String(onlyAssetId).toLowerCase();
+          var self = null, i;
+          for (i = 0; i < assets.length; i++) {
+            if (String(assets[i].id).toLowerCase() === want) self = assets[i];
+          }
+          cycles = cycles.filter(function (c) {
+            return c.ids.some(function (id) { return String(id).toLowerCase() === want; });
+          });
+          dangling = {
+            parents: dangling.parents.filter(function (d) { return self && d.from === self.hostname; }),
+            uplinks: dangling.uplinks.filter(function (d) { return self && d.from === self.hostname; })
+          };
+        }
+        var sig = JSON.stringify([cycles, dangling]);
+        if (sig === lastTopologyWarnSig) return;
+        lastTopologyWarnSig = sig;
+        if (cycles.length) {
+          showToast('Warning: uplink loop detected: ' + cycles[0].names.join(' → ') + '.' +
+            (cycles.length > 1 ? ' (+' + (cycles.length - 1) + ' more)' : ''));
+        }
+        var all = dangling.parents.map(function (d) { return d.from + '→' + d.to; })
+          .concat(dangling.uplinks.map(function (d) { return d.from + '→' + d.to; }));
+        if (all.length) {
+          showToast('Warning: ' + all.length + ' dangling uplink reference' + (all.length === 1 ? '' : 's') +
+            ' (' + all.slice(0, 2).join(', ') + (all.length > 2 ? ', …' : '') + ').');
+        }
+      }
+
       // ---- Per-connection interfaces: [{ name, peer, peerInterface }] ----
       // One entry per line (or ';'-separated): local[>Peer[:peerIf]]. Never throws.
       function parseInterfaceEntries(text) {
@@ -2958,6 +3075,7 @@
         appState.isDirty = false;
         appState.dataLoaded = true;
         showLoadedState(keepView);
+        warnTopologyIssues(appState.assets);
       }
 
       function startBlankInventory() {
@@ -3747,6 +3865,7 @@
         refreshAllViews();
         setTimeout(fitViewToAllNodes, 60);
         showToast('Imported ' + imported.length + ' assets' + report + '. Press Ctrl+S to save.', { label: 'Undo', fn: undoLastChange });
+        warnTopologyIssues(appState.assets);
       }
 
       /* =======================================================================
@@ -6306,6 +6425,7 @@
         }
 
         appState.selectedAssetId = record.id;
+        warnTopologyIssues(appState.assets, record.id);
         markStateModified();
         rebuildTopologyGraph(false);
         refreshAllViews();
@@ -6559,6 +6679,7 @@
               refreshAllViews();
               setTimeout(fitViewToAllNodes, 60);
               showToast('Imported ' + kept.length + ' assets' + dupeNote + '. Press Ctrl+S to save.', { label: 'Undo', fn: undoLastChange });
+              warnTopologyIssues(appState.assets);
             } catch (err) {
               showToast('Import error: ' + (err && err.message ? err.message : 'Invalid JSON file.'));
             }
