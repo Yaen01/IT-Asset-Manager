@@ -3,6 +3,10 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.00.002 (2026-12-12)
+
+- Removed the logo mark from the sidebar and the start screen
+
 ## 2.00.001 (2026-12-12)
 
 - CUI classification banner is green

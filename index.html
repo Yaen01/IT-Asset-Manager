@@ -204,12 +204,7 @@
       background: var(--surface); border-right: 1px solid var(--border);
       display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; gap: 4px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 14px; min-height: 48px; }
-    .brand-mark {
-      width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center;
-      background: linear-gradient(140deg, var(--accent), #7a5cf0); color: #fff;
-    }
-    .brand-mark svg { width: 18px; height: 18px; }
+    .brand { display: flex; align-items: center; padding: 4px 10px 14px; min-height: 48px; }
     .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; line-height: 1.15; }
     .brand-sub { font-size: 11.5px; color: var(--text-3); }
     .nav { display: flex; flex-direction: column; gap: 2px; }
@@ -736,9 +731,6 @@
   <div class="app" id="app">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM9 14h6v6H9zM7 10v1.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V10"/></svg>
-        </div>
         <div class="brand-text">
           <div class="brand-name">IT Asset Manager</div>
           <div class="brand-sub" id="brand-sub">No inventory open</div>
@@ -806,9 +798,6 @@
 
   <div class="gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
     <div class="gate-card">
-      <div class="brand-mark" aria-hidden="true" style="width:44px;height:44px;border-radius:12px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px"><path d="M4 4h6v6H4zM14 4h6v6h-6zM9 14h6v6H9zM7 10v1.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V10"/></svg>
-      </div>
       <h1 id="gate-title">Loading inventory…</h1>
       <p id="gate-text"><span class="spinner"></span> Reading it-assets.json from the shared data folder.</p>
       <div class="gate-options" id="gate-options"></div>
@@ -1245,7 +1234,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.00.001';
+  const VERSION = '2.00.002';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
