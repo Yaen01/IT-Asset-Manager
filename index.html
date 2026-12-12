@@ -68,7 +68,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- Strict Content Security Policy: blocks all external network requests, remote scripts, & telemetry -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self';" />
   <title>IT Asset Manager</title>
 
   <style>
@@ -1637,6 +1637,7 @@
       <p id="open-gate-text">Reading it-assets.json from the shared data folder.</p>
       <div class="open-gate-actions">
         <button type="button" id="btn-gate-blank" class="btn" style="display:none;">Start Blank Inventory</button>
+        <button type="button" id="btn-gate-demo" class="btn">Load Demo Data</button>
       </div>
     </div>
   </div>
@@ -2854,6 +2855,18 @@
           document.getElementById('asset-modal-backdrop').classList.contains('open');
       }
 
+      // Loads the demo inventory shipped beside this page (hosted builds with no data folder yet)
+      async function loadDemoData() {
+        try {
+          var res = await fetch('it-assets.json', { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          applyDataText(await res.text(), false);
+          showToast('Loaded demo data. Connect a data folder to save changes.');
+        } catch (err) {
+          showToast('Could not load demo data: ' + (err && err.message ? err.message : 'fetch failed.'));
+        }
+      }
+
       async function loadDataFile() {
         try {
           var text = (await window.AppFiles.read(FILE_ID)).text;
@@ -3155,6 +3168,11 @@
 
       function setupDataFileListeners() {
         document.getElementById('btn-gate-blank').addEventListener('click', startBlankInventory);
+        document.getElementById('btn-gate-demo').addEventListener('click', loadDemoData);
+        // Demo data loads over HTTP; file:// pages cannot fetch it, so hide the option there
+        if (!/^https?:/.test(window.location.protocol)) {
+          document.getElementById('btn-gate-demo').style.display = 'none';
+        }
         // A file dropped on the page must not replace it; use Import JSON instead
         window.addEventListener('dragover', function (e) { e.preventDefault(); });
         window.addEventListener('drop', function (e) { e.preventDefault(); });

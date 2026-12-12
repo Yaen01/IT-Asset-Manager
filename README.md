@@ -17,9 +17,9 @@ a shared JSON file your whole team reads and writes.
 1. On first open the app asks for a **data folder** — a synced folder your team
    shares (OneDrive/SharePoint works well). Pick it once; the browser
    remembers it.
-2. No shared file yet? Click **Start Blank Inventory**, or use the
-   **Import / Export** menu → **Import JSON** to load the included
-   `it-assets.json` demo inventory (16 fictional devices).
+2. No shared file yet? Click **Load Demo Data** (on the hosted site), start
+   a **Blank Inventory**, or use **Import / Export** → **Import JSON** to
+   load the included `it-assets.json` demo inventory (16 fictional devices).
 3. Press **Ctrl+S**: type your name when asked. It's remembered in your browser
    and signs your entries in the change log.
 
