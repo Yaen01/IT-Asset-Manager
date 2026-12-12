@@ -3,6 +3,10 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.06.001 (2026-12-12)
+
+- Internal clean-up: renamed internal identifiers and wording
+
 ## 2.06.000 (2026-12-12)
 
 - Simpler demo data: one small office with 16 devices instead of 42 across
