@@ -3,6 +3,19 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.06.000 (2026-12-12)
+
+- Simpler demo data: one small office with 16 devices instead of 42 across
+  two buildings. Firewall, router, a core switch, two floor switches, one
+  hypervisor with 3 VMs, a NAS, a UPS, a wireless AP, two laptops, a
+  workstation and a printer, all in one easy-to-follow tree. It still shows
+  each feature once: a device owned by another team (the firewall), warning,
+  maintenance and offline states, warranty and end-of-life alerts, and port
+  names on the firewall-to-router wire
+- Map legend lists only what is on the map (additional uplinks, port links,
+  hypervisor groups) and explains the maintenance status colour
+- Dashboard: "1 warning" instead of "1 warnings"
+
 ## 2.05.001 (2026-12-12)
 
 - Network map opens with every device in view, instead of starting at a

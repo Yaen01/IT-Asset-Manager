@@ -19,7 +19,7 @@ The start screen offers four choices:
 1. **Connect data folder** – pick the synced folder (OneDrive/SharePoint
    works well) that holds `it-assets.json`. The browser remembers it.
 2. **Open it-assets.json…** – work on a file without a folder connection.
-3. **Explore with demo data** – a fictional two-site inventory; nothing is
+3. **Explore with demo data** – a small fictional office (16 devices); nothing is
    saved unless you choose to.
 4. **Start a new inventory** – begin empty, add assets or import a spreadsheet.
 
