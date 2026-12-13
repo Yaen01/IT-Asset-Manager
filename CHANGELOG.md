@@ -3,6 +3,20 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.06.002 (2026-12-13)
+
+- The Activity badge in the sidebar no longer shows "0" when nothing is
+  unsaved (a style rule was overriding the hidden state)
+- Inventory filters that offer only one choice (every asset in one site or one
+  lifecycle stage) are hidden, so the toolbar fits on one row
+- One "Add asset" button on wider screens: the inventory toolbar repeats it only
+  on phones, where the top bar has none
+- Dashboard skips the "Assets by site" card when there is only one site; status
+  and type get the room instead
+- Map legend no longer runs under the zoom buttons
+- Clean-up: the app icon is drawn from one definition instead of three copies;
+  unused styles removed
+
 ## 2.06.001 (2026-12-12)
 
 - Internal clean-up: renamed internal identifiers and wording
