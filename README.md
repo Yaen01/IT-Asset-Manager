@@ -32,7 +32,7 @@ The first save asks for your name; it signs your log entries.
   check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields)
   and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `has:serial`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `has:serial`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, and a details panel with overview, connections and history tabs.
@@ -40,6 +40,12 @@ The first save asks for your name; it signs your log entries.
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.
+- **Audit** – a stocktake mode: choose a site or room, scan labels with a
+  barcode scanner or the camera (or type tags, serials, hostnames, MACs), and
+  see what is missing, what turned up in the wrong room and what is not in
+  the inventory. Finishing stamps *Last audited*, can move misplaced assets
+  and tag missing ones, all as one undoable change, with a CSV report. Audit
+  coverage per site shows what is overdue.
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.
@@ -95,7 +101,7 @@ checks.
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
 | / | Search the inventory |
-| G then D / I / M / A / S | Go to a view |
+| G then D / I / M / U / A / S | Go to a view |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |

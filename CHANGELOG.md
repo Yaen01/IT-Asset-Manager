@@ -3,6 +3,30 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.07.000 (2026-12-13)
+
+- **Audit mode (stocktake)**, a new Audit page (G then U):
+  - Pick a site and/or a location, then scan each label with a barcode
+    scanner, the camera (browsers that can read barcodes), or type the asset
+    tag, serial, hostname, MAC or a unique IP and press Enter
+  - Every scan gives instant feedback (colour, message, optional beep and
+    vibration): found, already scanned, recorded in another room, or not in
+    the inventory at all, with **Add asset** prefilled from the code
+  - Tabs for To find, Found, Found elsewhere and Not in inventory; tick an
+    asset found by hand, undo a scan, open any asset's details
+  - The session is kept in this browser, so a reload or a closed laptop loses
+    nothing; the sidebar shows its progress
+  - **Finish** applies the result as one undoable change: stamp Last audited
+    on everything that turned up, move assets found here to this location,
+    optionally tag missing assets "missing", and download a CSV report. The
+    save note records which audit made the change
+  - Audit coverage per site: how many physical, active assets were audited in
+    the last year, overdue or never; every number opens the matching list
+- Search: `audited:never`, `audited:stale` (over a year or never),
+  `audited:recent`, `audited:<30`, `audited:>180`
+- Settings: switch off the scan sounds
+- Demo data has a realistic mix of audit dates
+
 ## 2.06.002 (2026-12-13)
 
 - The Activity badge in the sidebar no longer shows "0" when nothing is

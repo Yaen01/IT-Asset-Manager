@@ -373,6 +373,53 @@
     .type-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface-3); }
     .type-icon svg { width: 17px; height: 17px; }
 
+
+    /* ---------- Audit ---------- */
+    .audit-start, .audit-session { display: grid; gap: 16px; max-width: 980px; }
+    .audit-sites { display: flex; flex-direction: column; }
+    .audit-site { display: grid; grid-template-columns: minmax(80px, 160px) 1fr auto auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .audit-site:last-child { border-bottom: 0; }
+    .audit-site-name { background: none; border: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; padding: 4px 0; }
+    .audit-site-name:hover { color: var(--accent-strong); text-decoration: underline; }
+    .meter { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+    .meter span { display: block; height: 100%; background: var(--good); border-radius: 4px; }
+    .stat-pills.au-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 520px) { .stat-pills.au-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .au-pills .stat-pill { min-width: 0; }
+    button.stat-pill { text-align: left; cursor: pointer; color: inherit; font: inherit; }
+    button.stat-pill:hover { border-color: var(--border-strong); background: var(--hover); }
+    .au-progress { height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; margin: 14px 0 6px; }
+    .au-progress span { display: block; height: 100%; background: var(--good); transition: width 0.3s; }
+    .au-scan-row { display: flex; gap: 8px; }
+    .au-input { flex: 1; min-width: 0; }
+    .au-input .input { height: 46px; font-size: 16px; font-family: var(--mono, ui-monospace, monospace); }
+    .au-scan-row .btn { height: 46px; }
+    .au-input .input::placeholder { font-family: var(--font, system-ui, sans-serif); font-size: 14.5px; }
+    .au-video { margin-top: 12px; border-radius: 10px; overflow: hidden; background: #000; max-width: 420px; aspect-ratio: 4 / 3; }
+    .au-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .au-flash { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 14px; min-height: 44px; border: 1px solid transparent; }
+    .au-flash.show { animation: au-pop 0.25s ease-out; }
+    .au-flash.good { background: var(--good-soft); color: var(--text); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+    .au-flash.good svg { color: var(--good); }
+    .au-flash.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+    .au-flash.warn svg { color: var(--warn); }
+    .au-flash.crit { background: var(--crit-soft); border-color: color-mix(in srgb, var(--crit) 40%, transparent); }
+    .au-flash.crit svg { color: var(--crit); }
+    .au-flash.info { background: var(--surface-2); }
+    .au-flash .btn { margin-left: auto; }
+    @keyframes au-pop { from { transform: scale(0.98); opacity: 0.6; } to { transform: none; opacity: 1; } }
+    .au-tabs { overflow-x: auto; }
+    .au-tabs .tab { white-space: nowrap; }
+    .au-tabs .count { font-size: 11.5px; color: var(--text-3); margin-left: 3px; font-variant-numeric: tabular-nums; }
+    .au-row { cursor: default; }
+    .au-row:hover { background: none; }
+    .au-name { display: flex; flex-direction: column; min-width: 0; flex: 1; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .au-name:hover .main-text { color: var(--accent-strong); text-decoration: underline; }
+    .au-opt { align-items: flex-start; }
+    .au-opt input { margin-top: 1px; }
+    .au-opt input:disabled + span { opacity: 0.5; }
+    .nav-item .au-badge { background: var(--accent-soft); color: var(--text); }
+    @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
     /* ---------- Dashboard ---------- */
     .dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
     .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; }
@@ -863,6 +910,7 @@
         <button type="button" class="nav-item" data-route="dashboard" title="Dashboard (G then D)"><svg class="i i-lg" data-icon="dashboard"></svg><span class="nav-text">Dashboard</span></button>
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
+        <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
         <button type="button" class="nav-item" data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
         <button type="button" class="nav-item" data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
       </div>
@@ -908,6 +956,7 @@
             </div>
           </div>
         </section>
+        <section class="view" id="view-audit" aria-labelledby="view-title"></section>
         <section class="view" id="view-activity" aria-labelledby="view-title"></section>
         <section class="view" id="view-settings" aria-labelledby="view-title"></section>
       </main>
@@ -1358,7 +1407,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.06.002';
+  const VERSION = '2.07.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2094,7 +2143,7 @@
       const neg = m[1] === '-';
       let field = m[2] ? m[2].toLowerCase() : '';
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
-      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol'].includes(field)) {
+      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2141,6 +2190,15 @@
       if (v === 'unassigned') return !str(a.assignedTo).trim();
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
+      return false;
+    }
+    if (t.field === 'audited') {
+      const au = auditState(a, ctx.now);
+      if (v === 'never' || v === 'none') return au.state === 'never';
+      if (v === 'stale' || v === 'due' || v === 'overdue') return au.state !== 'recent';
+      if (v === 'recent' || v === 'yes') return au.state === 'recent';
+      const m = /^([<>])=?(\d+)$/.exec(v);
+      if (m) return m[1] === '<' ? au.days !== null && au.days <= +m[2] : au.days === null || au.days > +m[2];
       return false;
     }
     if (t.field === 'warranty' || t.field === 'eol') {
@@ -2707,7 +2765,8 @@
       const a = normalizeAsset(Object.assign({
         id: 'ast-' + slugify(hostname), hostname, category, status: 'online',
         serial: 'DEMO' + String(100000 + seq * 7919).slice(-6), assetTag: 'IT-' + String(1000 + seq),
-        notes: 'Fictional demo asset.'
+        notes: 'Fictional demo asset.',
+        lastAudited: seq % 5 === 0 ? '' : d(-((seq * 53) % 480)) // a mix of recent, overdue and never audited
       }, o));
       A.push(a);
       return a;
@@ -2732,6 +2791,93 @@
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, extra: {} };
   }
 
+  /* ---------------------------------------------------------------------
+     Audit (stocktake): which assets a room should hold, what a scanned
+     code points at, and the outcome of a walk-through
+     --------------------------------------------------------------------- */
+  const AUDIT_STALE_DAYS = 365; // an asset not audited for a year is due again
+
+  function auditCode(s) {
+    let v = str(s).trim();
+    // A label QR may carry a link such as https://…/index.html#asset=<id>
+    const m = /[#?&]asset[=/]([^&#\s]+)/i.exec(v);
+    if (m) { try { v = decodeURIComponent(m[1]); } catch (e) { v = m[1]; } }
+    return v.toLowerCase().replace(/\s+/g, '');
+  }
+
+  // What a scanned or typed code identifies. Strongest identifiers first; an IP only when it is unique.
+  function auditLookup(assets, code) {
+    const c = auditCode(code);
+    if (!c) return null;
+    const norm = (x) => lower(x).replace(/\s+/g, '');
+    for (const key of ['assetTag', 'serial', 'hostname', 'id']) {
+      const hit = assets.find((a) => norm(a[key]) === c);
+      if (hit) return { asset: hit, by: key };
+    }
+    const mac = normalizeMac(code);
+    if (mac) {
+      const hit = assets.find((a) => normalizeMac(a.mac) === mac);
+      if (hit) return { asset: hit, by: 'mac' };
+    }
+    const byIp = assets.filter((a) => ipList(a.ip).some((x) => lower(x) === c && !/^dhcp$/i.test(x)));
+    if (byIp.length === 1) return { asset: byIp[0], by: 'ip' };
+    return null;
+  }
+
+  // The assets an audit of one site and/or location expects to see on the shelf
+  function auditScope(assets, scope, idx) {
+    scope = scope || {};
+    idx = idx || indexAssets(assets);
+    const site = str(scope.site).trim().toUpperCase();
+    const loc = lower(str(scope.location).trim());
+    return assets.filter((a) => {
+      if (!scope.includeVirtual && getCategory(a.category).virtual) return false;
+      if (!scope.includeInactive && !isActive(a)) return false;
+      if (site && deriveSite(a, idx) !== site) return false;
+      if (loc && lower(str(a.location).trim()) !== loc) return false;
+      return true;
+    });
+  }
+
+  // session: { expected: [id], found: { id: {ts, how} }, unknown: [{code, ts}] }
+  function auditSummary(assets, session) {
+    const idx = indexAssets(assets);
+    const expectedSet = new Set((session.expected || []).map(lower));
+    const found = [], missing = [], misplaced = [], gone = [];
+    for (const id of session.expected || []) {
+      const a = idx.get(id);
+      if (!a) { gone.push(id); continue; }
+      if (session.found && session.found[id]) found.push(a); else missing.push(a);
+    }
+    for (const id of Object.keys(session.found || {})) {
+      if (expectedSet.has(lower(id))) continue;
+      const a = idx.get(id);
+      if (a) misplaced.push(a);
+    }
+    const total = found.length + missing.length;
+    return { found, missing, misplaced, gone, unknown: (session.unknown || []).slice(), total,
+      pct: total ? Math.round(found.length / total * 100) : 100 };
+  }
+
+  // Audit freshness of one asset: 'never' | 'stale' (over AUDIT_STALE_DAYS) | 'recent'
+  function auditState(a, now) {
+    const d = daysUntil(a.lastAudited, now);
+    if (d === null) return { state: 'never', days: null };
+    return { state: -d > AUDIT_STALE_DAYS ? 'stale' : 'recent', days: -d };
+  }
+
+  function auditReportCsv(summary, scopeLabel, idx) {
+    const head = ['Result', 'Hostname', 'Asset Tag', 'Serial Number', 'Asset Type', 'Recorded Location', 'Audit Scope', 'Scanned Code'];
+    const rows = [head];
+    const row = (result, a, code) => rows.push([result, a ? a.hostname : '', a ? a.assetTag : '', a ? a.serial : '',
+      a ? getCategory(a.category).label : '', a ? a.location : '', scopeLabel, code || '']);
+    for (const a of summary.found) row('Found', a);
+    for (const a of summary.misplaced) row('Found elsewhere', a);
+    for (const a of summary.missing) row('Missing', a);
+    for (const u of summary.unknown) row('Not in inventory', null, u.code);
+    return rows.map((r) => r.map((v) => escapeCsvCell(str(v))).join(',')).join('\r\n') + '\r\n';
+  }
+
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
@@ -2748,7 +2894,8 @@
     actionLabel, fieldLabel, filterLogEntries, logToCsv,
     merge3, mergeScalar, assetEqual,
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, planImport, mapCategoryLabel, mapStatusLabel,
-    mapLifecycleLabel, normalizeDateInput, makeDemoInventory
+    mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
+    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -2819,6 +2966,8 @@
     history: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2',
     printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+    scan: 'M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M7 8v8M10 8v8M13 8v8M17 8v8',
+    camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     command: 'M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z',
     // Asset types
     firewall: 'M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19',
@@ -3708,13 +3857,14 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
     const changed = S.route !== route;
     S.route = route;
     if (route !== 'map') Map_.hide();
+    if (route !== 'audit') stopAuditCamera();
     for (const v of $$('.view')) v.classList.toggle('active', v.id === 'view-' + route);
     for (const n of $$('.nav-item[data-route]')) {
       if (n.getAttribute('data-route') === route) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
@@ -3731,6 +3881,7 @@
     if (S.route === 'dashboard') renderDashboard();
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
+    else if (S.route === 'audit') renderAudit();
     else if (S.route === 'activity') renderActivity();
     else if (S.route === 'settings') renderSettings();
   }
@@ -3752,6 +3903,7 @@
     sub.textContent = !S.loaded ? 'No inventory open' : S.source === 'demo' ? 'Demo data' : S.source === 'folder' ? 'Shared data folder' : S.source === 'blank' ? 'New inventory' : S.fileName;
     $('#btn-undo').disabled = !S.undo.length;
     $('#btn-redo').disabled = !S.redo.length;
+    updateAuditBadge();
   }
 
   let reportedDirty = null;
@@ -3938,6 +4090,7 @@
       { title: 'Go to Dashboard', icon: 'dashboard', hint: 'G D', fn: () => go('dashboard') },
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
+      { title: audit ? 'Continue audit' : 'Start an audit (stocktake)', sub: audit ? auditScopeLabel(audit.scope) : 'Scan labels room by room; see missing and misplaced assets', icon: 'scan', hint: 'G U', fn: () => go('audit') },
       { title: 'Go to Activity', icon: 'activity', hint: 'G A', fn: () => go('activity') },
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
       { title: 'Import CSV or JSON…', sub: 'Merge or replace from a spreadsheet or backup', icon: 'upload', fn: () => startImport() },
@@ -4023,7 +4176,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / A / S', 'Go to Dashboard, Inventory, Map, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / U / A / S', 'Go to Dashboard, Inventory, Map, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -4032,7 +4185,7 @@
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
-      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'],
+      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'],
       ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
@@ -4881,6 +5034,355 @@
     }, { layout: false });
   }
 
+  /* ---------------------------------------------------------------------
+     Audit (stocktake): walk a room, scan or type each label, then apply
+     the outcome as one undoable change. The session lives in this browser
+     until it is applied or cancelled, so a reload loses nothing.
+     --------------------------------------------------------------------- */
+  const AUDIT_KEY = 'itam_audit';
+  let audit = (() => { try { const a = JSON.parse(localStorage.getItem(AUDIT_KEY) || 'null'); return a && a.v === 1 && Array.isArray(a.expected) ? a : null; } catch (e) { return null; } })();
+  const auditUI = { site: '', location: '', includeVirtual: false, includeInactive: false, last: null, tab: 'missing' };
+  const auditCam = { stream: null, timer: 0, recent: new Map() };
+  const canScanCamera = () => 'BarcodeDetector' in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function saveAudit() { try { if (audit) localStorage.setItem(AUDIT_KEY, JSON.stringify(audit)); else localStorage.removeItem(AUDIT_KEY); } catch (e) { /* private mode: this tab only */ } }
+  const auditScopeLabel = (sc) => [sc.site, sc.location].filter(Boolean).join(' · ') || 'All sites';
+  const isExpected = (id) => audit && audit.expected.some((x) => C.lower(x) === C.lower(id));
+  function updateAuditBadge() {
+    const b = $('#nav-audit');
+    if (!b) return;
+    const sum = audit && S.loaded ? C.auditSummary(S.assets, audit) : null;
+    b.hidden = !sum;
+    if (sum) { b.textContent = sum.pct + '%'; b.title = 'Audit in progress: ' + sum.found.length + ' of ' + sum.total + ' found'; }
+  }
+
+  function renderAudit() {
+    const el = $('#view-audit');
+    if (!S.loaded) return;
+    if (!audit) { stopAuditCamera(); renderAuditStart(el); } else renderAuditSession(el);
+    updateAuditBadge();
+  }
+
+  function auditCandidates() {
+    return C.auditScope(S.assets, { site: auditUI.site, location: auditUI.location, includeVirtual: auditUI.includeVirtual, includeInactive: auditUI.includeInactive }, idx());
+  }
+
+  function renderAuditStart(el) {
+    delete el.dataset.session;
+    const ix = idx(), now = Date.now();
+    const physical = S.assets.filter((a) => C.isActive(a) && !C.getCategory(a.category).virtual);
+    const bySite = new Map();
+    for (const a of physical) {
+      const s = C.deriveSite(a, ix);
+      if (!bySite.has(s)) bySite.set(s, { total: 0, recent: 0, stale: 0, never: 0 });
+      const r = bySite.get(s); r.total++; r[C.auditState(a, now).state]++;
+    }
+    const tot = { total: physical.length, recent: 0, stale: 0, never: 0 };
+    for (const r of bySite.values()) { tot.recent += r.recent; tot.stale += r.stale; tot.never += r.never; }
+    const sites = Array.from(bySite.keys()).sort(C.naturalCompare);
+    if (auditUI.site && !bySite.has(auditUI.site)) auditUI.site = '';
+    const locCounts = new Map();
+    for (const a of S.assets) {
+      if (auditUI.site && C.deriveSite(a, ix) !== auditUI.site) continue;
+      const l = C.str(a.location).trim();
+      if (l) locCounts.set(l, (locCounts.get(l) || 0) + 1);
+    }
+    const locs = Array.from(locCounts.keys()).sort(C.naturalCompare);
+    if (auditUI.location && !locCounts.has(auditUI.location)) auditUI.location = '';
+    const n = auditCandidates().length;
+    const pct = (r) => (r.total ? Math.round(r.recent / r.total * 100) : 100);
+    const siteQ = (s) => (s ? 'site:' + s.toLowerCase() : 'no:location');
+    setHTML(el, html`<div class="audit-start">
+      <div class="card"><div class="card-head"><h2 class="card-title row" style="gap:7px">${icon('scan')} Start an audit</h2></div>
+        <div class="card-body">
+          <p class="muted" style="margin-top:0">Pick the room you are about to walk. Scan each label with a barcode scanner${canScanCamera() ? ' or the camera' : ''}, or type the asset tag, serial, hostname or MAC. You will see what is missing, what turned up somewhere unexpected and what is not in the inventory at all. Nothing changes until you apply the result.</p>
+          <div class="form-grid">
+            <div class="field"><label for="au-site">Site</label><select class="select" id="au-site" data-au="site">
+              <option value="">All sites</option>${sites.map((s) => html`<option value="${s}" ${s === auditUI.site ? raw('selected') : ''}>${s || 'No site'} (${bySite.get(s).total})</option>`)}</select></div>
+            <div class="field"><label for="au-loc">Location / rack</label><select class="select" id="au-loc" data-au="location">
+              <option value="">Every location${auditUI.site ? ' at ' + auditUI.site : ''}</option>${locs.map((l) => html`<option value="${l}" ${l === auditUI.location ? raw('selected') : ''}>${l} (${locCounts.get(l)})</option>`)}</select></div>
+          </div>
+          <div class="row" style="gap:18px;flex-wrap:wrap;margin:14px 0 18px">
+            <label class="switch"><input type="checkbox" data-au="includeVirtual" ${auditUI.includeVirtual ? raw('checked') : ''} /> Include virtual machines</label>
+            <label class="switch"><input type="checkbox" data-au="includeInactive" ${auditUI.includeInactive ? raw('checked') : ''} /> Include planned, in-stock and retired</label>
+          </div>
+          <div class="row"><button type="button" class="btn primary" data-act="audit-start" ${n ? '' : raw('disabled')}>${icon('scan')} Start audit of ${plural(n, 'asset')}</button>
+            <span class="faint" style="font-size:12.5px">${auditScopeLabel(auditUI)}</span></div>
+        </div></div>
+      <div class="card"><div class="card-head"><h2 class="card-title">Audit coverage</h2><span class="card-sub">Physical, active assets checked in the last ${C.AUDIT_STALE_DAYS} days</span></div>
+        <div class="card-body">
+          <div class="stat-pills">
+            <button type="button" class="stat-pill" data-act="kpi" data-q="audited:recent -is:virtual"><b style="color:var(--good)">${pct(tot)}%</b><span>${tot.recent} up to date</span></button>
+            <button type="button" class="stat-pill" data-act="kpi" data-q="audited:>${C.AUDIT_STALE_DAYS} -audited:never -is:virtual"><b>${tot.stale}</b><span>overdue</span></button>
+            <button type="button" class="stat-pill" data-act="kpi" data-q="audited:never -is:virtual"><b>${tot.never}</b><span>never audited</span></button>
+          </div>
+          <div class="audit-sites">${sites.map((s) => { const r = bySite.get(s); return html`<div class="audit-site">
+            <button type="button" class="audit-site-name" data-act="kpi" data-q="${siteQ(s)} audited:stale -is:virtual" title="List assets at ${s || 'no site'} that are due for an audit">${s || 'No site'}</button>
+            <div class="meter" role="img" aria-label="${pct(r)}% audited"><span style="width:${pct(r)}%"></span></div>
+            <span class="num faint">${r.recent}/${r.total}</span>
+            <button type="button" class="btn sm" data-act="audit-site" data-site="${s}">Audit</button></div>`; })}</div>
+        </div></div>
+    </div>`);
+    el.onchange = (e) => {
+      const k = e.target.getAttribute('data-au');
+      if (!k) return;
+      auditUI[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (k === 'site') auditUI.location = '';
+      renderAudit();
+    };
+  }
+
+  function startAudit() {
+    const list = auditCandidates();
+    if (!list.length) return;
+    audit = { v: 1, id: 'au-' + Date.now().toString(36), startedAt: new Date().toISOString(), by: getUser(),
+      scope: { site: auditUI.site, location: auditUI.location, includeVirtual: auditUI.includeVirtual, includeInactive: auditUI.includeInactive },
+      expected: list.map((a) => a.id), found: {}, unknown: [] };
+    auditUI.last = null; auditUI.tab = 'missing';
+    saveAudit();
+    renderAudit();
+  }
+
+  function auditRow(a, actions) {
+    return html`<div class="list-row au-row">
+      <span class="type-icon" style="color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
+      <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}" title="Open details"><span class="main-text mono ellipsis">${a.hostname}</span>
+        <span class="sub-text ellipsis">${[a.assetTag, a.serial && 'S/N ' + a.serial, a.location || 'No location'].filter(Boolean).join(' · ')}</span></button>
+      ${actions}</div>`;
+  }
+
+  function renderAuditSession(el) {
+    const sum = C.auditSummary(S.assets, audit);
+    if (el.dataset.session !== audit.id) {
+      stopAuditCamera();
+      el.dataset.session = audit.id;
+      setHTML(el, html`<div class="audit-session">
+        <div class="card au-head" id="au-head"></div>
+        <div class="card au-scan"><div class="card-body">
+          <form class="au-scan-row" id="au-form" autocomplete="off">
+            <div class="search-box au-input">${icon('scan')}<input class="input" id="au-code" type="text" inputmode="text" enterkeyhint="go" placeholder="Scan or type a tag, serial, hostname or MAC" aria-label="Scan or type a code, then press Enter" spellcheck="false" autocapitalize="off" /></div>
+            <button type="submit" class="btn primary">Check</button>
+            ${canScanCamera() ? html`<button type="button" class="btn" data-act="audit-camera" aria-pressed="false" id="au-cam-btn">${icon('camera')} <span class="hide-sm">Camera</span></button>` : ''}
+          </form>
+          <div class="au-video" id="au-video" hidden><video playsinline muted></video></div>
+          <div id="au-flash" class="au-flash" aria-live="assertive"></div>
+        </div></div>
+        <div class="card"><div class="tabs au-tabs" role="tablist" id="au-tabs"></div><div class="card-body" id="au-list" style="padding-top:6px"></div></div>
+      </div>`);
+      $('#au-form', el).addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = $('#au-code', el);
+        auditScan(inp.value);
+        inp.value = '';
+        inp.focus();
+      });
+      setTimeout(() => { const i = $('#au-code', el); if (i && S.route === 'audit' && !document.querySelector('dialog[open]')) i.focus(); }, 30);
+    }
+    const started = audit.startedAt ? timeAgo(audit.startedAt) : '';
+    setHTML($('#au-head', el), html`<div class="card-body">
+      <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-start">
+        <div style="flex:1;min-width:220px"><div class="section-title" style="margin:0 0 2px">Audit in progress</div>
+          <h2 style="margin:0;font-size:19px">${auditScopeLabel(audit.scope)}</h2>
+          <div class="faint" style="font-size:12.5px">Started ${started}${audit.by ? ' by ' + audit.by : ''}${sum.gone.length ? ' · ' + plural(sum.gone.length, 'asset') + ' since deleted' : ''}</div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn ghost danger" data-act="audit-cancel">Cancel audit</button>
+          <button type="button" class="btn" data-act="audit-export">${icon('download')} Report</button>
+          <button type="button" class="btn primary" data-act="audit-finish">${icon('check')} Finish…</button></div>
+      </div>
+      <div class="au-progress" role="progressbar" aria-label="Assets found" aria-valuemin="0" aria-valuemax="${sum.total}" aria-valuenow="${sum.found.length}"><span style="width:${sum.pct}%"></span></div>
+      <div class="row faint" style="font-size:12.5px;justify-content:space-between"><span><b class="num" style="color:var(--text)">${sum.found.length}</b> of ${sum.total} found</span><span>${sum.pct}%</span></div>
+    </div>`);
+    const tabs = [['missing', 'To find', '', sum.missing.length], ['found', 'Found', '', sum.found.length], ['elsewhere', 'Found elsewhere', 'Elsewhere', sum.misplaced.length], ['unknown', 'Not in inventory', 'Unknown', sum.unknown.length]];
+    setHTML($('#au-tabs', el), html`${tabs.map(([k, label, short, n]) => html`<button type="button" class="tab" role="tab" data-act="audit-tab" data-tab="${k}" aria-selected="${auditUI.tab === k}">${short ? html`<span class="hide-sm">${label}</span><span class="show-sm">${short}</span>` : label} <span class="count">${n}</span></button>`)}`);
+    const when = (id) => { const f = audit.found[id] || audit.found[Object.keys(audit.found).find((k) => C.lower(k) === C.lower(id))]; return f ? timeAgo(f.ts) + (f.how === 'manual' ? ' · ticked by hand' : '') : ''; };
+    let body;
+    if (auditUI.tab === 'missing') body = sum.missing.length ? sum.missing.map((a) => auditRow(a, html`<button type="button" class="btn sm" data-act="audit-tick" data-id="${a.id}" title="Mark found without scanning">${icon('check')} Found</button>`))
+      : html`<div class="empty">${icon('check-circle')}<br><strong>Everything on the list is accounted for.</strong><br>Finish the audit to record it.</div>`;
+    else if (auditUI.tab === 'found') body = sum.found.length ? sum.found.map((a) => auditRow(a, html`<span class="faint nowrap hide-sm" style="font-size:12px">${when(a.id)}</span><button type="button" class="btn ghost sm" data-act="audit-untick" data-id="${a.id}" title="Move back to To find">Undo</button>`))
+      : html`<div class="empty">Nothing found yet. Scan the first label to begin.</div>`;
+    else if (auditUI.tab === 'elsewhere') body = sum.misplaced.length ? html`<p class="faint" style="font-size:12.5px;margin:6px 0">These are in the inventory but recorded somewhere else${audit.scope.location ? '. Finishing can move them to ' + audit.scope.location : ''}.</p>${sum.misplaced.map((a) => auditRow(a, html`<button type="button" class="btn ghost sm" data-act="audit-untick" data-id="${a.id}">Remove</button>`))}`
+      : html`<div class="empty">No surprises so far.</div>`;
+    else body = sum.unknown.length ? sum.unknown.map((u, i) => html`<div class="list-row au-row" style="cursor:default">
+        <span class="type-icon">${icon('alert')}</span><div style="flex:1;min-width:0"><div class="main-text mono ellipsis">${u.code}</div><div class="sub-text">Scanned ${timeAgo(u.ts)}</div></div>
+        <button type="button" class="btn sm" data-act="audit-add-unknown" data-i="${i}">${icon('plus')} Add asset</button>
+        <button type="button" class="btn ghost sm icon" data-act="audit-drop-unknown" data-i="${i}" aria-label="Remove ${u.code}">${icon('x')}</button></div>`)
+      : html`<div class="empty">Every code scanned so far is in the inventory.</div>`;
+    setHTML($('#au-list', el), html`<div class="list-rows">${body}</div>`);
+    renderAuditFlash();
+  }
+
+  function renderAuditFlash() {
+    const box = $('#au-flash');
+    if (!box) return;
+    const r = auditUI.last;
+    if (!r) { setHTML(box, html`<span class="faint">Ready. Scanners that type the code and press Enter work as they are.</span>`); box.className = 'au-flash'; return; }
+    const a = r.id && findAsset(r.id);
+    const name = a ? a.hostname : r.code;
+    const msg = {
+      found: html`${icon('check-circle')}<span><b class="mono">${name}</b> found${r.by && r.by !== 'hostname' ? html` <span class="faint">(by ${C.fieldLabel(r.by === 'mac' ? 'mac' : r.by === 'ip' ? 'ip' : r.by)})</span>` : ''}</span>`,
+      again: html`${icon('info')}<span><b class="mono">${name}</b> was already scanned</span>`,
+      elsewhere: html`${icon('alert')}<span><b class="mono">${name}</b> is recorded at <b>${a && a.location || 'no location'}</b>${audit && audit.scope.location ? ', not here' : ''}. Listed under Found elsewhere.</span>`,
+      unknown: html`${icon('alert')}<span><b class="mono">${r.code}</b> is not in the inventory.</span><button type="button" class="btn sm" data-act="audit-add-unknown" data-code="${r.code}">${icon('plus')} Add asset</button>`
+    }[r.kind];
+    box.className = 'au-flash show ' + ({ found: 'good', again: 'info', elsewhere: 'warn', unknown: 'crit' }[r.kind]);
+    setHTML(box, msg);
+  }
+
+  let audioCtx = null;
+  function auditBeep(kind) {
+    if (navigator.vibrate) try { navigator.vibrate(kind === 'found' ? 40 : [60, 50, 60]); } catch (e) { /* not allowed */ }
+    if (prefs.auditSound === false) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const tones = kind === 'found' ? [880] : kind === 'again' ? [660] : [440, 330];
+      tones.forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        const t = audioCtx.currentTime + i * 0.12;
+        o.frequency.value = f; o.type = 'sine';
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+        o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.11);
+      });
+    } catch (e) { /* no audio */ }
+  }
+
+  function auditScan(code) {
+    code = C.str(code).trim();
+    if (!code || !audit) return;
+    const hit = C.auditLookup(S.assets, code);
+    const ts = new Date().toISOString();
+    let r;
+    if (!hit) {
+      if (!audit.unknown.some((u) => C.lower(u.code) === C.lower(code))) audit.unknown.push({ code, ts });
+      r = { kind: 'unknown', code };
+    } else {
+      const id = hit.asset.id;
+      const kind = audit.found[id] ? 'again' : isExpected(id) ? 'found' : 'elsewhere';
+      if (!audit.found[id]) audit.found[id] = { ts, how: hit.by };
+      r = { kind, id, by: hit.by, code };
+    }
+    auditUI.last = r;
+    if (r.kind !== 'again') auditUI.tab = r.kind === 'found' ? auditUI.tab : r.kind;
+    saveAudit();
+    auditBeep(r.kind);
+    renderAudit();
+  }
+
+  function auditTick(id, on) {
+    if (!audit) return;
+    const key = Object.keys(audit.found).find((k) => C.lower(k) === C.lower(id));
+    if (on && !key) audit.found[id] = { ts: new Date().toISOString(), how: 'manual' };
+    if (!on && key) delete audit.found[key];
+    if (auditUI.last && auditUI.last.id && C.lower(auditUI.last.id) === C.lower(id)) auditUI.last = null;
+    saveAudit();
+    renderAudit();
+  }
+
+  async function cancelAudit() {
+    if (!audit) return;
+    const n = Object.keys(audit.found).length + audit.unknown.length;
+    if (n && !(await confirmDialog({ title: 'Cancel this audit?', message: 'The ' + plural(n, 'scan') + ' recorded for ' + auditScopeLabel(audit.scope) + ' will be thrown away. The inventory is not changed.', okLabel: 'Cancel audit', cancelLabel: 'Keep auditing', danger: true }))) return;
+    audit = null; auditUI.last = null;
+    saveAudit();
+    renderAudit();
+  }
+
+  function exportAuditReport() {
+    if (!audit) return;
+    const sum = C.auditSummary(S.assets, audit);
+    const label = auditScopeLabel(audit.scope);
+    downloadText('audit-' + C.slugify(label) + '-' + stamp() + '.csv', C.auditReportCsv(sum, label, idx()), 'text/csv');
+  }
+
+  async function finishAudit() {
+    if (!audit) return;
+    const sum = C.auditSummary(S.assets, audit);
+    const label = auditScopeLabel(audit.scope);
+    const seen = sum.found.concat(sum.misplaced);
+    const target = audit.scope.location;
+    const movable = target ? sum.misplaced.filter((a) => C.lower(C.str(a.location).trim()) !== C.lower(target)) : [];
+    const opt = (name, checked, text, disabled) => html`<label class="switch au-opt"><input type="checkbox" name="${name}" ${checked ? raw('checked') : ''} ${disabled ? raw('disabled') : ''} /> <span>${text}</span></label>`;
+    const m = openModal({ title: 'Finish audit of ' + label, size: 'narrow',
+      body: html`<div class="stat-pills au-pills">
+          <div class="stat-pill"><b style="color:var(--good)">${sum.found.length}</b><span>found</span></div>
+          <div class="stat-pill"><b style="color:${sum.missing.length ? 'var(--crit)' : 'inherit'}">${sum.missing.length}</b><span>missing</span></div>
+          <div class="stat-pill"><b>${sum.misplaced.length}</b><span>found elsewhere</span></div>
+          <div class="stat-pill"><b>${sum.unknown.length}</b><span>unknown</span></div></div>
+        <div class="stack" style="gap:12px">
+          ${opt('stamp', seen.length > 0, html`Set <b>Last audited</b> to today on ${plural(seen.length, 'asset')} that turned up`, !seen.length)}
+          ${target ? opt('move', movable.length > 0, html`Move ${plural(movable.length, 'asset')} found here to <b>${target}</b>`, !movable.length) : ''}
+          ${sum.missing.length ? opt('tag', false, html`Tag ${plural(sum.missing.length, 'missing asset')} <span class="chip">missing</span> so they are easy to chase`) : ''}
+          ${opt('report', false, html`Download the audit report (CSV)`)}
+        </div>
+        ${sum.unknown.length ? html`<p class="faint" style="font-size:12.5px;margin:14px 0 0">${sum.unknown.length === 1 ? 'The unknown code is' : 'The ' + sum.unknown.length + ' unknown codes are'} only kept in the report. To add ${sum.unknown.length === 1 ? 'it' : 'them'} to the inventory, keep auditing and use Add asset next to ${sum.unknown.length === 1 ? 'it' : 'each one'} first.</p>` : ''}`,
+      foot: html`<button type="button" class="btn" data-close>Keep auditing</button><button type="button" class="btn primary" data-ok>${icon('check')} Apply and finish</button>`,
+      setup: (dlg, close) => $('[data-ok]', dlg).addEventListener('click', () => {
+        const v = (n) => { const i = $('input[name=' + n + ']', dlg); return !!(i && i.checked && !i.disabled); };
+        close({ stamp: v('stamp'), move: v('move'), tag: v('tag'), report: v('report') });
+      })
+    });
+    const choice = await m.done;
+    if (!choice) return;
+    if (choice.report) exportAuditReport();
+    const today = C.todayISO();
+    const stampIds = new Set(choice.stamp ? seen.map((a) => C.lower(a.id)) : []);
+    const moveIds = new Set(choice.move ? movable.map((a) => C.lower(a.id)) : []);
+    const tagIds = new Set(choice.tag ? sum.missing.map((a) => C.lower(a.id)) : []);
+    const parts = [plural(sum.found.length, 'found'), sum.missing.length + ' missing'];
+    if (moveIds.size) parts.push(moveIds.size + ' moved');
+    if (stampIds.size || moveIds.size || tagIds.size) {
+      commit('Audit of ' + label + ': ' + parts.join(', '), () => {
+        S.assets = S.assets.map((a) => {
+          const k = C.lower(a.id);
+          if (!stampIds.has(k) && !moveIds.has(k) && !tagIds.has(k)) return a;
+          const c = C.clone(a);
+          if (stampIds.has(k)) c.lastAudited = today;
+          if (moveIds.has(k)) c.location = target;
+          if (tagIds.has(k) && !(c.tags || []).some((t) => C.lower(t) === 'missing')) c.tags = (c.tags || []).concat('missing');
+          return c;
+        });
+      }, { layout: moveIds.size > 0, context: 'Audit: ' + label, toast: 'Audit of ' + label + ' recorded: ' + parts.join(', ') + '. Save to keep it.' });
+    } else toast('Audit of ' + label + ' closed without changes.');
+    audit = null; auditUI.last = null;
+    saveAudit();
+    renderAudit();
+  }
+
+  async function toggleAuditCamera() {
+    if (auditCam.stream) { stopAuditCamera(); return; }
+    const box = $('#au-video'), video = box && $('video', box);
+    if (!video) return;
+    try {
+      auditCam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (e) { toast('Camera not available: ' + (e.message || e.name), { tone: 'warn' }); return; }
+    video.srcObject = auditCam.stream;
+    box.hidden = false;
+    await video.play().catch(() => {});
+    const btn = $('#au-cam-btn'); if (btn) btn.setAttribute('aria-pressed', 'true');
+    let detector;
+    try { detector = new window.BarcodeDetector(); } catch (e) { toast('This browser cannot read barcodes from the camera.', { tone: 'warn' }); stopAuditCamera(); return; }
+    const tick = async () => {
+      if (!auditCam.stream) return;
+      try {
+        const codes = await detector.detect(video);
+        const now = Date.now();
+        for (const c of codes) {
+          const v = C.str(c.rawValue).trim();
+          if (!v || now - (auditCam.recent.get(v) || 0) < 2500) continue;
+          auditCam.recent.set(v, now);
+          auditScan(v);
+        }
+      } catch (e) { /* frame not ready */ }
+      auditCam.timer = setTimeout(tick, 220);
+    };
+    tick();
+  }
+  function stopAuditCamera() {
+    clearTimeout(auditCam.timer);
+    if (auditCam.stream) for (const t of auditCam.stream.getTracks()) t.stop();
+    auditCam.stream = null;
+    const box = $('#au-video'); if (box) box.hidden = true;
+    const btn = $('#au-cam-btn'); if (btn) btn.setAttribute('aria-pressed', 'false');
+  }
+
   /* ---- Bulk edit ---- */
   function bulkEdit() {
     const ids = Array.from(inv.selection);
@@ -5277,6 +5779,7 @@
           ${row('Port labels on map wires', 'Interface names near each end of a link when zoomed in.', sw('pref-map-labels', prefs.mapLabels, 'Port labels on map wires'))}
           ${row('Additional uplinks on the map', 'Draw redundant uplinks and port-to-port links as dashed lines.', sw('pref-map-extras', prefs.mapExtras, 'Additional uplinks on the map'))}
           ${row('Animated traffic on the map', motionOK ? 'Small packets travel along uplinks.' : 'Off: your system asks for reduced motion.', sw('pref-packets', prefs.mapPackets, 'Animated traffic on the map'))}
+          ${row('Sounds while auditing', 'A short beep for each scan: high for found, low for a problem.', sw('pref-audit-sound', prefs.auditSound !== false, 'Sounds while auditing'))}
         </div>
       </section>
 
@@ -6208,6 +6711,23 @@
      ===================================================================== */
   const ACT = {
     'add-asset': () => openAssetForm(),
+    'audit-start': startAudit,
+    'audit-site': (el) => { auditUI.site = el.getAttribute('data-site') || ''; auditUI.location = ''; renderAudit(); const b = $('[data-act="audit-start"]'); if (b) { b.scrollIntoView({ block: 'center', behavior: motionOK ? 'smooth' : 'auto' }); b.focus(); } },
+    'audit-tab': (el) => { auditUI.tab = el.getAttribute('data-tab'); renderAudit(); },
+    'audit-tick': (el) => auditTick(el.getAttribute('data-id'), true),
+    'audit-untick': (el) => auditTick(el.getAttribute('data-id'), false),
+    'audit-cancel': cancelAudit,
+    'audit-finish': finishAudit,
+    'audit-export': exportAuditReport,
+    'audit-camera': toggleAuditCamera,
+    'audit-drop-unknown': (el) => { if (!audit) return; audit.unknown.splice(Number(el.getAttribute('data-i')), 1); saveAudit(); renderAudit(); },
+    'audit-add-unknown': (el) => {
+      if (!audit) return;
+      const code = el.hasAttribute('data-code') ? el.getAttribute('data-code') : (audit.unknown[Number(el.getAttribute('data-i'))] || {}).code;
+      if (!code) return;
+      const looksHost = /^[A-Za-z][A-Za-z0-9-]*-[A-Za-z0-9-]+$/.test(code) && /[A-Za-z]{2,}/.test(code);
+      openAssetForm(null, { preset: Object.assign({ location: audit.scope.location || '', lastAudited: C.todayISO() }, looksHost ? { hostname: code } : { assetTag: code }) });
+    },
     'import': startImport,
     'kpi': (el) => {
       const q = el.getAttribute('data-q') || '';
@@ -6338,6 +6858,7 @@
     const a = e.target.getAttribute && e.target.getAttribute('data-act');
     if (a === 'page-size') { prefs.pageSize = e.target.value === 'all' ? 'all' : Number(e.target.value); inv.page = 0; savePrefs(); renderInventoryResults(); }
     if (a === 'pref-packets') { prefs.mapPackets = e.target.checked; savePrefs(); }
+    if (a === 'pref-audit-sound') { prefs.auditSound = e.target.checked; savePrefs(); }
     if (a === 'pref-map-labels') { prefs.mapLabels = e.target.checked; savePrefs(); Map_.markDirty(); }
     if (a === 'pref-map-extras') { prefs.mapExtras = e.target.checked; savePrefs(); Map_.rebuild(false); }
   });
@@ -6404,7 +6925,7 @@
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }
