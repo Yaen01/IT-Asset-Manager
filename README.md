@@ -58,6 +58,9 @@ The first save asks for your name; it signs your log entries.
 - **Labels** – print QR asset labels for any selection on a label printer
   (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
   scanner and the Audit camera read it.
+- **Calendar** – export warranty ends, end-of-life and replacement dates,
+  due-back dates and licence renewals as an .ics file with reminders
+  (Export menu, dashboard or Licences page).
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.

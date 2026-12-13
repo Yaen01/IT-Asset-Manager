@@ -1485,7 +1485,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.13.000';
+  const VERSION = '2.14.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2941,6 +2941,78 @@
   }
 
   /* ---------------------------------------------------------------------
+     Calendar export (.ics): warranty ends, end of life, replacement dates,
+     due-back dates and licence renewals as all-day events
+     --------------------------------------------------------------------- */
+  const CAL_KINDS = {
+    warranty: { label: 'Warranty ends', prefix: 'Warranty ends' },
+    eol: { label: 'End of life', prefix: 'End of life' },
+    replace: { label: 'Replacement due (by age)', prefix: 'Replace' },
+    due: { label: 'Due back from a person', prefix: 'Due back' },
+    license: { label: 'Licence renewals and expiries', prefix: 'Licence' }
+  };
+  // o: { kinds: [...], now, horizonDays (0 = no limit), link: (asset) => url }
+  function calendarEvents(assets, licenses, o) {
+    o = o || {};
+    const kinds = new Set(o.kinds || Object.keys(CAL_KINDS));
+    const today = todayISO(o.now);
+    const until = o.horizonDays ? addDays(today, o.horizonDays) : '9999-12-31';
+    const out = [];
+    const push = (kind, key, date, summary, description, url) => {
+      if (!isValidDate(date) || date < today || date > until) return;
+      out.push({ uid: kind + '-' + lower(key).replace(/[^a-z0-9._-]+/g, '-') + '@it-asset-manager', kind, date, summary, description, url: url || '' });
+    };
+    for (const a of assets || []) {
+      if (!isActive(a)) continue;
+      const where = [a.location, getCategory(a.category).label].filter(Boolean).join(' · ');
+      const who = str(a.assignedTo).trim();
+      const desc = (extra) => [a.hostname + (a.assetTag ? ' (' + a.assetTag + ')' : ''), where, [a.manufacturer, a.model].filter(Boolean).join(' '), extra].filter(Boolean).join('\n');
+      const url = o.link ? o.link(a) : '';
+      if (kinds.has('warranty')) push('warranty', a.id, a.warrantyExpires, 'Warranty ends: ' + a.hostname, desc(a.vendor ? 'Vendor: ' + a.vendor : ''), url);
+      if (kinds.has('eol')) push('eol', a.id, a.eolDate, 'End of life: ' + a.hostname, desc(''), url);
+      if (kinds.has('replace')) { const r = replacementDue(a); if (r && r.source === 'age') push('replace', a.id, r.date, 'Replace: ' + a.hostname, desc('Bought ' + a.purchaseDate + ', expected life ' + r.life + ' years'), url); }
+      if (kinds.has('due') && who) push('due', a.id, a.dueBack, 'Due back: ' + a.hostname + ' from ' + who, desc('Checked out to ' + who), url);
+    }
+    if (kinds.has('license')) for (const l of licenses || []) {
+      const u = licenseUsage(l);
+      const word = l.kind === 'perpetual' ? 'Support ends' : 'Renews';
+      push('license', l.id, l.renews, word + ': ' + l.name, [l.vendor, u.used + (u.seats === null ? '' : ' of ' + u.seats) + ' seats used', l.cost ? 'Cost: ' + l.cost + (l.billing === 'once' ? '' : ' per ' + l.billing) : '', l.licenseKey ? 'Contract: ' + l.licenseKey : ''].filter(Boolean).join('\n'));
+    }
+    return out.sort((x, y) => x.date.localeCompare(y.date) || x.summary.localeCompare(y.summary));
+  }
+  const icsEscape = (v) => str(v).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  // RFC 5545 3.1: lines of at most 75 octets, continued with CRLF + space; never splits a UTF-8 character
+  function icsFold(line) {
+    const out = [];
+    let cur = '', bytes = 0;
+    for (const ch of line) {
+      const c = ch.codePointAt(0), n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+      if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+      cur += ch; bytes += n;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  }
+  const icsDate = (iso) => iso.replace(/-/g, '');
+  // o: { name, stampIso, reminderDays (0 = none) }
+  function buildIcs(events, o) {
+    o = o || {};
+    const stamp = str(o.stampIso || new Date().toISOString()).replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//IT Asset Manager//' + VERSION + '//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'X-WR-CALNAME:' + icsEscape(o.name || 'IT asset dates')];
+    for (const e of events) {
+      lines.push('BEGIN:VEVENT', 'UID:' + e.uid, 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + icsDate(e.date), 'DTEND;VALUE=DATE:' + icsDate(addDays(e.date, 1)),
+        'SUMMARY:' + icsEscape(e.summary), 'CATEGORIES:' + icsEscape(CAL_KINDS[e.kind] ? CAL_KINDS[e.kind].label : e.kind), 'TRANSP:TRANSPARENT');
+      if (e.description) lines.push('DESCRIPTION:' + icsEscape(e.description));
+      if (e.url) lines.push('URL:' + e.url);
+      if (o.reminderDays > 0) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(e.summary), 'TRIGGER:-P' + Math.round(o.reminderDays) + 'D', 'END:VALARM');
+      lines.push('END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    return lines.map(icsFold).join('\r\n') + '\r\n';
+  }
+
+  /* ---------------------------------------------------------------------
      Software licences and subscriptions (top-level "licenses" in the file):
      seats assigned to assets and/or people, cost, renewal date
      --------------------------------------------------------------------- */
@@ -3413,7 +3485,8 @@
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
     usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
     LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
-    licensesForAsset, mergeLicenses, diffLicenses, licenseHealth
+    licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
+    CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3485,6 +3558,7 @@
     printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
+    calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
     scan: 'M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M7 8v8M10 8v8M13 8v8M17 8v8',
@@ -4637,6 +4711,7 @@
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
       { title: 'Export change log (CSV)', icon: 'download', fn: exportLogCsv },
+      { title: 'Export dates to a calendar (.ics)…', sub: 'Warranty, end of life, replacement, due back, licence renewals', icon: 'calendar', fn: () => exportCalendar() },
       { title: 'Print inventory report', icon: 'printer', fn: printInventory },
       { title: 'Print asset labels (QR)…', sub: inv.selection.size ? plural(inv.selection.size, 'selected asset') : 'Every asset in the inventory list as filtered', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : (S.route === 'inventory' ? lastRows : S.assets).map((a) => a.id)) },
       { title: 'Toggle light / dark theme', icon: 'sun', fn: toggleTheme },
@@ -4853,7 +4928,8 @@
         ${multiSite ? html`<div class="card span-4"><div class="card-head"><h2 class="card-title">Assets by site</h2></div><div class="card-body">${siteBars}</div></div>` : ''}
         <div class="card span-7"><div class="card-head"><h2 class="card-title">Warranty expirations</h2><span class="card-sub">next 12 months, active assets</span>
           <button type="button" class="btn sm ghost" data-act="kpi" data-q="warranty:<365">View list</button></div><div class="card-body">${columns}</div></div>
-        <div class="card span-5"><div class="card-head"><h2 class="card-title">Coming up</h2><span class="card-sub">warranty and end of life, ≤ 90 days</span></div>
+        <div class="card span-5"><div class="card-head"><h2 class="card-title">Coming up</h2><span class="card-sub">warranty and end of life, ≤ 90 days</span>
+          <button type="button" class="btn sm ghost" data-act="export-ics" title="Export these and other dates to your calendar">${icon('calendar')} Calendar</button></div>
           <div class="card-body list-rows">${upcoming.length ? upcoming : html`<div class="empty">Nothing expiring in the next 90 days.</div>`}</div></div>
         <div class="card span-7"><div class="card-head"><h2 class="card-title">Replacement plan</h2><span class="card-sub">physical, active assets by year due</span>
           <button type="button" class="btn sm ghost" data-act="export-plan">${icon('download')} CSV</button></div><div class="card-body">${planCols}
@@ -5281,6 +5357,7 @@
       '-',
       { label: 'JSON backup (full file)', icon: 'file', fn: exportJson },
       { label: 'Change log (CSV)', icon: 'activity', fn: exportLogCsv },
+      { label: 'Calendar of dates (.ics)…', icon: 'calendar', fn: () => exportCalendar() },
       '-',
       { label: 'Print inventory report', icon: 'printer', fn: printInventory },
       { label: 'Labels: ' + (inv.selection.size ? inv.selection.size + ' selected' : lastRows.length + ' shown') + '…', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : lastRows.map((a) => a.id)), disabled: !lastRows.length && !inv.selection.size }
@@ -6391,6 +6468,7 @@
         <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="lic-search" placeholder="Find a licence, vendor, person or asset" aria-label="Find a licence" autocomplete="off" /></div>
           <div class="seg" role="group" aria-label="Show" id="lic-filter"></div><span class="grow"></span>
           <button type="button" class="btn sm" data-act="lic-export">${icon('download')} CSV</button>
+          <button type="button" class="btn sm" data-act="export-ics" data-kinds="license">${icon('calendar')} Calendar</button>
           <button type="button" class="btn sm primary" data-act="lic-add">${icon('plus')} Add licence</button></div>
         <div id="lic-list"></div></div>`);
       $('#lic-search', el).addEventListener('input', (e) => { lic.q = e.target.value; renderLicenses(); });
@@ -6487,6 +6565,45 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Calendar export (.ics) ---- */
+  function exportCalendar(preset) {
+    const c = Object.assign({ kinds: Object.keys(C.CAL_KINDS), reminder: 14, horizon: 730, links: true }, prefs.calendar || {}, preset || {});
+    const httpish = /^(https?|file):/.test(location.protocol);
+    const events = (kinds, horizon) => C.calendarEvents(S.assets, licenses(), { kinds, horizonDays: horizon, link: c.links && httpish ? appLink : null });
+    const counts = (horizon) => { const m = {}; for (const e of events(Object.keys(C.CAL_KINDS), horizon)) m[e.kind] = (m[e.kind] || 0) + 1; return m; };
+    const n = counts(c.horizon);
+    const m = openModal({ title: 'Export dates to a calendar', size: 'narrow', focus: '[data-ok]',
+      body: html`<div class="stack">
+        <p class="faint" style="margin:0;font-size:13px">Downloads an .ics file of upcoming dates. Import it into Outlook, Google Calendar or Apple Calendar; export again after changes, and events update in place rather than duplicating.</p>
+        <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px"><legend class="section-title" style="margin-bottom:6px">Include</legend>
+          ${Object.entries(C.CAL_KINDS).map(([k, v]) => html`<label class="switch" style="display:flex"><input type="checkbox" name="cal-kind" value="${k}" ${c.kinds.includes(k) ? raw('checked') : ''} /> <span>${v.label}</span><span class="grow"></span><span class="faint num" data-count="${k}">${n[k] || 0}</span></label>`)}
+        </fieldset>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+          <div class="field" style="flex:1;min-width:140px"><label for="cal-horizon">Dates within</label><select class="select" id="cal-horizon">
+            ${[[90, '3 months'], [365, '1 year'], [730, '2 years'], [1825, '5 years'], [0, 'Any time']].map(([v, l]) => html`<option value="${v}" ${c.horizon === v ? raw('selected') : ''}>${l}</option>`)}</select></div>
+          <div class="field" style="flex:1;min-width:140px"><label for="cal-reminder">Reminder</label><select class="select" id="cal-reminder">
+            ${[[0, 'None'], [1, '1 day before'], [7, '1 week before'], [14, '2 weeks before'], [30, '30 days before'], [60, '60 days before']].map(([v, l]) => html`<option value="${v}" ${c.reminder === v ? raw('selected') : ''}>${l}</option>`)}</select></div>
+        </div>
+        ${httpish ? html`<label class="switch"><input type="checkbox" id="cal-links" ${c.links ? raw('checked') : ''} /> <span>Link each event to the asset in this app</span></label>` : ''}
+        <p class="faint num" id="cal-total" style="margin:0;font-size:13px" aria-live="polite"></p></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('download')} Download .ics</button>`,
+      setup: (dlg, close) => {
+        const read = () => ({ kinds: $$('[name=cal-kind]:checked', dlg).map((x) => x.value), horizon: Number($('#cal-horizon', dlg).value), reminder: Number($('#cal-reminder', dlg).value), links: $('#cal-links', dlg) ? $('#cal-links', dlg).checked : c.links });
+        const upd = () => { const r = read(); const k = events(r.kinds, r.horizon).length; $('#cal-total', dlg).textContent = plural(k, 'event') + ' will be exported.'; const per = counts(r.horizon); for (const el of $$('[data-count]', dlg)) el.textContent = per[el.getAttribute('data-count')] || 0; $('[data-ok]', dlg).disabled = !k; };
+        dlg.addEventListener('change', upd);
+        upd();
+        $('[data-ok]', dlg).addEventListener('click', () => close(read()));
+      }
+    });
+    m.done.then((r) => {
+      if (!r) return;
+      prefs.calendar = r; savePrefs();
+      const list = C.calendarEvents(S.assets, licenses(), { kinds: r.kinds, horizonDays: r.horizon, link: r.links && httpish ? appLink : null });
+      downloadText('it-asset-dates-' + C.todayISO() + '.ics', C.buildIcs(list, { name: 'IT asset dates', reminderDays: r.reminder }), 'text/calendar;charset=utf-8');
+      toast('Downloaded ' + plural(list.length, 'calendar event') + '.', { tone: 'good' });
+    });
   }
 
   /* ---- Bulk edit ---- */
@@ -7927,6 +8044,7 @@
     'lic-edit': (el) => openLicenseForm(el.getAttribute('data-id')),
     'lic-filter': (el) => { lic.filter = el.getAttribute('data-v'); renderLicenses(); },
     'lic-export': exportLicensesCsv,
+    'export-ics': (el) => exportCalendar(el.getAttribute('data-kinds') ? { kinds: el.getAttribute('data-kinds').split(',') } : null),
     'lic-assign': (el) => assignLicenseTo(el.getAttribute('data-id')),
     'plan-bucket': (el) => {
       const b = C.replacementPlan(S.assets, Date.now(), 5).buckets[Number(el.getAttribute('data-k'))];

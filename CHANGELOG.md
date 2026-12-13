@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.14.000 (2026-12-13)
+
+- **Calendar export (.ics)**: download upcoming dates as all-day calendar
+  events for Outlook, Google Calendar or Apple Calendar
+  - Warranty ends, end of life, replacement due by age, due back from a
+    person, and licence renewals / end of support; choose which, how far
+    ahead (3 months to any time) and a reminder (1 to 60 days before)
+  - Events carry the asset's tag, location, make and model, and a link that
+    opens the asset in the app; licence events show seats used, cost and
+    contract number
+  - Event ids are stable, so importing a newer export updates events instead
+    of duplicating them
+  - Retired and disposed assets and past dates are left out
+  - From the Export menu, the command palette, the dashboard's "Coming up"
+    card and the Licences page (which preselects licence dates); the choices
+    are remembered
+- The file follows RFC 5545 (CRLF line endings, lines folded at 75 bytes
+  without splitting characters, escaped text)
+
 ## 2.13.000 (2026-12-13)
 
 - **Licences**: a new page (G then L) for software licences and subscriptions
