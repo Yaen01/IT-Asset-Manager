@@ -74,6 +74,9 @@ The first save asks for your name; it signs your log entries.
 - **Import** – CSV or JSON, merge or replace, with a preview. Columns the
   app does not recognise (or only guesses) are matched in a step that shows
   example values; unmatched data can go into notes. Layouts are remembered.
+- **Duplicates** – find assets that share a serial, MAC or asset tag and
+  merge them field by field; connections, licence seats and service history
+  move to the record you keep.
 - **Ownership** – set a default owner and every asset owned by someone else is
   marked on the map (dashed, hatched, lock chip with the owner's name), flagged
   in the inventory and details panel, and searchable with `is:external`.

@@ -3,6 +3,26 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.16.000 (2026-12-13)
+
+- **Find and merge duplicates**: assets that share a serial number, MAC
+  address or asset tag (typically the same device imported twice) are
+  grouped for review, from the dashboard's Data health card ("Merge
+  duplicates"), its duplicate warnings, or the command palette
+  - The merge dialog shows both records side by side, keeps the more complete
+    one by default (switchable), and asks only about fields where the two
+    really differ (case-only differences in serials and tags are not asked)
+  - Empty fields are filled from the other record; tags, ports and service
+    history are combined; the other record's notes are appended
+  - Uplinks, port connections and licence seats that pointed at the removed
+    record are moved to the kept one; a "due back" date stays with the
+    person it belongs to
+  - One undoable change; the change log keeps a copy of the removed record
+  - **Merge** also appears in the selection bar when exactly two assets are
+    selected
+- Placeholder serials and asset tags such as "N/A", "none" or "0000" are no
+  longer reported as duplicates
+
 ## 2.15.000 (2026-12-13)
 
 - **Service history**: log repairs, maintenance, upgrades, incidents and

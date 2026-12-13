@@ -435,6 +435,17 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Merge duplicates ---------- */
+    .mg-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mg-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; min-width: 0; }
+    .mg-card.on { border-color: var(--accent); background: var(--accent-soft); }
+    .mg-card input, .mg-opt input { margin-top: 3px; flex: none; }
+    .mg-table { display: grid; gap: 4px; }
+    .mg-row { display: grid; grid-template-columns: 150px 1fr 1fr; gap: 8px; align-items: stretch; }
+    .mg-label { font-size: 12.5px; color: var(--text-2); padding-top: 8px; }
+    .mg-opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+    .mg-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+    @media (max-width: 640px) { .mg-cards { grid-template-columns: 1fr; } .mg-row { grid-template-columns: 1fr 1fr; } .mg-label { grid-column: 1 / -1; padding: 4px 0 0; } }
     /* ---------- Service history ---------- */
     .svc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
     .svc-item { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; padding: 10px 4px; border-bottom: 1px solid var(--border); }
@@ -1492,7 +1503,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.15.000';
+  const VERSION = '2.16.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2180,8 +2191,8 @@
     };
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
-    dupes('serial', (a) => (a.serial ? [lower(a.serial)] : []));
-    dupes('asset tag', (a) => (a.assetTag ? [lower(a.assetTag)] : []));
+    dupes('serial', (a) => (a.serial && !isPlaceholderId(a.serial) ? [lower(a.serial.trim())] : []));
+    dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
     for (const a of assets) {
       if (a.ip && !isValidIpField(a.ip)) add('info', 'bad-ip', a.hostname + ': IP "' + a.ip + '" is not a valid address', [a.id]);
       if (a.mac && !normalizeMac(a.mac)) add('info', 'bad-mac', a.hostname + ': MAC "' + a.mac + '" is not valid', [a.id]);
@@ -2963,6 +2974,106 @@
   }
 
   /* ---------------------------------------------------------------------
+     Duplicates: find records of the same device (same serial, MAC or asset
+     tag) and merge them into one
+     --------------------------------------------------------------------- */
+  const isPlaceholderId = (k) => /^(n\/?a|none|unknown|-+|0+|tbd|tba|null|\?+)$/i.test(str(k).trim());
+  function duplicateGroups(assets) {
+    const parent = new Map(), reasons = new Map();
+    const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
+    const union = (x, y) => { const a = find(x), b = find(y); if (a !== b) parent.set(b, a); };
+    for (const a of assets) parent.set(lower(a.id), lower(a.id));
+    const keys = [['serial', (a) => lower(str(a.serial).trim())], ['MAC', (a) => (a.mac ? normalizeMac(a.mac) || lower(a.mac) : '')], ['asset tag', (a) => lower(str(a.assetTag).trim())]];
+    for (const [label, fn] of keys) {
+      const seen = new Map();
+      for (const a of assets) {
+        const k = fn(a);
+        if (!k || isPlaceholderId(k)) continue;
+        if (seen.has(k)) {
+          union(seen.get(k), lower(a.id));
+          const r = reasons.get(k + '|' + label) || { label, value: label === 'MAC' ? str(a.mac) : str(label === 'serial' ? a.serial : a.assetTag).trim(), ids: new Set([seen.get(k)]) };
+          r.ids.add(lower(a.id)); reasons.set(k + '|' + label, r);
+        } else seen.set(k, lower(a.id));
+      }
+    }
+    const groups = new Map(), byId = new Map(assets.map((a) => [lower(a.id), a]));
+    for (const a of assets) {
+      const root = find(lower(a.id));
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(a);
+    }
+    return Array.from(groups.entries()).filter(([, l]) => l.length > 1).map(([root, list]) => ({
+      ids: list.map((a) => a.id),
+      reasons: Array.from(reasons.values()).filter((r) => find(Array.from(r.ids)[0]) === root).map((r) => 'same ' + r.label + ' ' + r.value)
+    })).filter((g) => g.ids.every((id) => byId.has(lower(id)))).sort((x, y) => naturalCompare(byId.get(lower(x.ids[0])).hostname, byId.get(lower(y.ids[0])).hostname));
+  }
+  const MERGE_SKIP = ['id', 'createdAt', 'updatedAt', 'posX', 'posY', 'tags', 'interfaces', 'service', 'notes', 'secondaryUplink', 'dueBack']; // dueBack follows the assignee
+  const isBlank = (v) => v === undefined || v === null || (Array.isArray(v) ? !v.length : str(v).trim() === '');
+  // Which fields differ (to choose), which are filled from the other record
+  function mergePlan(keep, drop) {
+    const conflicts = [], filled = [];
+    for (const k of new Set(Object.keys(keep).concat(Object.keys(drop)))) {
+      if (MERGE_SKIP.includes(k)) continue;
+      const a = keep[k], b = drop[k];
+      if (isBlank(b)) continue;
+      if (isBlank(a)) { filled.push(k); continue; }
+      const same = typeof a === 'string' && typeof b === 'string' ? (k === 'mac' ? (normalizeMac(a) || lower(a)) === (normalizeMac(b) || lower(b)) : k === 'serial' || k === 'assetTag' ? lower(a.trim()) === lower(b.trim()) : a.trim() === b.trim()) : JSON.stringify(a) === JSON.stringify(b);
+      if (!same) conflicts.push(k);
+    }
+    return { conflicts, filled };
+  }
+  // choices: { field: 'drop' } takes the other record's value. Returns { assets, licenses, merged }
+  function mergeAssets(assets, licenses, keepId, dropId, choices) {
+    const keep = assets.find((a) => lower(a.id) === lower(keepId)), drop = assets.find((a) => lower(a.id) === lower(dropId));
+    if (!keep || !drop || keep === drop) throw new Error('Choose two different assets.');
+    choices = choices || {};
+    const m = clone(keep);
+    const plan = mergePlan(keep, drop);
+    for (const k of plan.filled) m[k] = clone(drop[k]);
+    for (const k of plan.conflicts) if (choices[k] === 'drop') m[k] = clone(drop[k]);
+    const loanFrom = !isBlank(keep.assignedTo) && choices.assignedTo !== 'drop' ? keep : !isBlank(drop.assignedTo) ? drop : keep;
+    if (str(loanFrom.dueBack)) m.dueBack = loanFrom.dueBack; else delete m.dueBack;
+    m.tags = normalizeTags((keep.tags || []).concat(drop.tags || []));
+    const ifNames = new Set((keep.interfaces || []).map((e) => lower(e.name)));
+    m.interfaces = (keep.interfaces || []).concat((drop.interfaces || []).filter((e) => !ifNames.has(lower(e.name))));
+    const svc = normalizeService((keep.service || []).concat(drop.service || []));
+    if (svc.length) m.service = svc; else delete m.service;
+    const kn = str(keep.notes).trim(), dn = str(drop.notes).trim();
+    if (dn && dn !== kn && !kn.includes(dn)) m.notes = (kn ? kn + '\n\n' : '') + 'Merged from ' + drop.hostname + ': ' + dn;
+    if (keep.createdAt && drop.createdAt && drop.createdAt < keep.createdAt) m.createdAt = drop.createdAt;
+    // Never uplink to itself
+    const self = new Set([lower(keep.id), lower(drop.id)]);
+    if (m.parentId && self.has(lower(m.parentId))) m.parentId = '';
+    const hostNow = m.hostname, oldHosts = new Set([lower(keep.hostname), lower(drop.hostname)]);
+    const fixUplinks = (v, own) => {
+      const out = [];
+      for (const t of str(v).split(',').map((x) => x.trim()).filter(Boolean)) {
+        const r = oldHosts.has(lower(t)) ? hostNow : t;
+        if (own && lower(r) === lower(hostNow)) continue;
+        if (!out.some((x) => lower(x) === lower(r))) out.push(r);
+      }
+      return out.join(', ');
+    };
+    m.additionalUplinks = fixUplinks(m.additionalUplinks, true);
+    m.interfaces = m.interfaces.filter((e) => !oldHosts.has(lower(e.peer)));
+    let repointed = 0;
+    const out = [];
+    for (const a of assets) {
+      if (a === drop) continue;
+      if (a === keep) { out.push(m); continue; }
+      let c = a;
+      const touch = () => { if (c === a) { c = clone(a); repointed++; } };
+      if (a.parentId && self.has(lower(a.parentId)) && a.parentId !== m.id) { touch(); c.parentId = m.id; }
+      if (str(a.additionalUplinks).split(',').some((t) => oldHosts.has(lower(t.trim())) && t.trim() !== hostNow)) { touch(); c.additionalUplinks = fixUplinks(a.additionalUplinks, false); }
+      if ((a.interfaces || []).some((e) => oldHosts.has(lower(e.peer)) && e.peer !== hostNow)) { touch(); c.interfaces = c.interfaces.map((e) => (oldHosts.has(lower(e.peer)) ? Object.assign({}, e, { peer: hostNow }) : e)); }
+      out.push(c);
+    }
+    const lic = (licenses || []).map((l) => (l.assets || []).some((x) => lower(x) === lower(drop.id))
+      ? Object.assign(clone(l), { assets: Array.from(new Set(l.assets.map((x) => (lower(x) === lower(drop.id) ? m.id : x)))) }) : l);
+    return { assets: out, licenses: lic, merged: m, repointed, plan };
+  }
+
+  /* ---------------------------------------------------------------------
      Service history: repairs, maintenance, upgrades per asset ("service"
      array on the asset). Records merge one by one, so two people logging
      work on the same asset never conflict.
@@ -3574,7 +3685,8 @@
     LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
     licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
-    SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService
+    SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
+    duplicateGroups, mergePlan, mergeAssets
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3647,6 +3759,7 @@
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    merge: 'M6 3v6a6 6 0 0 0 6 6h6M6 3a2 2 0 1 0 0 0zM18 15l-3-3M18 15l-3 3M6 21v-6',
     tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
@@ -4790,6 +4903,7 @@
       { title: 'Go to Dashboard', icon: 'dashboard', hint: 'G D', fn: () => go('dashboard') },
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
+      { title: 'Find duplicate assets…', sub: 'Same serial, MAC or asset tag; merge them', icon: 'merge', fn: duplicatesDialog },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
       { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
       { title: 'Go to People', sub: 'Who has what; overdue returns', icon: 'users', hint: 'G P', fn: () => go('people') },
@@ -5025,6 +5139,7 @@
           <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${lifeNote}${lifeExtra ? '; ' + lifeExtra : ''}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span></div><div class="card-body">${valueCard}</div></div>
         <div class="card span-7" id="card-health"><div class="card-head"><h2 class="card-title">Data health</h2><span class="card-sub">${plural(iss.length, 'issue')}</span>
+          ${iss.some((i) => /^duplicate-(serial|mac|asset-tag)$/.test(i.code)) ? html`<button type="button" class="btn sm ghost" data-act="find-duplicates">${icon('merge')} Merge duplicates</button>` : ''}
           ${iss.length > 8 ? html`<button type="button" class="btn sm ghost" data-act="all-issues">Show all</button>` : ''}</div>
           <div class="card-body list-rows">${healthRows.length ? healthRows : html`<div class="empty"><strong>All clear</strong>No loops, broken references, duplicates, or bad addresses.</div>`}</div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Recent activity</h2><button type="button" class="btn sm ghost" data-act="goto" data-route="activity">Open log</button></div>
@@ -5070,6 +5185,7 @@
     if (!i) return;
     if (i.licenseId) { go('licenses'); openLicenseForm(i.licenseId); return; }
     if (i.ids.length === 1) { openDrawer(i.ids[0]); return; }
+    if (/^duplicate-(serial|mac|asset-tag)$/.test(i.code)) { if (i.ids.length === 2) mergeDialog(i.ids, { reasons: [i.message.split(':')[0].replace(/^Duplicate/, 'same')], after: duplicatesDialog }); else duplicatesDialog(); return; }
     inv.ids = new Set(i.ids.map(C.lower));
     inv.idsLabel = i.message.length > 50 ? i.message.slice(0, 48) + '…' : i.message;
     inv.page = 0;
@@ -5363,6 +5479,7 @@
       <button type="button" class="btn sm" data-act="bulk-edit">${icon('edit')} Edit fields</button>
       <button type="button" class="btn sm" data-act="bulk-audit">${icon('check')} Mark audited</button>
       <button type="button" class="btn sm" data-act="bulk-labels">${icon('qr')} Labels</button>
+      ${nSel === 2 ? html`<button type="button" class="btn sm" data-act="bulk-merge" title="Combine the two selected records into one">${icon('merge')} Merge</button>` : ''}
       <button type="button" class="btn sm" data-act="bulk-service" title="Log the same work on every selected asset, e.g. a firmware upgrade">${icon('tool')} Log service</button>
       <button type="button" class="btn sm" data-act="bulk-assign" aria-haspopup="menu">${icon('user')} Assign</button>
       <button type="button" class="btn sm" data-act="export-selected">${icon('download')} Export CSV</button>
@@ -6661,6 +6778,86 @@
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
   }
+
+  /* ---- Duplicates: review and merge ---- */
+  const dupDisplay = (a, k) => {
+    if (k === 'category') return C.getCategory(a.category).label;
+    if (k === 'status') return C.getStatus(a.status).label;
+    if (k === 'lifecycle') return a.lifecycle ? C.getLifecycle(a.lifecycle).label : '';
+    if (k === 'parentId') { const p = findAsset(a.parentId); return p ? p.hostname : C.str(a.parentId); }
+    return typeof a[k] === 'string' ? a[k] : JSON.stringify(a[k]);
+  };
+  function duplicatesDialog() {
+    const groups = memoized('dupgroups', () => C.duplicateGroups(S.assets));
+    const m = openModal({ title: 'Possible duplicates', size: 'wide',
+      body: groups.length ? html`<p class="faint" style="margin:0 0 12px;font-size:13px">Assets that share a serial number, MAC address or asset tag are probably the same device recorded twice (often after an import). Review each group and merge the records into one.</p>
+        <div class="list-rows dup-list">${groups.map((g, i) => html`<div class="list-row" style="cursor:default">
+          <span class="grow" style="min-width:0"><span class="mono" style="font-weight:600">${g.ids.map((id) => (findAsset(id) || {}).hostname).join(' · ')}</span>
+            <span class="faint" style="display:block;font-size:12.5px">${g.reasons.join(', ')}</span></span>
+          <button type="button" class="btn sm" data-review="${i}">${icon('merge')} Review${g.ids.length > 2 ? ' (' + g.ids.length + ')' : ''}</button></div>`)}</div>`
+        : html`<div class="empty">${icon('check')}<br><strong>No duplicates found.</strong><br>No two assets share a serial number, MAC address or asset tag.</div>`,
+      foot: html`<button type="button" class="btn" data-close>Close</button>`,
+      setup: (dlg, close) => dlg.addEventListener('click', (e) => { const b = e.target.closest('[data-review]'); if (b) close({ group: groups[Number(b.getAttribute('data-review'))] }); })
+    });
+    m.done.then((r) => { if (r && r.group) mergeDialog(r.group.ids.slice(0, 2), { reasons: r.group.reasons, after: duplicatesDialog }); });
+  }
+
+  function mergeDialog(ids, opts) {
+    opts = opts || {};
+    const pair = ids.map(findAsset).filter(Boolean);
+    if (pair.length !== 2) { toast('Select exactly two assets to merge.', { tone: 'warn' }); return; }
+    // Keep the record with more filled-in fields (ties: the older one)
+    const filledCount = (a) => Object.keys(a).filter((k) => !isBlankVal(a[k])).length + (a.service || []).length;
+    let keepIdx = filledCount(pair[1]) > filledCount(pair[0]) || (filledCount(pair[1]) === filledCount(pair[0]) && C.str(pair[1].createdAt) && C.str(pair[1].createdAt) < C.str(pair[0].createdAt || '9')) ? 1 : 0;
+    const choices = {};
+    const m = openModal({ title: 'Merge duplicate assets', size: 'wide', focus: '[data-ok]',
+      body: html`<div id="mg-body"></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('merge')} Merge</button>`,
+      setup: (dlg, close) => {
+        const draw = () => {
+          const keep = pair[keepIdx], drop = pair[1 - keepIdx];
+          const plan = C.mergePlan(keep, drop);
+          const res = C.mergeAssets(S.assets, licenses(), keep.id, drop.id, choices);
+          const extras = [plan.filled.length ? (plan.filled.length <= 3 ? plan.filled.map(C.fieldLabel).join(', ') : plural(plan.filled.length, 'empty field')) + ' filled in from ' + drop.hostname : '',
+            (drop.service || []).length ? plural(drop.service.length, 'service record') + ' moved' : '',
+            (drop.tags || []).length ? 'tags combined' : '', C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim() ? 'notes appended' : '',
+            res.repointed ? plural(res.repointed, 'connected asset') + ' re-pointed' : '',
+            licenses().some((l) => l.assets.some((x) => C.lower(x) === C.lower(drop.id))) ? 'licence seats moved' : ''].filter(Boolean);
+          setHTML($('#mg-body', dlg), html`
+            ${opts.reasons && opts.reasons.length ? html`<p class="faint" style="margin:0 0 10px;font-size:13px">Matched on ${opts.reasons.join(', ')}.</p>` : ''}
+            <fieldset class="mg-keep" style="border:0;padding:0;margin:0 0 14px"><legend class="section-title">Keep which record?</legend>
+              <div class="mg-cards">${pair.map((a, i) => html`<label class="mg-card ${i === keepIdx ? 'on' : ''}"><input type="radio" name="mg-keep" value="${i}" ${i === keepIdx ? raw('checked') : ''} />
+                <span><span class="mono" style="font-weight:650">${a.hostname}</span><span class="faint" style="display:block;font-size:12px">${[C.getCategory(a.category).label, a.assetTag, a.serial, a.location].filter(Boolean).join(' · ')}</span>
+                <span class="faint" style="display:block;font-size:12px">${i === keepIdx ? 'Kept' : 'Removed after merging'}${a.createdAt ? ' · added ' + fmtDate(a.createdAt.slice(0, 10)) : ''}</span></span></label>`)}</div></fieldset>
+            ${plan.conflicts.length ? html`<div class="section-title">Different values: choose for each field</div>
+              <div class="mg-table" role="table" aria-label="Conflicting fields">${plan.conflicts.map((k) => html`<div class="mg-row" role="row">
+                <span class="mg-label" role="rowheader">${C.fieldLabel(k)}</span>
+                ${[['keep', keep], ['drop', drop]].map(([side, a]) => html`<label class="mg-opt ${(choices[k] || 'keep') === side ? 'on' : ''}" role="cell"><input type="radio" name="mg-${k}" value="${side}" data-field="${k}" ${(choices[k] || 'keep') === side ? raw('checked') : ''} /><span class="${C.FIELD_BY_KEY[k] && C.FIELD_BY_KEY[k].mono ? 'mono' : ''}">${dupDisplay(a, k)}</span></label>`)}</div>`)}</div>`
+              : html`<p style="margin:0 0 6px">No conflicting values: the records combine cleanly.</p>`}
+            ${extras.length ? html`<p class="faint" style="margin:12px 0 0;font-size:13px">Also: ${extras.join(' · ')}.</p>` : ''}
+            <p class="faint" style="margin:6px 0 0;font-size:13px">${drop.hostname} is deleted. Undo is available until you save, and the change log keeps a copy.</p>`);
+        };
+        dlg.addEventListener('change', (e) => {
+          const t = e.target;
+          if (t.name === 'mg-keep') { keepIdx = Number(t.value); for (const k of Object.keys(choices)) delete choices[k]; }
+          else if (t.dataset.field) choices[t.dataset.field] = t.value;
+          draw();
+        });
+        draw();
+        $('[data-ok]', dlg).addEventListener('click', () => close('ok'));
+      }
+    });
+    m.done.then((r) => {
+      if (r !== 'ok') return;
+      const keep = pair[keepIdx], drop = pair[1 - keepIdx];
+      const res = C.mergeAssets(S.assets, licenses(), keep.id, drop.id, choices);
+      commit('Merged ' + drop.hostname + ' into ' + res.merged.hostname, () => { S.assets = res.assets; S.doc.licenses = res.licenses; }, { context: 'Merged duplicate ' + drop.hostname + ' into ' + res.merged.hostname });
+      for (const id of [keep.id, drop.id]) inv.selection.delete(id);
+      if (S.drawerId && C.lower(S.drawerId) === C.lower(drop.id)) openDrawer(res.merged.id);
+      if (opts.after && C.duplicateGroups(S.assets).length) setTimeout(opts.after, 250);
+    });
+  }
+  const isBlankVal = (v) => v === undefined || v === null || (Array.isArray(v) ? !v.length : C.str(v).trim() === '');
 
   /* ---- Service history (repairs, maintenance, upgrades) ---- */
   function drawerService(a) {
@@ -8206,6 +8403,8 @@
     'lic-export': exportLicensesCsv,
     'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
     'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'bulk-merge': () => mergeDialog(Array.from(inv.selection)),
+    'find-duplicates': duplicatesDialog,
     'bulk-service': () => serviceDialog(Array.from(inv.selection)),
     'export-ics': (el) => exportCalendar(el.getAttribute('data-kinds') ? { kinds: el.getAttribute('data-kinds').split(',') } : null),
     'lic-assign': (el) => assignLicenseTo(el.getAttribute('data-id')),
@@ -8440,7 +8639,7 @@
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, Map: Map_ };
 })();
 </script>
 </body>
