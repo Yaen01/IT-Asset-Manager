@@ -419,8 +419,23 @@
     .au-opt input { margin-top: 1px; }
     .au-opt input:disabled + span { opacity: 0.5; }
     .nav-item .au-badge { background: var(--accent-soft); color: var(--text); }
+    .nav-item #nav-overdue { background: #c62828; color: #fff; } /* fixed red: white digits at 5.6:1 in both themes */
     @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
 
+
+    /* ---------- People ---------- */
+    .people-wrap { display: grid; gap: 14px; }
+    .people-wrap .stat-pills { margin: 0; }
+    .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+    .person-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .person-head .avatar { width: 34px; height: 34px; font-size: 13px; }
+    .person-name { font-weight: 650; font-size: 14.5px; }
+    .person-assets { padding: 4px 14px 8px; }
+    .person-asset { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .person-asset:last-child { border-bottom: 0; }
+    .chip-btn { cursor: pointer; border: 1px solid var(--border-strong); font: inherit; font-size: 12px; height: 28px; padding: 0 10px; }
+    .chip-btn:hover { background: var(--hover); }
+    @media (max-width: 520px) { .people-grid { grid-template-columns: 1fr; } }
     /* ---------- Labels ---------- */
     .field-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
     .radio-cards.one-col { grid-template-columns: 1fr; margin-bottom: 0; }
@@ -934,6 +949,7 @@
         <button type="button" class="nav-item" data-route="dashboard" title="Dashboard (G then D)"><svg class="i i-lg" data-icon="dashboard"></svg><span class="nav-text">Dashboard</span></button>
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
+        <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
         <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
         <button type="button" class="nav-item" data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
         <button type="button" class="nav-item" data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
@@ -980,6 +996,7 @@
             </div>
           </div>
         </section>
+        <section class="view" id="view-people" aria-labelledby="view-title"></section>
         <section class="view" id="view-audit" aria-labelledby="view-title"></section>
         <section class="view" id="view-activity" aria-labelledby="view-title"></section>
         <section class="view" id="view-settings" aria-labelledby="view-title"></section>
@@ -1431,7 +1448,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.08.000';
+  const VERSION = '2.09.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1522,6 +1539,7 @@
     { key: 'manufacturer',      label: 'Manufacturer',          group: 'hardware',  csv: 'Manufacturer', aliases: ['manufacturer', 'make', 'brand'] },
     { key: 'model',             label: 'Model',                 group: 'hardware',  csv: 'Model', aliases: ['model', 'model number'] },
     { key: 'assignedTo',        label: 'Assigned to',           group: 'location',  csv: 'Assigned To', aliases: ['assigned to', 'assignee', 'user', 'custodian'] },
+    { key: 'dueBack',           label: 'Due back',              group: 'location',  csv: 'Due Back', aliases: ['due back', 'due date', 'return date', 'loan due'], type: 'date' },
     { key: 'vendor',            label: 'Vendor',                group: 'lifecycle', csv: 'Vendor', aliases: ['vendor', 'supplier', 'reseller'] },
     { key: 'purchaseDate',      label: 'Purchase date',         group: 'lifecycle', csv: 'Purchase Date', aliases: ['purchase date', 'purchased', 'acquired'], type: 'date' },
     { key: 'purchaseCost',      label: 'Purchase cost',         group: 'lifecycle', csv: 'Purchase Cost', aliases: ['purchase cost', 'cost', 'price'], type: 'money' },
@@ -1542,7 +1560,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
+    'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'];
 
@@ -2135,6 +2153,8 @@
         const e = daysUntil(a.eolDate, now);
         if (e !== null && e < 0) add('warning', 'eol', a.hostname + ': past end of life (' + a.eolDate + ')', [a.id]);
       }
+      const due = str(a.assignedTo).trim() ? daysUntil(a.dueBack, now) : null;
+      if (due !== null && due < 0) add('warning', 'overdue', a.hostname + ': ' + a.assignedTo + ' was due to return it ' + a.dueBack, [a.id]);
     }
     const rank = { critical: 0, warning: 1, info: 2 };
     issues.sort((x, y) => rank[x.severity] - rank[y.severity]);
@@ -2167,7 +2187,7 @@
       const neg = m[1] === '-';
       let field = m[2] ? m[2].toLowerCase() : '';
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
-      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited'].includes(field)) {
+      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2212,8 +2232,20 @@
       if (v === 'active') return isActive(a);
       if (v === 'orphan') return !a.parentId && !ctx.idx.kids(a.id).length;
       if (v === 'unassigned') return !str(a.assignedTo).trim();
+      if (v === 'assigned' || v === 'checkedout' || v === 'out') return !!str(a.assignedTo).trim();
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
+      return false;
+    }
+    if (t.field === 'due') {
+      const d = str(a.assignedTo).trim() ? daysUntil(a.dueBack, ctx.now) : null;
+      if (v === 'none') return !!str(a.assignedTo).trim() && d === null;
+      if (d === null) return false;
+      if (v === 'overdue' || v === 'late' || v === 'passed') return d < 0;
+      if (v === 'soon' || v === 'week') return d >= 0 && d <= 7;
+      if (v === 'today') return d === 0;
+      const m = /^([<>])=?(\d+)$/.exec(v);
+      if (m) return m[1] === '<' ? d <= +m[2] : d > +m[2];
       return false;
     }
     if (t.field === 'audited') {
@@ -2535,7 +2567,7 @@
   }
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
-    'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'manufacturer', 'model', 'os', 'specs',
+    'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
     'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
@@ -2809,10 +2841,32 @@
     mk('UPS-HQ-01', 'power', { ip: '10.1.0.50', parentId: core.id, location: 'HQ Server Room Rack A', manufacturer: 'APC', model: 'Smart-UPS SRT 3kVA', owner: 'Network Team', purchaseDate: d(-1900), purchaseCost: '2300', warrantyExpires: d(-35), eolDate: d(-20), notes: 'Fictional demo asset. Past end of life and out of warranty; replacement due.' });
     mk('WAP-HQ-F1-01', 'access_point', { ip: '10.1.11.21', parentId: f1.id, location: 'HQ Floor 1 Open Office', manufacturer: 'Juniper Mist', model: 'AP45', owner: 'Network Team', purchaseDate: d(-400), warrantyExpires: d(700) });
     mk('LT-HQ-101', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'A. Rivera', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
-    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
+    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), tags: ['loaner'], purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
     mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, extra: {} };
+  }
+
+  /* ---------------------------------------------------------------------
+     People: who holds which assets (assignedTo), with loan due dates
+     --------------------------------------------------------------------- */
+  function peopleSummary(assets, now) {
+    const map = new Map();
+    for (const a of assets) {
+      const name = str(a.assignedTo).trim();
+      if (!name) continue;
+      const k = lower(name);
+      if (!map.has(k)) map.set(k, { name, assets: [], overdue: 0, dueSoon: 0, nextDue: null });
+      const p = map.get(k);
+      p.assets.push(a);
+      const d = daysUntil(a.dueBack, now);
+      if (d !== null) {
+        if (d < 0) p.overdue++; else if (d <= 7) p.dueSoon++;
+        if (p.nextDue === null || d < p.nextDue) p.nextDue = d;
+      }
+    }
+    for (const p of map.values()) p.assets.sort((x, y) => naturalCompare(x.hostname, y.hostname));
+    return Array.from(map.values()).sort((x, y) => (y.overdue - x.overdue) || naturalCompare(x.name, y.name));
   }
 
   /* ---------------------------------------------------------------------
@@ -3093,7 +3147,7 @@
     merge3, mergeScalar, assetEqual,
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
-    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath
+    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -4057,7 +4111,7 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
@@ -4081,6 +4135,7 @@
     if (S.route === 'dashboard') renderDashboard();
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
+    else if (S.route === 'people') renderPeople();
     else if (S.route === 'audit') renderAudit();
     else if (S.route === 'activity') renderActivity();
     else if (S.route === 'settings') renderSettings();
@@ -4104,6 +4159,7 @@
     $('#btn-undo').disabled = !S.undo.length;
     $('#btn-redo').disabled = !S.redo.length;
     updateAuditBadge();
+    updateOverdueBadge();
   }
 
   let reportedDirty = null;
@@ -4290,6 +4346,7 @@
       { title: 'Go to Dashboard', icon: 'dashboard', hint: 'G D', fn: () => go('dashboard') },
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
+      { title: 'Go to People', sub: 'Who has what; overdue returns', icon: 'users', hint: 'G P', fn: () => go('people') },
       { title: audit ? 'Continue audit' : 'Start an audit (stocktake)', sub: audit ? auditScopeLabel(audit.scope) : 'Scan labels room by room; see missing and misplaced assets', icon: 'scan', hint: 'G U', fn: () => go('audit') },
       { title: 'Go to Activity', icon: 'activity', hint: 'G A', fn: () => go('activity') },
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
@@ -4377,7 +4434,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / U / A / S', 'Go to Dashboard, Inventory, Map, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / P / U / A / S', 'Go to Dashboard, Inventory, Map, People, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -4386,7 +4443,7 @@
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
-      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'],
+      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['due:overdue  due:soon  is:assigned', 'Loans past their due date, due within a week, checked out to anyone'],
       ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
@@ -4724,6 +4781,7 @@
       <button type="button" class="btn sm" data-act="bulk-edit">${icon('edit')} Edit fields</button>
       <button type="button" class="btn sm" data-act="bulk-audit">${icon('check')} Mark audited</button>
       <button type="button" class="btn sm" data-act="bulk-labels">${icon('qr')} Labels</button>
+      <button type="button" class="btn sm" data-act="bulk-assign" aria-haspopup="menu">${icon('user')} Assign</button>
       <button type="button" class="btn sm" data-act="export-selected">${icon('download')} Export CSV</button>
       <button type="button" class="btn sm danger" data-act="bulk-delete">${icon('trash')} Delete</button>
       <button type="button" class="btn sm ghost icon" data-act="clear-selection" aria-label="Clear selection">${icon('x')}</button>` : '');
@@ -4870,6 +4928,8 @@
         <div class="drawer-actions">
           <button type="button" class="btn sm primary" data-act="edit-asset" data-id="${a.id}">${icon('edit')} Edit</button>
           <button type="button" class="btn sm" data-act="show-on-map" data-id="${a.id}">${icon('target')} Map</button>
+          ${C.str(a.assignedTo).trim() ? html`<button type="button" class="btn sm" data-act="checkin" data-id="${a.id}" title="${'Return from ' + a.assignedTo}">${icon('check')} Check in</button>`
+            : C.getCategory(a.category).virtual ? '' : html`<button type="button" class="btn sm" data-act="checkout" data-id="${a.id}" title="Assign to a person, optionally with a due date">${icon('user')} Check out</button>`}
           <button type="button" class="btn sm" data-act="audit" data-id="${a.id}" title="Set Last audited to today">${icon('check')} Audited</button>
           <button type="button" class="btn sm" data-act="asset-menu" data-id="${a.id}" aria-haspopup="menu" aria-label="More actions">${icon('more')}</button>
         </div>
@@ -4894,6 +4954,7 @@
           const dd = C.daysUntil(a[k], Date.now());
           return html`${fmtDate(a[k])} <span class="badge ${dd < 0 ? 'tone-critical' : dd <= 90 ? 'tone-warning' : ''}">${dd < 0 ? 'ended ' + relDays(dd) : relDays(dd)}</span>`;
         }
+        case 'dueBack': return a.dueBack ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '';
         case 'purchaseDate': case 'lastAudited': return a[k] ? fmtDate(a[k]) + (k === 'lastAudited' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
@@ -4901,7 +4962,7 @@
       }
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks']],
-      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo']],
+      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited']]];
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
@@ -5019,7 +5080,7 @@
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
     ['Network', [['ip', 1], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1]]],
-    ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1]]],
+    ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
     ['Notes', [['notes', 2]]]
   ];
@@ -5137,7 +5198,7 @@
           out.parentId = pa ? pa.id : ph ? '\u0000' + ph : '';
           out.additionalUplinks = C.str(out.additionalUplinks).split(',').map((s) => s.trim()).filter(Boolean).join(', ');
           if (out.mac && C.normalizeMac(out.mac)) out.mac = C.normalizeMac(out.mac);
-          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited']) out[k] = C.normalizeDateInput(out[k]);
+          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited', 'dueBack']) out[k] = C.normalizeDateInput(out[k]);
           if (!out.id) out.id = '\u0000new';
           return out;
         };
@@ -5702,6 +5763,167 @@
     const a = findAsset(id);
     go('inventory');
     if (a) openDrawer(a.id); else toast('No asset with ID ' + id + ' in this inventory.', { tone: 'warn' });
+  }
+
+  /* ---------------------------------------------------------------------
+     Check out / check in, and the People page (who holds what)
+     --------------------------------------------------------------------- */
+  const knownPeople = () => uniqueValues('assignedTo', 500);
+  const knownLocations = () => uniqueValues('location', 500);
+  function dueBadge(a) {
+    if (!a.dueBack || !C.str(a.assignedTo).trim()) return '';
+    const d = C.daysUntil(a.dueBack, Date.now());
+    if (d === null) return '';
+    return html`<span class="badge ${d < 0 ? 'tone-critical' : d <= 7 ? 'tone-warning' : ''}" title="Due back ${fmtDate(a.dueBack)}">${d < 0 ? (-d) + ' d overdue' : d === 0 ? 'due today' : 'due ' + relDays(d)}</span>`;
+  }
+
+  async function checkOut(ids) {
+    const list = ids.map(findAsset).filter(Boolean);
+    if (!list.length) return;
+    const one = list.length === 1 ? list[0] : null;
+    const taken = list.filter((a) => C.str(a.assignedTo).trim());
+    const today = C.todayISO();
+    const quick = [['', 'No due date'], [7, '1 week'], [14, '2 weeks'], [30, '1 month'], [90, '3 months']];
+    const m = openModal({ title: one ? 'Check out ' + one.hostname : 'Check out ' + plural(list.length, 'asset'), size: 'narrow', focus: '#co-to',
+      body: html`
+        ${taken.length ? html`<div class="notice-bar show warn" style="border-radius:8px;margin-bottom:12px;display:block">${taken.length === 1 ? html`<b class="mono">${taken[0].hostname}</b> is with ${taken[0].assignedTo}; checking it out reassigns it.` : plural(taken.length, 'asset') + ' are already assigned; checking out reassigns them.'}</div>` : ''}
+        <div class="stack" style="gap:14px"><div class="field"><label for="co-to">Assign to <span class="req">*</span></label>
+          <input class="input" id="co-to" list="dl-people" autocomplete="off" maxlength="80" placeholder="Person, team or desk" required />
+          <datalist id="dl-people">${knownPeople().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
+        <div class="field"><label for="co-due">Due back <span class="faint">(for loans)</span></label>
+          <input class="input" type="date" id="co-due" min="${today}" />
+          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${quick.map(([n, l]) => html`<button type="button" class="chip chip-btn" data-days="${n}">${l}</button>`)}</div></div>
+        <div class="field"><label for="co-loc">Location <span class="faint">(optional)</span></label>
+          <input class="input" id="co-loc" list="dl-locs" autocomplete="off" maxlength="120" placeholder="${one ? one.location || 'Keep as it is' : 'Keep as it is'}" />
+          <datalist id="dl-locs">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
+        </div><p class="faint" style="font-size:12.5px;margin:14px 0 0">${plural(list.length, 'asset')} will be marked Deployed. The change log records who has ${list.length === 1 ? 'it' : 'them'} and when.</p>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('user')} Check out</button>`,
+      setup: (dlg, close) => {
+        $('#co-to', dlg).addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
+        dlg.addEventListener('click', (e) => {
+          const c = e.target.closest('[data-days]');
+          if (c) { const n = c.getAttribute('data-days'); $('#co-due', dlg).value = n ? C.addDays(today, Number(n)) : ''; }
+        });
+        const go = (e) => {
+          e.preventDefault();
+          const to = $('#co-to', dlg).value.trim();
+          if (!to) { $('#co-to', dlg).setAttribute('aria-invalid', 'true'); $('#co-to', dlg).focus(); return; }
+          close({ to, due: $('#co-due', dlg).value, loc: $('#co-loc', dlg).value.trim() });
+        };
+        $('form', dlg).addEventListener('submit', go);
+        $('[data-ok]', dlg).addEventListener('click', go);
+      }
+    });
+    const r = await m.done;
+    if (!r) return;
+    const set = new Set(list.map((a) => C.lower(a.id)));
+    const label = (one ? one.hostname : plural(list.length, 'asset')) + ' checked out to ' + r.to + (r.due ? ' until ' + fmtDate(r.due) : '');
+    commit(label, () => {
+      S.assets = S.assets.map((a) => {
+        if (!set.has(C.lower(a.id))) return a;
+        const c = C.clone(a);
+        c.assignedTo = r.to; c.dueBack = r.due || '';
+        if (r.loc) c.location = r.loc;
+        const lc = C.effectiveLifecycle(c);
+        if (lc === 'in_stock' || lc === 'planned' || lc === 'in_repair') c.lifecycle = '';
+        return c;
+      });
+    }, { layout: !!r.loc, context: 'Check-out to ' + r.to });
+  }
+
+  async function checkIn(ids) {
+    const list = ids.map(findAsset).filter((a) => a && C.str(a.assignedTo).trim());
+    if (!list.length) { toast('Nothing to check in: those assets are not assigned to anyone.'); return; }
+    const one = list.length === 1 ? list[0] : null;
+    const who = Array.from(new Set(list.map((a) => a.assignedTo.trim())));
+    const m = openModal({ title: one ? 'Check in ' + one.hostname : 'Check in ' + plural(list.length, 'asset'), size: 'narrow', focus: '#ci-loc',
+      body: html`<p style="margin-top:0">${one ? html`Returned by <b>${one.assignedTo}</b>${one.dueBack ? html` ${dueBadge(one)}` : ''}.` : html`Returned by ${who.length === 1 ? html`<b>${who[0]}</b>` : plural(who.length, 'person', 'people')}.`}</p>
+        <div class="stack" style="gap:14px"><div class="field"><label for="ci-state">Now</label><select class="select" id="ci-state">
+          <option value="in_stock">In stock, ready to hand out again</option><option value="in_repair">In repair</option><option value="retired">Retired</option><option value="keep">Keep the lifecycle as it is</option></select></div>
+        <div class="field"><label for="ci-loc">Stored at <span class="faint">(optional)</span></label>
+          <input class="input" id="ci-loc" list="dl-locs-ci" autocomplete="off" maxlength="120" value="${prefs.checkinLocation || ''}" placeholder="e.g. HQ IT store room" />
+          <datalist id="dl-locs-ci">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('check')} Check in</button>`,
+      setup: (dlg, close) => {
+        const go = (e) => { e.preventDefault(); close({ state: $('#ci-state', dlg).value, loc: $('#ci-loc', dlg).value.trim() }); };
+        $('form', dlg).addEventListener('submit', go);
+        $('[data-ok]', dlg).addEventListener('click', go);
+      }
+    });
+    const r = await m.done;
+    if (!r) return;
+    if (r.loc) { prefs.checkinLocation = r.loc; savePrefs(); }
+    const set = new Set(list.map((a) => C.lower(a.id)));
+    const label = (one ? one.hostname : plural(list.length, 'asset')) + ' checked in from ' + (who.length === 1 ? who[0] : plural(who.length, 'person', 'people'));
+    commit(label, () => {
+      S.assets = S.assets.map((a) => {
+        if (!set.has(C.lower(a.id))) return a;
+        const c = C.clone(a);
+        c.assignedTo = ''; c.dueBack = '';
+        if (r.state !== 'keep') c.lifecycle = r.state;
+        if (r.loc) c.location = r.loc;
+        return c;
+      });
+    }, { layout: !!r.loc, context: 'Check-in from ' + who.join(', ') });
+  }
+
+  function updateOverdueBadge() {
+    const ob = $('#nav-overdue');
+    if (!ob) return;
+    const od = S.loaded ? memoized('overdue', () => S.assets.filter((a) => C.str(a.assignedTo).trim() && (C.daysUntil(a.dueBack, Date.now()) ?? 0) < 0).length) : 0;
+    ob.hidden = !od; ob.textContent = String(od); ob.title = plural(od, 'overdue return');
+  }
+  const ppl = { q: '', filter: 'all' };
+  function renderPeople() {
+    const el = $('#view-people');
+    if (!S.loaded) return;
+    const now = Date.now();
+    const all = C.peopleSummary(S.assets, now);
+    const out = all.reduce((n, p) => n + p.assets.length, 0);
+    const overdue = all.reduce((n, p) => n + p.overdue, 0);
+    const soon = all.reduce((n, p) => n + p.dueSoon, 0);
+    const q = C.lower(ppl.q.trim());
+    const shown = all.filter((p) => (!q || C.lower(p.name).includes(q) || p.assets.some((a) => C.lower(a.hostname).includes(q) || C.lower(a.assetTag).includes(q)))
+      && (ppl.filter === 'all' || (ppl.filter === 'overdue' ? p.overdue : p.dueSoon || p.overdue)));
+    const inStock = S.assets.filter((a) => C.effectiveLifecycle(a) === 'in_stock' && !C.str(a.assignedTo).trim()).length;
+    if (!$('#ppl-search', el)) {
+      setHTML(el, html`<div class="people-wrap">
+        <div class="stat-pills" id="ppl-stats"></div>
+        <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="ppl-search" placeholder="Find a person or an asset they hold" aria-label="Find a person" autocomplete="off" /></div>
+          <div class="seg" role="group" aria-label="Show" id="ppl-filter"></div><span class="grow"></span>
+          <button type="button" class="btn sm" data-act="ppl-export">${icon('download')} CSV</button></div>
+        <div id="ppl-list"></div></div>`);
+      $('#ppl-search', el).addEventListener('input', (e) => { ppl.q = e.target.value; renderPeople(); });
+    }
+    setHTML($('#ppl-stats', el), html`
+      <button type="button" class="stat-pill" data-act="kpi" data-q="is:assigned"><b>${out}</b><span>assets checked out</span></button>
+      <div class="stat-pill"><b>${all.length}</b><span>${all.length === 1 ? 'person' : 'people'}</span></div>
+      <button type="button" class="stat-pill" data-act="kpi" data-q="due:overdue"><b style="${overdue ? 'color:var(--crit)' : ''}">${overdue}</b><span>overdue returns</span></button>
+      <button type="button" class="stat-pill" data-act="kpi" data-q="due:soon"><b style="${soon ? 'color:var(--warn)' : ''}">${soon}</b><span>due this week</span></button>
+      <button type="button" class="stat-pill" data-act="kpi" data-q="life:in_stock is:unassigned"><b>${inStock}</b><span>in stock to hand out</span></button>`);
+    setHTML($('#ppl-filter', el), html`${[['all', 'Everyone'], ['due', 'Due soon or late'], ['overdue', 'Overdue']].map(([k, l]) => html`<button type="button" data-act="ppl-filter" data-v="${k}" aria-pressed="${ppl.filter === k}">${l}</button>`)}`);
+    const card = (p) => html`<div class="card person">
+      <div class="person-head"><span class="avatar" aria-hidden="true">${initials(p.name)}</span>
+        <div style="min-width:0;flex:1"><div class="person-name ellipsis">${p.name}</div>
+          <div class="faint" style="font-size:12.5px">${plural(p.assets.length, 'asset')}${p.overdue ? html` · <span style="color:var(--crit);font-weight:600">${p.overdue} overdue</span>` : p.dueSoon ? html` · <span style="color:var(--warn);font-weight:600">${p.dueSoon} due this week</span>` : ''}</div></div>
+        <button type="button" class="btn sm" data-act="ppl-checkin" data-name="${p.name}" title="Check in everything ${p.name} holds (e.g. when they leave)">${icon('check')} Check in all</button>
+        <button type="button" class="btn sm ghost icon" data-act="ppl-list" data-name="${p.name}" title="Show in the inventory" aria-label="Show ${p.name}'s assets in the inventory">${icon('list')}</button></div>
+      <div class="person-assets">${p.assets.map((a) => html`<div class="person-asset">
+        <span class="type-icon" style="width:26px;height:26px;color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
+        <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}"><span class="main-text mono ellipsis">${a.hostname}</span><span class="sub-text ellipsis">${[C.getCategory(a.category).label, a.model, a.assetTag].filter(Boolean).join(' · ')}</span></button>
+        ${dueBadge(a)}
+        <button type="button" class="btn ghost sm" data-act="checkin" data-id="${a.id}">Check in</button></div>`)}</div></div>`;
+    setHTML($('#ppl-list', el), shown.length ? html`<div class="people-grid">${shown.map(card)}</div>`
+      : html`<div class="card"><div class="empty">${all.length ? 'Nobody matches.' : html`${icon('users')}<br><strong>No assets are checked out.</strong><br>Open an asset and choose <b>Check out</b>, or select several in the inventory.`}</div></div>`);
+  }
+  function exportPeopleCsv() {
+    const rows = [['Assigned To', 'Hostname', 'Asset Tag', 'Serial Number', 'Asset Type', 'Model', 'Due Back', 'Overdue']];
+    const now = Date.now();
+    for (const p of C.peopleSummary(S.assets, now)) for (const a of p.assets) {
+      const d = C.daysUntil(a.dueBack, now);
+      rows.push([p.name, a.hostname, a.assetTag, a.serial, C.getCategory(a.category).label, a.model, a.dueBack, d !== null && d < 0 ? 'yes' : '']);
+    }
+    downloadText('assigned-assets-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
 
   /* ---- Bulk edit ---- */
@@ -7034,6 +7256,15 @@
     'add-asset': () => openAssetForm(),
     'audit-start': startAudit,
     'bulk-labels': () => printLabels(Array.from(inv.selection)),
+    'bulk-assign': (el) => openMenu(el, [
+      { label: 'Check out to a person…', icon: 'user', fn: () => checkOut(Array.from(inv.selection)) },
+      { label: 'Check in (return)…', icon: 'check', fn: () => checkIn(Array.from(inv.selection)), disabled: !Array.from(inv.selection).some((id) => { const a = findAsset(id); return a && C.str(a.assignedTo).trim(); }) }]),
+    'checkout': (el) => checkOut([el.getAttribute('data-id')]),
+    'checkin': (el) => checkIn([el.getAttribute('data-id')]),
+    'ppl-checkin': (el) => { const n = C.lower(el.getAttribute('data-name')); checkIn(S.assets.filter((a) => C.lower(C.str(a.assignedTo).trim()) === n).map((a) => a.id)); },
+    'ppl-list': (el) => { setInventoryQuery('user:"' + el.getAttribute('data-name') + '"'); go('inventory'); },
+    'ppl-filter': (el) => { ppl.filter = el.getAttribute('data-v'); renderPeople(); },
+    'ppl-export': exportPeopleCsv,
     'audit-site': (el) => { auditUI.site = el.getAttribute('data-site') || ''; auditUI.location = ''; renderAudit(); const b = $('[data-act="audit-start"]'); if (b) { b.scrollIntoView({ block: 'center', behavior: motionOK ? 'smooth' : 'auto' }); b.focus(); } },
     'audit-tab': (el) => { auditUI.tab = el.getAttribute('data-tab'); renderAudit(); },
     'audit-tick': (el) => auditTick(el.getAttribute('data-id'), true),
@@ -7247,7 +7478,7 @@
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', u: 'audit', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }

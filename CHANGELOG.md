@@ -3,6 +3,27 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.09.000 (2026-12-13)
+
+- **Check out / check in**: from an asset's details (or several at once with
+  **Assign** in the inventory selection bar)
+  - Check out: assign to a person, team or desk (suggested from names already
+    in use), an optional **due back** date with 1 week / 2 weeks / 1 month /
+    3 months shortcuts, and an optional new location; the asset becomes
+    Deployed
+  - Check in: back to In stock, In repair or Retired, stored at a location
+    the app remembers for next time
+  - Every check-out and check-in is one undoable change and is signed in the
+    change log
+- **People** page (G then P): everyone holding assets, overdue returns first,
+  with what each person has and when it is due; filters for due soon and
+  overdue, **Check in all** for when someone leaves, and a CSV export
+- New field **Due back** (form, details panel, CSV import/export)
+- Overdue loans are flagged on the People menu item and in the dashboard's
+  data-health list
+- Search: `due:overdue`, `due:soon`, `due:<14`, `due:none`, `is:assigned`
+- Demo data includes an overdue loaner laptop
+
 ## 2.08.000 (2026-12-13)
 
 - **Asset labels with QR codes**: select assets and choose **Labels** (also
