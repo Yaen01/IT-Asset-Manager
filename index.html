@@ -1503,7 +1503,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.16.000';
+  const VERSION = '2.17.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1618,7 +1618,7 @@
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
     'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
-  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'exportedAt'];
+  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
   /* ---------------------------------------------------------------------
      Small utilities
@@ -1717,6 +1717,7 @@
     delete a.secondaryUplink;
     a.interfaces = normalizeInterfaces(a.interfaces);
     a.tags = normalizeTags(a.tags);
+    for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
     for (const k of ['posX', 'posY']) {
       if (a[k] === undefined) continue;
@@ -1771,7 +1772,8 @@
         defaultOwner: str(parsed.defaultOwner).trim(),
         lastSaved: str(parsed.lastSaved),
         updatedBy: str(parsed.updatedBy),
-        licenses: normalizeLicenses(parsed.licenses)
+        licenses: normalizeLicenses(parsed.licenses),
+        customFields: normalizeCustomFields(parsed.customFields)
       },
       assets: normalizeAssets(parsed.assets),
       extra,
@@ -1794,6 +1796,7 @@
     }
     for (const k of Object.keys(a)) {
       if (k === 'service') { const list = normalizeService(a.service); if (list.length) out.service = list; continue; }
+      if (isCustomKey(k)) { if (str(a[k]).trim() !== '') out[k] = str(a[k]); continue; }
       if (!(k in out) && !WRITE_ORDER.includes(k) && k !== 'secondaryUplink') out[k] = clone(a[k]);
     }
     return out;
@@ -1809,7 +1812,8 @@
       lastSaved: doc.lastSaved || '',
       updatedBy: doc.updatedBy || '',
       assets: (doc.assets || []).map(serializeAsset),
-      ...(doc.licenses && doc.licenses.length ? { licenses: doc.licenses.map(serializeLicense) } : {}) // only written once there are some
+      ...(doc.licenses && doc.licenses.length ? { licenses: doc.licenses.map(serializeLicense) } : {}), // only written once there are some
+      ...(doc.customFields && doc.customFields.length ? { customFields: normalizeCustomFields(doc.customFields) } : {})
     }, doc.extra || {});
     return JSON.stringify(payload, null, 2) + '\n';
   }
@@ -2247,7 +2251,9 @@
       const neg = m[1] === '-';
       let field = m[2] ? m[2].toLowerCase() : '';
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
-      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace'].includes(field)) {
+      const cf = field && !SEARCH_ALIASES[field] ? CUSTOM.find((d) => customSearchName(d) === field) : null;
+      if (cf) field = cf.key;
+      if (field && !cf && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2261,7 +2267,7 @@
     return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.assetTag, a.serial,
       a.manufacturer, a.model, a.assignedTo, a.vendor,
       getCategory(a.category).label, a.category, getStatus(a.status).label, getLifecycle(effectiveLifecycle(a)).label,
-      (a.tags || []).join(' '), encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' ')].join('\u0001').toLowerCase();
+      (a.tags || []).join(' '), encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' '), CUSTOM.map((d) => str(a[d.key])).join(' ')].join('\u0001').toLowerCase();
   }
 
   function fieldText(a, field, idx) {
@@ -2281,8 +2287,16 @@
   function matchesToken(a, t, ctx) {
     const v = t.value;
     if (!t.field) return ctx.hay(a).indexOf(v) !== -1;
+    if (isCustomKey(t.field)) {
+      const val = lower(a[t.field]);
+      const def = FIELD_BY_KEY[t.field] && FIELD_BY_KEY[t.field].def;
+      const m = def && def.type === 'number' ? /^([<>])=?(-?[\d.]+)$/.exec(v) : null;
+      if (m) { const n = parseFloat(str(a[t.field]).replace(/[\s,]/g, '')); return !Number.isNaN(n) && (m[1] === '<' ? n <= +m[2] : n >= +m[2]); }
+      return v === 'none' ? !val : val.includes(v);
+    }
     if (t.field === 'has' || t.field === 'no') {
-      const f = SEARCH_ALIASES[v] || v;
+      const cfh = CUSTOM.find((d) => customSearchName(d) === v);
+      const f = cfh ? cfh.key : SEARCH_ALIASES[v] || v;
       const val = f === 'tags' ? (a.tags || []).length : f === 'interfaces' ? (a.interfaces || []).length : f === 'service' ? (a.service || []).length : str(a[f]).trim();
       return t.field === 'has' ? !!val : !val;
     }
@@ -2397,6 +2411,7 @@
         const o = logValue(prev, f), n = logValue(a, f);
         if (o !== n) fields[f] = [clip(o), clip(n)];
       }
+      for (const k of new Set(Object.keys(prev).concat(Object.keys(a)))) if (isCustomKey(k) && str(prev[k]) !== str(a[k])) fields[k] = [clip(str(prev[k])), clip(str(a[k]))];
       const sd = diffService(prev.service, a.service);
       if (sd.count) fields.service = [clip(sd.removed.concat(sd.changed.map((c) => c[0])).map(serviceLine).join('; ')), clip(sd.added.concat(sd.changed.map((c) => c[1])).map(serviceLine).join('; '))];
       if (Object.keys(fields).length) updated.push({ asset: a, before: prev, fields });
@@ -2432,6 +2447,10 @@
       for (const l of L.added) out.push(Object.assign({}, base, { action: 'license-add', id: l.id, name: l.name }));
       for (const u of L.updated) out.push(Object.assign({}, base, { action: 'license-update', id: u.license.id, name: u.license.name, fields: u.fields }));
       for (const l of L.deleted) out.push(Object.assign({}, base, { action: 'license-delete', id: l.id, name: l.name, snapshot: serializeLicense(l) }));
+    }
+    if (info.customFields && info.customFields.count) {
+      const cf = info.customFields, lab = (l) => l.map((d) => d.label).join(', ');
+      out.push(Object.assign({}, base, { action: 'setting', field: 'customFields', from: lab(cf.removed.concat(cf.changed.length ? [] : [])), to: [cf.added.length ? 'added ' + lab(cf.added) : '', cf.changed.length ? 'changed ' + lab(cf.changed) : '', cf.removed.length ? 'removed ' + lab(cf.removed) : ''].filter(Boolean).join('; ') }));
     }
     const owner = info.settings && info.settings.defaultOwner;
     if (owner && str(owner[0]) !== str(owner[1])) {
@@ -2480,6 +2499,7 @@
   function fieldLabel(key) { return FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].label : key === 'service' ? 'Service history' : key; }
 
   function describeLogEntry(e) {
+    if (e.action === 'setting' && e.field === 'customFields') return { label: 'Setting', subject: 'Custom fields', changes: [{ field: 'customFields', label: 'Custom fields', from: '', to: str(e.to) }] };
     if (e.action === 'setting') {
       return { label: 'Setting', subject: 'Default owner', changes: [{ field: e.field || 'defaultOwner', label: 'Default owner', from: str(e.from) || 'none', to: str(e.to) || 'none' }] };
     }
@@ -2543,6 +2563,7 @@
     const v = a[k];
     if (k === 'interfaces') return canonicalInterfaces(v);
     if (k === 'service') return JSON.stringify(normalizeService(v));
+    if (isCustomKey(k)) return str(v);
     if (v === undefined) return k === 'tags' ? '[]' : '';
     return typeof v === 'string' ? v : JSON.stringify(v);
   }
@@ -2661,9 +2682,10 @@
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
-    const rows = [CSV_EXPORT_KEYS.map((k) => FIELD_BY_KEY[k].csv)];
+    const keys = CSV_EXPORT_KEYS.concat(CUSTOM.map((d) => d.key));
+    const rows = [keys.map((k) => FIELD_BY_KEY[k].csv)];
     for (const a of assets) {
-      rows.push(CSV_EXPORT_KEYS.map((k) => {
+      rows.push(keys.map((k) => {
         switch (k) {
           case 'category': return getCategory(a.category).label;
           case 'status': return getStatus(a.status).label;
@@ -2783,6 +2805,10 @@
       const i = header.findIndex((h, j) => !used.has(j) && (h === lower(f.csv) || f.aliases.includes(h)));
       if (i !== -1) { out[i] = f.key; used.add(i); }
     }
+    for (const d of CUSTOM) {
+      const i = header.findIndex((h, j) => !used.has(j) && (h === lower(d.label) || h === customSearchName(d)));
+      if (i !== -1) { out[i] = d.key; used.add(i); }
+    }
     for (const f of FIELDS) {
       if (!f.aliases || out.includes(f.key)) continue;
       const i = header.findIndex((h, j) => !used.has(j) && f.aliases.some((al) => al.length > 3 && h.indexOf(al) !== -1));
@@ -2792,7 +2818,8 @@
   }
   const detectCsvColumns = (headerRow) => guessCsvColumns(headerRow).mapping;
   // Fields a CSV column can be mapped to by hand
-  const IMPORTABLE_FIELDS = FIELDS.filter((f) => f.csv && f.key !== 'id').map((f) => f.key);
+  const BUILTIN_IMPORTABLE = FIELDS.filter((f) => f.csv && f.key !== 'id').map((f) => f.key);
+  const IMPORTABLE_FIELDS = BUILTIN_IMPORTABLE.slice(); // + custom fields (setCustomFields)
 
   // opts.mapping: one entry per column, as detectCsvColumns returns, plus 'notes+' (append "Header: value" to notes)
   function importCsv(text, opts) {
@@ -2832,6 +2859,7 @@
         else if (k === 'tags') a.tags = normalizeTags(v);
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') a.mac = normalizeMac(v) || v;
+        else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
         else a[k] = v;
       }
       const extraNotes = noteCols.map((i) => [str(rows[0][i]).trim(), unescapeCsvCell(str(cells[i]).trim())]).filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]);
@@ -2970,7 +2998,100 @@
       { id: 'lic-fortiguard', name: 'FortiGuard UTP bundle', vendor: 'Fortinet', kind: 'subscription', seats: '1', cost: '2400', billing: 'year', renews: d(-12), assets: ['ast-fw-hq-edge-01'], notes: 'Fictional demo licence. Lapsed: renew it.' },
       { id: 'lic-veeam', name: 'Veeam Data Platform', vendor: 'Veeam', kind: 'subscription', seats: '10', cost: '95', billing: 'month', renews: d(210), assets: ['ast-vm-dc-01', 'ast-vm-file-01', 'ast-vm-web-01'], notes: 'Fictional demo licence.' }
     ]);
-    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, extra: {} };
+    // Fictional custom fields
+    const customFields = normalizeCustomFields([
+      { key: 'x_cost_centre', label: 'Cost centre', type: 'choice', options: ['IT-100 Infrastructure', 'IT-200 End-user', 'FAC-300 Facilities'] },
+      { key: 'x_support_contract', label: 'Support contract', type: 'text' }
+    ]);
+    for (const a of A) {
+      const fam = getCategory(a.category).family;
+      a.x_cost_centre = fam === 'endpoint' ? 'IT-200 End-user' : a.category === 'power' ? 'FAC-300 Facilities' : 'IT-100 Infrastructure';
+    }
+    for (const [h, c] of [['FW-HQ-EDGE-01', 'Fortinet FortiCare 24x7 #FC-DEMO-1182'], ['HV-HQ-01', 'Dell ProSupport Plus #DPS-DEMO-5520'], ['NAS-HQ-01', 'Synology Extended Warranty #SYN-DEMO-07']]) { const a = A.find((x) => x.hostname === h); if (a) a.x_support_contract = c; }
+    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, customFields, extra: {} };
+  }
+
+  /* ---------------------------------------------------------------------
+     Custom fields: defined once for the team (top-level "customFields" in
+     the file), values stored on each asset as "x_<name>" so they merge,
+     log and undo exactly like built-in fields
+     --------------------------------------------------------------------- */
+  const CUSTOM_TYPES = { text: 'Text', number: 'Number', date: 'Date', choice: 'Choice', link: 'Link (URL)' };
+  const CUSTOM_MAX = 40;
+  let CUSTOM = [];
+  const isCustomKey = (k) => /^x_[a-z0-9_]+$/.test(str(k));
+  const customSlug = (label) => lower(label).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'field';
+  function customFieldKey(label, existing) {
+    const taken = new Set((existing || []).map((d) => d.key).concat(FIELDS.map((f) => f.key)));
+    const base = 'x_' + customSlug(label);
+    let k = base, n = 2;
+    while (taken.has(k)) k = base + '_' + n++;
+    return k;
+  }
+  function normalizeCustomFields(list) {
+    const out = [], seen = new Set();
+    for (const d of Array.isArray(list) ? list : []) {
+      if (!d || typeof d !== 'object') continue;
+      const label = str(d.label).trim().slice(0, 60);
+      if (!label) continue;
+      const key = isCustomKey(d.key) ? d.key : customFieldKey(label, out);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const def = { key, label, type: CUSTOM_TYPES[d.type] ? d.type : 'text' };
+      if (def.type === 'choice') def.options = Array.from(new Set((Array.isArray(d.options) ? d.options : str(d.options).split(/[\n,]/)).map((o) => str(o).trim()).filter(Boolean))).slice(0, 100);
+      for (const k of Object.keys(d)) if (!['key', 'label', 'type', 'options'].includes(k)) def[k] = clone(d[k]);
+      out.push(def);
+      if (out.length >= CUSTOM_MAX) break;
+    }
+    return out;
+  }
+  // Search name: the label without spaces or punctuation ("Cost centre" → costcentre:)
+  const customSearchName = (def) => def.key.slice(2).replace(/_/g, '');
+  // Registers the definitions everywhere built-in fields are looked up (labels, CSV, import)
+  function setCustomFields(defs) {
+    for (const d of CUSTOM) delete FIELD_BY_KEY[d.key];
+    CUSTOM = normalizeCustomFields(defs);
+    for (const d of CUSTOM) FIELD_BY_KEY[d.key] = { key: d.key, label: d.label, csv: d.label, aliases: [lower(d.label), customSearchName(d)], type: d.type === 'date' ? 'date' : 'text', custom: true, def: d, mono: false };
+    IMPORTABLE_FIELDS.splice(0, IMPORTABLE_FIELDS.length, ...BUILTIN_IMPORTABLE.concat(CUSTOM.map((d) => d.key)));
+    return CUSTOM;
+  }
+  const customFields = () => CUSTOM;
+  // { error } for values that cannot be right; '' is always fine
+  function validateCustomValue(def, v) {
+    v = str(v).trim();
+    if (!v) return null;
+    if (def.type === 'number' && !/^-?\d+(\.\d+)?$/.test(v.replace(/[\s,]/g, ''))) return 'Enter a number.';
+    if (def.type === 'date' && !isValidDate(normalizeDateInput(v))) return 'Enter a date (YYYY-MM-DD).';
+    if (def.type === 'link' && !/^(https?:\/\/|mailto:)\S+$/i.test(v)) return 'Enter a full link starting with https://';
+    if (def.type === 'choice' && def.options && def.options.length && !def.options.some((o) => lower(o) === lower(v))) return 'Choose one of: ' + def.options.join(', ');
+    return null;
+  }
+  function cleanCustomValue(def, v) {
+    v = str(v).trim();
+    if (!v) return '';
+    if (def.type === 'date') return normalizeDateInput(v);
+    if (def.type === 'choice') { const o = (def.options || []).find((x) => lower(x) === lower(v)); return o || v; }
+    return v;
+  }
+  function diffCustomFields(before, after) {
+    const B = new Map((before || []).map((d) => [d.key, d])), A = new Map((after || []).map((d) => [d.key, d]));
+    const added = [], removed = [], changed = [];
+    for (const [k, d] of A) { const b = B.get(k); if (!b) added.push(d); else if (JSON.stringify(b) !== JSON.stringify(d)) changed.push(d); }
+    for (const [k, d] of B) if (!A.has(k)) removed.push(d);
+    return { added, removed, changed, count: added.length + removed.length + changed.length };
+  }
+  // Definition-level three-way merge by key (a definition both sides changed keeps ours)
+  function mergeCustomFields(base, ours, theirs) {
+    const key = (d) => JSON.stringify(d);
+    const B = new Map((base || []).map((d) => [d.key, d])), O = new Map((ours || []).map((d) => [d.key, d])), T = new Map((theirs || []).map((d) => [d.key, d]));
+    const out = [];
+    for (const k of new Set(Array.from(T.keys()).concat(Array.from(O.keys())))) {
+      const b = B.get(k), o = O.get(k), t = T.get(k);
+      if (o && t) out.push(b && key(o) === key(b) ? t : o);
+      else if (o) { if (!b || key(o) !== key(b)) out.push(o); }
+      else if (t) { if (!b || key(t) !== key(b)) out.push(t); }
+    }
+    return normalizeCustomFields(out);
   }
 
   /* ---------------------------------------------------------------------
@@ -3686,7 +3807,8 @@
     licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
     SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
-    duplicateGroups, mergePlan, mergeAssets
+    duplicateGroups, mergePlan, mergeAssets,
+    CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3876,9 +3998,9 @@
     loaded: false,
     source: 'none',            // folder | file | demo | blank
     fileName: C.DATA_FILE,
-    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', licenses: [], lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
+    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', licenses: [], customFields: [], lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
     assets: [],
-    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', defaultOwner: '', licenses: [], signature: '' },
+    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', defaultOwner: '', licenses: [], customFields: [], signature: '' },
     loadedText: null,          // file text as last read or written: writes only succeed if disk still holds it
     dirty: false,
     changeCount: 0,
@@ -3915,10 +4037,11 @@
   const changedSet = () => memoized('changed', () => C.changedIds(S.base.assets, S.assets));
   const stats = () => memoized('stats', () => C.computeStats(S.assets, Date.now()));
   const issues = () => memoized('issues', () => { const rank = { critical: 0, warning: 1, info: 2 }; return C.healthIssues(S.assets, Date.now()).concat(C.licenseHealth(S.doc.licenses, S.assets, Date.now())).sort((x, y) => rank[x.severity] - rank[y.severity]); });
-  const signature = (assets, cls, layout, owner, licenses) => C.buildDataFileContent({ classification: cls, layoutMode: layout, defaultOwner: owner, assets, licenses: licenses || [], extra: {} });
-  const baseSig = () => signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner, S.base.licenses);
+  const signature = (assets, cls, layout, owner, licenses, customFields) => C.buildDataFileContent({ classification: cls, layoutMode: layout, defaultOwner: owner, assets, licenses: licenses || [], customFields: customFields || [], extra: {} });
+  const baseSig = () => signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner, S.base.licenses, S.base.customFields);
+  const customDiff = () => memoized('cfdiff', () => C.diffCustomFields(S.base.customFields || [], S.doc.customFields || []));
   const licenseDiff = () => memoized('licdiff', () => C.diffLicenses(S.base.licenses || [], S.doc.licenses || []));
-  const settingsChanged = () => (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) + licenseDiff().count;
+  const settingsChanged = () => (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) + licenseDiff().count + (customDiff().count ? 1 : 0);
   const defaultOwner = () => (S.doc.defaultOwner || '').trim();
   const isExternal = (a) => C.isExternal(a, S.doc.defaultOwner);
 
@@ -3926,7 +4049,7 @@
      Mutations: every change goes through commit() (undoable, marks dirty)
      --------------------------------------------------------------------- */
   function snapshot(label) {
-    return { label, assets: C.clone(S.assets), licenses: C.clone(S.doc.licenses || []), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', context: S.pendingContext.slice() };
+    return { label, assets: C.clone(S.assets), licenses: C.clone(S.doc.licenses || []), customFields: C.clone(S.doc.customFields || []), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', context: S.pendingContext.slice() };
   }
   function restoreSnapshot(snap) {
     S.assets = snap.assets;
@@ -3934,6 +4057,7 @@
     S.doc.layoutMode = snap.layoutMode;
     S.doc.defaultOwner = snap.defaultOwner || '';
     S.doc.licenses = snap.licenses || [];
+    S.doc.customFields = snap.customFields || [];
     S.pendingContext = snap.context;
   }
   function commit(label, mutate, opts) {
@@ -3951,6 +4075,7 @@
   }
   function afterChange(opts) {
     opts = opts || {};
+    applyCustomFields();
     invalidate();
     S.changeCount++;
     recomputeDirty();
@@ -3959,7 +4084,7 @@
     warnTopology(opts.onlyId);
   }
   function recomputeDirty() {
-    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode, S.doc.defaultOwner, S.doc.licenses);
+    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode, S.doc.defaultOwner, S.doc.licenses, S.doc.customFields);
     S.dirty = sig !== S.base.signature;
     updateSyncUI();
   }
@@ -4008,7 +4133,9 @@
     S.doc = Object.assign({}, parsed.meta, { extra: parsed.extra || {} });
     S.assets = parsed.assets;
     S.doc.licenses = parsed.meta.licenses || [];
-    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses), signature: '' };
+    S.doc.customFields = parsed.meta.customFields || [];
+    applyCustomFields();
+    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses), customFields: C.clone(S.doc.customFields), signature: '' };
     S.base.signature = baseSig();
     S.loadedText = opts.text === undefined ? null : opts.text;
     S.source = opts.source || S.source;
@@ -4224,11 +4351,12 @@
     const layout = C.mergeScalar(S.base.layoutMode, S.doc.layoutMode, theirs.meta.layoutMode).value;
     const owner = C.mergeScalar(S.base.defaultOwner || '', S.doc.defaultOwner || '', theirs.meta.defaultOwner || '').value;
     const lic = C.mergeLicenses(S.base.licenses || [], S.doc.licenses || [], theirs.meta.licenses || []);
+    const cfm = C.mergeCustomFields(S.base.customFields || [], S.doc.customFields || [], theirs.meta.customFields || []);
     if (lic.conflicts) toast(plural(lic.conflicts, 'licence') + ' changed by both of you: your version was kept.', { tone: 'warn' });
     // Their file becomes the new baseline; what remains different is exactly our contribution
     S.undo.push(snapshot('Merge with teammate changes'));
     S.redo = [];
-    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, defaultOwner: theirs.meta.defaultOwner || '', licenses: C.clone(theirs.meta.licenses || []), signature: '' };
+    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, defaultOwner: theirs.meta.defaultOwner || '', licenses: C.clone(theirs.meta.licenses || []), customFields: C.clone(theirs.meta.customFields || []), signature: '' };
     S.base.signature = baseSig();
     S.doc.extra = Object.assign({}, theirs.extra, S.doc.extra);
     S.assets = merged;
@@ -4236,6 +4364,8 @@
     S.doc.layoutMode = layout;
     S.doc.defaultOwner = owner;
     S.doc.licenses = lic.licenses;
+    S.doc.customFields = cfm;
+    applyCustomFields();
     S.loadedText = diskText;
     S.remoteText = null;
     if (result.collisions.length) toast('Both sides added ' + result.collisions.join(', ') + '. Rename one of them.', { tone: 'warn' });
@@ -4272,12 +4402,12 @@
           const diff = C.diffAssets(S.base.assets, stamped);
           const entries = C.buildLogEntries(diff, { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
             context: S.pendingContext.concat(merged ? ['Merged with a teammate’s save'] : []).join('; '),
-            classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []) });
+            classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []), customFields: C.diffCustomFields(S.base.customFields || [], S.doc.customFields || []) });
           const logged = entries.length ? await appendLog(entries) : true;
           S.loadedText = content;
           S.doc.lastSaved = nowIso;
           S.doc.updatedBy = author;
-          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), signature: '' };
+          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), customFields: C.clone(S.doc.customFields || []), signature: '' };
           S.base.signature = baseSig();
           if (S.changeCount === countAtStart) S.assets = stamped; // keep edits made while the write was running
           S.pendingContext = [];
@@ -4359,14 +4489,14 @@
     const stamped = stampAssets(S.base.assets, S.assets, nowIso);
     const content = C.buildDataFileContent(Object.assign({}, S.doc, { lastSaved: nowIso, updatedBy: author, assets: stamped }));
     const entries = C.buildLogEntries(C.diffAssets(S.base.assets, stamped), { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
-      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []) });
+      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []), customFields: C.diffCustomFields(S.base.customFields || [], S.doc.customFields || []) });
     let logText = S.log.text;
     try { logText = C.appendLog(S.log.text, entries); } catch (e) { logText = C.appendLog(null, entries); }
     downloadText(C.DATA_FILE, content);
     if (entries.length) setTimeout(() => downloadText(C.LOG_FILE, logText), 400);
     S.log = { text: logText, entries: C.parseLog(logText).entries, loaded: true, error: '' };
     S.doc.lastSaved = nowIso; S.doc.updatedBy = author;
-    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), signature: '' };
+    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), customFields: C.clone(S.doc.customFields || []), signature: '' };
     S.base.signature = baseSig();
     S.assets = stamped;
     S.pendingContext = [];
@@ -4439,6 +4569,7 @@
       S.doc.layoutMode = S.base.layoutMode;
       S.doc.defaultOwner = S.base.defaultOwner || '';
       S.doc.licenses = C.clone(S.base.licenses || []);
+      S.doc.customFields = C.clone(S.base.customFields || []);
       S.pendingContext = [];
       applyClassification();
     }, { snap: true });
@@ -4592,6 +4723,7 @@
     for (const u of d.updated) lines.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><span class="mono">${u.asset.hostname}</span> <span class="faint">${Object.keys(u.fields).map(C.fieldLabel).join(', ')}</span></div></div>`);
     for (const a of d.deleted) lines.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner changed</span></div>`);
+    if (customDiff().count) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Custom fields</span></div>`);
     { const ld = licenseDiff(); for (const l of ld.added.concat(ld.updated.map((u) => u.license), ld.deleted)) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Licence</span><span>${l.name}</span></div>`); }
     if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const m = openModal({
@@ -4848,7 +4980,7 @@
 
   function startDemo() {
     const d = C.makeDemoInventory(Date.now());
-    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: d.defaultOwner || '', licenses: d.licenses || [], lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
+    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: d.defaultOwner || '', licenses: d.licenses || [], customFields: d.customFields || [], lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
     S.log = { text: null, entries: [], loaded: true, error: '' };
     toast('Demo data loaded. Explore freely: nothing is saved until you choose Save.', { tone: 'good' });
     go(S.route);
@@ -4903,6 +5035,7 @@
       { title: 'Go to Dashboard', icon: 'dashboard', hint: 'G D', fn: () => go('dashboard') },
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
+      { title: 'Add a custom field…', sub: 'Cost centre, PO number, contract…', icon: 'plus', fn: () => customFieldDialog() },
       { title: 'Find duplicate assets…', sub: 'Same serial, MAC or asset tag; merge them', icon: 'merge', fn: duplicatesDialog },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
       { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
@@ -5664,12 +5797,13 @@
         case 'purchaseDate': case 'lastAudited': return a[k] ? fmtDate(a[k]) + (k === 'lastAudited' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
-        default: return a[k];
+        default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
-      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]];
+      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
+      .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
       const items = keys.filter((k) => { const v = val(k); if (v === '' || v === undefined || v === null) { if (k !== 'serviceCost' && k !== 'tco') empty++; return false; } return true; });
@@ -5822,7 +5956,8 @@
       const id = 'af-' + key;
       const req = key === 'hostname' || key === 'category' || key === 'status';
       let control;
-      if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>`;
+      if (f.custom) control = customControl(f.def, a[key], id);
+      else if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>`;
       else if (key === 'status') control = html`<select class="select" id="${id}" name="${key}" required>${Object.entries(C.STATUSES).map(([k, s]) => html`<option value="${k}" ${a.status === k ? raw('selected') : ''}>${s.label}</option>`)}${a.status && !C.STATUSES[a.status] ? html`<option value="${a.status}" selected>${a.status} (custom)</option>` : ''}</select>`;
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
@@ -5843,7 +5978,7 @@
     const title = editing ? 'Edit ' + editing.hostname : opts.duplicateOf ? 'Duplicate asset' : 'Add asset';
     let acknowledged = '';
     const m = openModal({ title, size: 'wide', focus: '#af-hostname', dismissOnBackdrop: false,
-      body: html`<div class="form-grid">${FORM_LAYOUT.map(([g, fields]) => html`<div class="form-section">${g}</div>${fields.map(([k, s]) => fieldHTML(k, s))}`)}</div>${datalists}`,
+      body: html`<div class="form-grid">${FORM_LAYOUT.concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => [d.key, 1])]] : []).map(([g, fields]) => html`<div class="form-section">${g}</div>${fields.map(([k, s]) => fieldHTML(k, s))}`)}</div>${datalists}${customDatalists()}`,
       foot: html`<span class="left faint" style="font-size:12px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to save</span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="af-submit">${editing ? 'Save changes' : 'Add asset'}</button>`,
       onCancel: () => true,
       setup: (dlg, close) => {
@@ -5897,6 +6032,12 @@
             const el = dlg.querySelector('[name="' + f.key + '"]');
             if (el) out[f.key] = el.value.trim();
           }
+          for (const d of C.customFields()) {
+            const el = dlg.querySelector('[name="' + d.key + '"]');
+            if (!el) continue;
+            const v = C.cleanCustomValue(d, el.value);
+            if (v) out[d.key] = v; else delete out[d.key];
+          }
           out.hostname = out.hostname.trim();
           if (tagInput.value.trim()) addTag();
           out.tags = tags.slice();
@@ -5927,6 +6068,7 @@
           const v = C.validateAsset(Object.assign({}, cand, { parentId: cand.parentId.startsWith('\u0000') ? '' : cand.parentId, id: editing ? editing.id : cand.id }), S.assets);
           if (cand.parentId.startsWith('\u0000')) v.errors.push({ field: 'parentId', message: 'No asset is named "' + cand.parentId.slice(1) + '".' });
           if (editing && cand.parentId && C.lower(cand.parentId) === C.lower(editing.id)) v.errors.push({ field: 'parentId', message: 'An asset cannot uplink to itself.' });
+          for (const d of C.customFields()) { const el = dlg.querySelector('[name="' + d.key + '"]'); const e2 = el ? C.validateCustomValue(d, el.value) : null; if (e2) v.errors.push({ field: d.key, message: e2 }); }
           showMsgs(v);
           if (v.errors.length) { const bad = $('[aria-invalid="true"]', dlg); if (bad) bad.focus(); return; }
           const wsig = JSON.stringify(v.warnings);
@@ -6779,6 +6921,90 @@
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
   }
 
+  /* ---- Custom fields ---- */
+  // Keeps the core registry and the inventory columns in step with the document
+  function applyCustomFields() {
+    const defs = C.setCustomFields(S.doc.customFields || []);
+    for (const k of Object.keys(COLUMNS)) if (C.isCustomKey(k) && !defs.some((d) => d.key === k)) delete COLUMNS[k];
+    for (const d of defs) COLUMNS[d.key] = { label: d.label, custom: true, sort: (a) => (d.type === 'number' ? parseFloat(C.str(a[d.key]).replace(/[\s,]/g, '')) || -Infinity : C.lower(a[d.key])), cell: (a) => customDisplay(d, a[d.key], true) };
+  }
+  function customDisplay(d, v, compact) {
+    v = C.str(v);
+    if (!v) return '';
+    if (d.type === 'date') return C.isValidDate(v) ? fmtDate(v) : v;
+    if (d.type === 'link' && /^(https?:\/\/|mailto:)/i.test(v)) return html`<a href="${v}" target="_blank" rel="noopener noreferrer" class="ellipsis" style="max-width:${compact ? '220px' : '100%'};display:inline-block;vertical-align:bottom">${v.replace(/^https?:\/\//i, '')}</a>`;
+    if (d.type === 'number') return html`<span class="num">${v}</span>`;
+    return v;
+  }
+  function customControl(d, value, id, extra) {
+    const v = C.str(value);
+    if (d.type === 'date') return html`<input class="input" type="date" id="${id}" name="${d.key}" value="${v}" ${raw(extra || '')} />`;
+    if (d.type === 'choice') return html`<select class="select" id="${id}" name="${d.key}" ${raw(extra || '')}><option value="">—</option>${(d.options || []).concat(v && !(d.options || []).some((o) => C.lower(o) === C.lower(v)) ? [v] : []).map((o) => html`<option value="${o}" ${C.lower(o) === C.lower(v) ? raw('selected') : ''}>${o}</option>`)}</select>`;
+    return html`<input class="input" id="${id}" name="${d.key}" value="${v}" ${d.type === 'number' ? raw('inputmode="decimal"') : d.type === 'link' ? raw('type="url" placeholder="https://"') : ''} ${d.type === 'text' ? raw('list="dl-' + d.key + '"') : ''} ${raw(extra || '')} />`;
+  }
+  const customDatalists = () => html`${C.customFields().filter((d) => d.type === 'text').map((d) => html`<datalist id="dl-${d.key}">${uniqueValues(d.key, 200).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
+
+  function customFieldDialog(key) {
+    const defs = S.doc.customFields || [];
+    const cur = key ? defs.find((d) => d.key === key) : null;
+    const used = cur ? S.assets.filter((a) => C.str(a[cur.key]).trim()).length : 0;
+    const m = openModal({ title: cur ? 'Edit custom field' : 'Add a custom field', focus: '#cf-label',
+      body: html`<div class="stack">
+        <div class="field"><label for="cf-label">Name <span class="req">*</span></label><input class="input" id="cf-label" value="${cur ? cur.label : ''}" maxlength="60" placeholder="e.g. Cost centre, PO number, Support contract" /></div>
+        <div class="field"><label for="cf-type">Type</label><select class="select" id="cf-type">${Object.entries(C.CUSTOM_TYPES).map(([k, l]) => html`<option value="${k}" ${(cur ? cur.type : 'text') === k ? raw('selected') : ''}>${l}</option>`)}</select></div>
+        <div class="field" id="cf-opts-field" ${(cur ? cur.type : 'text') === 'choice' ? '' : raw('hidden')}><label for="cf-options">Choices <span class="faint">(one per line)</span></label><textarea class="textarea" id="cf-options" rows="4">${cur && cur.options ? cur.options.join('\n') : ''}</textarea></div>
+        <p class="faint" id="cf-search-hint" style="margin:0;font-size:12.5px"></p>
+        ${cur && used ? html`<p class="faint" style="margin:0;font-size:12.5px">${plural(used, 'asset')} ${used === 1 ? 'has' : 'have'} a value. Renaming keeps the values.</p>` : ''}
+        <p class="err" id="cf-err" style="color:var(--crit);font-size:13px;margin:0" hidden></p></div>`,
+      foot: html`${cur ? html`<button type="button" class="btn danger left" data-del>${icon('trash')} Delete</button>` : ''}<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${cur ? 'Apply' : 'Add field'}</button>`,
+      setup: (dlg, close) => {
+        const hint = () => { const lab = $('#cf-label', dlg).value.trim(); const k = cur ? cur.key : C.customFieldKey(lab || 'field', defs); $('#cf-search-hint', dlg).textContent = lab ? 'Search with ' + C.customSearchName({ key: k }) + ':value' + ($('#cf-type', dlg).value === 'number' ? ', or ' + C.customSearchName({ key: k }) + ':>100' : '') : ''; };
+        $('#cf-label', dlg).addEventListener('input', hint);
+        $('#cf-type', dlg).addEventListener('change', (e) => { $('#cf-opts-field', dlg).hidden = e.target.value !== 'choice'; hint(); });
+        hint();
+        const del = $('[data-del]', dlg); if (del) del.addEventListener('click', () => close('delete'));
+        $('[data-ok]', dlg).addEventListener('click', () => {
+          const label = $('#cf-label', dlg).value.trim(), err = $('#cf-err', dlg);
+          const clash = label && (defs.some((d) => d !== cur && C.lower(d.label) === C.lower(label)) || C.FIELDS.some((f) => C.lower(f.label) === C.lower(label)));
+          if (!label || clash) { err.textContent = !label ? 'Give the field a name.' : 'A field called "' + label + '" already exists.'; err.hidden = false; $('#cf-label', dlg).focus(); return; }
+          if (!cur && defs.length >= 40) { err.textContent = 'You can have up to 40 custom fields.'; err.hidden = false; return; }
+          const type = $('#cf-type', dlg).value;
+          const options = type === 'choice' ? $('#cf-options', dlg).value.split('\n').map((o) => o.trim()).filter(Boolean) : undefined;
+          if (type === 'choice' && !options.length) { err.textContent = 'Add at least one choice.'; err.hidden = false; $('#cf-options', dlg).focus(); return; }
+          close(Object.assign({}, cur || {}, { key: cur ? cur.key : C.customFieldKey(label, defs), label, type }, options ? { options } : { options: undefined }));
+        });
+      }
+    });
+    m.done.then(async (r) => {
+      if (!r) return;
+      if (r === 'delete') {
+        if (!await confirmDialog({ title: 'Delete the field ' + cur.label + '?', danger: true, okLabel: 'Delete field', message: used ? 'Its values on ' + plural(used, 'asset') + ' are removed too. You can undo this until you save, and the change log keeps the old values.' : 'No asset has a value yet.' })) return;
+        commit('Deleted custom field ' + cur.label, () => {
+          S.doc.customFields = defs.filter((d) => d.key !== cur.key);
+          S.assets = S.assets.map((a) => { if (!(cur.key in a)) return a; const c = C.clone(a); delete c[cur.key]; return c; });
+          prefs.columns = prefs.columns.filter((k) => k !== cur.key); savePrefs();
+        }, { layout: false });
+        return;
+      }
+      if (r.options === undefined) delete r.options;
+      const next = C.normalizeCustomFields([r])[0];
+      commit((cur ? 'Updated' : 'Added') + ' custom field ' + next.label, () => {
+        S.doc.customFields = cur ? defs.map((d) => (d.key === cur.key ? next : d)) : defs.concat(next);
+      }, { layout: false });
+      if (!cur && !prefs.columns.includes(next.key)) { prefs.columns = prefs.columns.concat(next.key); savePrefs(); }
+    });
+  }
+  function customFieldsSetting() {
+    const defs = C.customFields();
+    return html`<div class="setting stack">
+      <div class="s-text"><div class="s-title">Custom fields</div><div class="s-desc">Extra fields for every asset, such as a cost centre, PO number or support contract. They appear in the asset form and details, as inventory columns, in CSV import and export, and in search.</div></div>
+      ${defs.length ? html`<div class="list-rows cf-list">${defs.map((d) => html`<div class="list-row" style="cursor:default">
+          <span class="grow" style="min-width:0"><b>${d.label}</b> <span class="faint" style="font-size:12.5px">${C.CUSTOM_TYPES[d.type]}${d.type === 'choice' ? ': ' + d.options.join(', ') : ''}</span>
+            <span class="faint mono" style="display:block;font-size:11.5px">${C.customSearchName(d)}:  ·  ${plural(S.assets.filter((a) => C.str(a[d.key]).trim()).length, 'asset')} filled</span></span>
+          <button type="button" class="btn sm" data-act="cf-edit" data-key="${d.key}" aria-label="${'Edit custom field ' + d.label}">${icon('edit')} Edit</button></div>`)}</div>` : ''}
+      <div><button type="button" class="btn" data-act="cf-add">${icon('plus')} Add a custom field</button></div></div>`;
+  }
+
   /* ---- Duplicates: review and merge ---- */
   const dupDisplay = (a, k) => {
     if (k === 'category') return C.getCategory(a.category).label;
@@ -6983,7 +7209,8 @@
         ${row('eolDate', 'End of life', html`<input class="input" type="date" name="eolDate" disabled />`)}
         ${row('addTags', 'Add tags', html`<input class="input" name="addTags" placeholder="comma-separated" disabled />`)}
         ${row('removeTags', 'Remove tags', html`<input class="input" name="removeTags" placeholder="comma-separated" disabled />`)}
-      </div><datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist>`,
+        ${C.customFields().map((d) => row(d.key, d.label, customControl(d, '', 'bulk-' + d.key, 'disabled')))}
+      </div>${customDatalists()}<datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist>`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Apply to ${plural(ids.length, 'asset')}</button>`,
       setup: (dlg, close) => {
         dlg.addEventListener('change', (e) => {
@@ -6994,6 +7221,7 @@
           const changes = {};
           for (const sw of $$('[data-on]', dlg)) if (sw.checked) changes[sw.getAttribute('data-on')] = $('[name="' + sw.getAttribute('data-on') + '"]', dlg).value.trim();
           if (!Object.keys(changes).length) { toast('Switch on at least one field.'); return; }
+          for (const d of C.customFields()) if (d.key in changes) { const e2 = C.validateCustomValue(d, changes[d.key]); if (e2) { toast(d.label + ': ' + e2, { tone: 'warn' }); return; } changes[d.key] = C.cleanCustomValue(d, changes[d.key]); }
           if (changes.parentId) {
             const p = idx().host(changes.parentId);
             if (!p) { toast('No asset is named ' + changes.parentId + '.', { tone: 'warn' }); return; }
@@ -7015,6 +7243,7 @@
             if (k === 'addTags') c.tags = C.normalizeTags(c.tags.concat(addT));
             else if (k === 'removeTags') c.tags = c.tags.filter((t) => !remT.has(C.lower(t)));
             else if (k === 'parentId' && changes.parentId === a.id) continue;
+            else if (C.isCustomKey(k) && !changes[k]) delete c[k];
             else c[k] = changes[k];
           }
           return c;
@@ -7346,6 +7575,7 @@
     for (const u of d.updated) pend.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><button type="button" class="host-link" data-act="open-asset" data-id="${u.asset.id}">${u.asset.hostname}</button>${diffTable(u.fields)}</div></div>`);
     for (const a of d.deleted) pend.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner</span></div>`);
+    if (customDiff().count) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Custom fields changed</span></div>`);
     { const ld = licenseDiff(); for (const [list, tone, lab] of [[ld.added, 'good', 'Licence'], [ld.updated.map((u) => u.license), 'accent', 'Licence'], [ld.deleted, 'critical', 'Licence']]) for (const l of list) pend.push(html`<div class="entry"><span class="badge tone-${tone} action-badge">${lab}</span><span>${l.name}</span></div>`); }
     if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const counts = new Map();
@@ -7378,7 +7608,7 @@
     const theme = document.documentElement.dataset.theme;
     const lvls = Object.entries(C.CLASSIFICATION_LEVELS);
     const user = getUser();
-    const teamDirty = S.base.classification !== S.doc.classification || (S.base.defaultOwner || '') !== (S.doc.defaultOwner || '');
+    const teamDirty = S.base.classification !== S.doc.classification || (S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') || customDiff().count > 0;
     const scopeLocal = html`<span class="scope" title="Kept in this browser. Other people are not affected.">${icon('monitor')} This browser only</span>`;
     const scopeTeam = html`<span class="scope team" title="Saved in ${C.DATA_FILE}: everyone who opens it sees the same. Changes are logged.">${icon('users')} Shared with the team</span>`;
     const row = (title, desc, control, extra) => html`<div class="setting ${extra || ''}"><div class="s-text"><div class="s-title">${title}</div>${desc ? html`<div class="s-desc">${desc}</div>` : ''}</div>${control ? html`<div class="s-control">${control}</div>` : ''}</div>`;
@@ -7450,6 +7680,7 @@
               ${v ? html`<span class="cls-preview" style="background:${v.bg};color:${v.fg}">${v.label}</span>` : html`<span class="cls-preview none">No banner</span>`}
               <span class="cls-name">${v ? (k === 'cui' ? 'CUI' : v.label) : 'None'}${S.doc.classification === k ? icon('check') : ''}</span></button>`)}</div>
           </div>
+          ${customFieldsSetting()}
         </div>
       </section>
 
@@ -8403,6 +8634,8 @@
     'lic-export': exportLicensesCsv,
     'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
     'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'cf-add': () => customFieldDialog(),
+    'cf-edit': (el) => customFieldDialog(el.getAttribute('data-key')),
     'bulk-merge': () => mergeDialog(Array.from(inv.selection)),
     'find-duplicates': duplicatesDialog,
     'bulk-service': () => serviceDialog(Array.from(inv.selection)),

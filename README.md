@@ -74,6 +74,9 @@ The first save asks for your name; it signs your log entries.
 - **Import** – CSV or JSON, merge or replace, with a preview. Columns the
   app does not recognise (or only guesses) are matched in a step that shows
   example values; unmatched data can go into notes. Layouts are remembered.
+- **Custom fields** – define your own fields (text, number, date, choice,
+  link) for the whole team; they work in the form, details, bulk edit,
+  columns, CSV and search (`costcentre:IT-100`, `ponumber:>1000`).
 - **Duplicates** – find assets that share a serial, MAC or asset tag and
   merge them field by field; connections, licence seats and service history
   move to the record you keep.
@@ -84,7 +87,8 @@ The first save asks for your name; it signs your log entries.
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
 VLAN, location, primary and additional uplinks, interfaces/ports, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
-warranty end, end of life, last audited, tags, notes and service history. Unknown fields in the
+warranty end, end of life, last audited, tags, notes and service history,
+plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
 file are kept as they are. Licences are stored in the same file under
 `licenses`.
 

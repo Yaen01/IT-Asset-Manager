@@ -3,6 +3,24 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.17.000 (2026-12-13)
+
+- **Custom fields**: add your own asset fields in Settings → Team settings
+  (or from the command palette), e.g. cost centre, PO number, support
+  contract
+  - Types: text (with suggestions from existing values), number, date,
+    choice (a fixed list) and link (opens in a new tab)
+  - They appear in the asset form (validated), the details panel, bulk edit,
+    as inventory columns (a new field is added as a column for you), in CSV
+    export, and CSV import matches columns with the same name
+  - Search by name: `costcentre:IT-100`, `ponumber:>1000`, `no:costcentre`;
+    plain search also matches custom values
+  - Shared through `it-assets.json` (`customFields`), recorded in the change
+    log, merged with teammates' saves field by field like built-in fields
+  - Deleting a field removes its values too (undoable; the log keeps them)
+- The demo data has a *Cost centre* choice field and a *Support contract*
+  field
+
 ## 2.16.000 (2026-12-13)
 
 - **Find and merge duplicates**: assets that share a serial number, MAC
