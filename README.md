@@ -60,6 +60,9 @@ The first save asks for your name; it signs your log entries.
 - **Settings** – theme, density, your name, the classification banner and the
   **default owner** (both stored in the file so the whole team shares them),
   data folder, backups restore, JSON/CSV import and export, diagnostics.
+- **Import** – CSV or JSON, merge or replace, with a preview. Columns the
+  app does not recognise (or only guesses) are matched in a step that shows
+  example values; unmatched data can go into notes. Layouts are remembered.
 - **Ownership** – set a default owner and every asset owned by someone else is
   marked on the map (dashed, hatched, lock chip with the owner's name), flagged
   in the inventory and details panel, and searchable with `is:external`.

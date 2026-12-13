@@ -423,6 +423,14 @@
     @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
 
 
+    .map-table { display: grid; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; max-height: 52vh; overflow-y: auto; }
+    .map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(170px, 0.9fr); gap: 12px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--border); }
+    .map-row:last-child { border-bottom: 0; }
+    .map-headrow { background: var(--surface-2); font-size: 12px; font-weight: 650; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; position: sticky; top: 0; z-index: 1; }
+    .map-row.unmapped { background: color-mix(in srgb, var(--warn-soft) 60%, transparent); }
+    .map-col { font-weight: 600; }
+    .map-ex { font-size: 12.5px; }
+    @media (max-width: 640px) { .map-row { grid-template-columns: 1fr 1fr; } .map-ex { display: none; } }
     /* ---------- Saved views ---------- */
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
@@ -1465,7 +1473,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.11.000';
+  const VERSION = '2.12.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2712,24 +2720,43 @@
   }
 
   // CSV text -> { assets, present (keys the file had), report }
-  function importCsv(text) {
-    const rows = parseCsv(text);
-    const report = { rows: Math.max(0, rows.length - 1), skippedNoHost: 0, skippedDupe: 0, defaultedType: 0, defaultedStatus: 0, badInterfaces: 0, ignoredColumns: [] };
-    if (rows.length < 2) return { assets: [], present: [], report, error: 'The CSV has no asset rows.' };
-    const header = rows[0].map((h) => lower(h));
-    const col = {}, used = new Set();
-    // Exact header matches first, then alias "contains" matches
+  // Which field each CSV column feeds: exact header matches first, then alias "contains" matches.
+  // Returns one entry per column: a field key, or '' (ignored).
+  function guessCsvColumns(headerRow) {
+    const header = headerRow.map((h) => lower(str(h).trim()));
+    const out = header.map(() => '');
+    const used = new Set(), fuzzy = [];
     for (const f of FIELDS) {
       if (!f.aliases) continue;
       const i = header.findIndex((h, j) => !used.has(j) && (h === lower(f.csv) || f.aliases.includes(h)));
-      if (i !== -1) { col[f.key] = i; used.add(i); }
+      if (i !== -1) { out[i] = f.key; used.add(i); }
     }
     for (const f of FIELDS) {
-      if (!f.aliases || col[f.key] !== undefined) continue;
+      if (!f.aliases || out.includes(f.key)) continue;
       const i = header.findIndex((h, j) => !used.has(j) && f.aliases.some((al) => al.length > 3 && h.indexOf(al) !== -1));
-      if (i !== -1) { col[f.key] = i; used.add(i); }
+      if (i !== -1) { out[i] = f.key; used.add(i); fuzzy.push(i); }
     }
-    if (col.hostname === undefined) return { assets: [], present: [], report, error: 'The CSV needs a "Hostname" column.' };
+    return { mapping: out, fuzzy: fuzzy.sort((a, b) => a - b) };
+  }
+  const detectCsvColumns = (headerRow) => guessCsvColumns(headerRow).mapping;
+  // Fields a CSV column can be mapped to by hand
+  const IMPORTABLE_FIELDS = FIELDS.filter((f) => f.csv && f.key !== 'id').map((f) => f.key);
+
+  // opts.mapping: one entry per column, as detectCsvColumns returns, plus 'notes+' (append "Header: value" to notes)
+  function importCsv(text, opts) {
+    const rows = parseCsv(text);
+    const report = { rows: Math.max(0, rows.length - 1), skippedNoHost: 0, skippedDupe: 0, defaultedType: 0, defaultedStatus: 0, badInterfaces: 0, ignoredColumns: [], header: rows[0] || [] };
+    if (rows.length < 2) return { assets: [], present: [], report, error: 'The CSV has no asset rows.' };
+    const guess = opts && opts.mapping ? { mapping: opts.mapping, fuzzy: [] } : guessCsvColumns(rows[0]);
+    const mapping = guess.mapping;
+    report.mapping = mapping;
+    report.guessed = guess.fuzzy; // columns matched loosely ("Cost Center" contains "cost"): worth a confirmation
+    const col = {}, used = new Set(), noteCols = [];
+    mapping.forEach((k, i) => {
+      if (k === 'notes+') { noteCols.push(i); used.add(i); }
+      else if (k && FIELD_BY_KEY[k] && col[k] === undefined) { col[k] = i; used.add(i); }
+    });
+    if (col.hostname === undefined) return { assets: [], present: [], report, error: 'The CSV needs a "Hostname" column.', needsMapping: true };
     report.ignoredColumns = rows[0].filter((h, i) => !used.has(i) && h);
     const separateExtras = col.additionalUplinks !== undefined;
     const present = Object.keys(col);
@@ -2755,6 +2782,8 @@
         else if (k === 'mac') a.mac = normalizeMac(v) || v;
         else a[k] = v;
       }
+      const extraNotes = noteCols.map((i) => [str(rows[0][i]).trim(), unescapeCsvCell(str(cells[i]).trim())]).filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]);
+      if (extraNotes.length) a.notes = [a.notes].concat(extraNotes).filter(Boolean).join('\n');
       if (!a.category) { a.category = 'switch'; if (col.category === undefined) report.defaultedType++; }
       if (!a.status) a.status = 'online';
       assets.push(a);
@@ -2778,6 +2807,7 @@
       if (cn.length > 1) for (const a of cn) if (!a.additionalUplinks) a.additionalUplinks = cn.filter((x) => x !== a).map((x) => x.hostname).join(', ');
       if (col.parentId !== undefined) present.push('additionalUplinks');
     }
+    if (noteCols.length && !present.includes('notes')) present.push('notes');
     return { assets, present, report };
   }
 
@@ -3232,7 +3262,7 @@
     diffAssets, changedIds, newBatchId, buildLogEntries, parseLog, appendLog, groupLogBatches, describeLogEntry,
     actionLabel, fieldLabel, filterLogEntries, logToCsv,
     merge3, mergeScalar, assetEqual,
-    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, planImport, mapCategoryLabel, mapStatusLabel,
+    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
     usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan
@@ -6254,7 +6284,53 @@
      IMPORT / EXPORT
      ===================================================================== */
   function startImport() { const f = $('#file-import'); f.value = ''; f.click(); }
-  async function importFile(file) {
+  function columnMappingDialog(fileName, text, mapping, why, guessed) {
+    const guessedSet = new Set(guessed || []);
+    const rows = C.parseCsv(text);
+    const header = rows[0] || [];
+    const samples = header.map((h, i) => {
+      const out = [];
+      for (let r = 1; r < rows.length && r < 60 && out.length < 3; r++) { const v = C.str(rows[r][i]).trim(); if (v && !out.includes(v)) out.push(v); }
+      return out;
+    });
+    const fields = C.IMPORTABLE_FIELDS.slice().sort((a, b) => (a === 'hostname' ? -1 : b === 'hostname' ? 1 : C.fieldLabel(a).localeCompare(C.fieldLabel(b))));
+    const cur = header.map((h, i) => mapping[i] || '');
+    const opts = (sel) => html`<option value="">Don't import</option><option value="notes+" ${sel === 'notes+' ? raw('selected') : ''}>Add to notes</option><optgroup label="Field">${fields.map((k) => html`<option value="${k}" ${sel === k ? raw('selected') : ''}>${C.fieldLabel(k)}${k === 'hostname' ? ' (required)' : ''}</option>`)}</optgroup>`;
+    const m = openModal({ title: 'Match the columns in ' + fileName, size: 'wide',
+      body: html`<p class="muted" style="margin-top:0">${why === 'host' ? html`Choose the column that names each device (it becomes the <b>Hostname</b>). ` : why === 'unknown' ? 'Some columns were not recognised. ' : why === 'guessed' ? 'Please check the columns marked "guess". ' : ''}Pick what each column holds. "Add to notes" keeps the values without a field of their own. The app remembers this layout for the next import.</p>
+        <div class="map-table" role="table" aria-label="Column mapping">
+          <div class="map-row map-headrow" role="row"><span role="columnheader">Column in the file</span><span role="columnheader">Examples</span><span role="columnheader">Import as</span></div>
+          ${header.map((h, i) => html`<div class="map-row ${cur[i] ? '' : 'unmapped'}" role="row" data-row="${i}">
+            <span class="map-col ellipsis" role="cell" title="${h}">${h || html`<span class="faint">(no name)</span>`}${guessedSet.has(i) ? html` <span class="badge tone-warning">guess</span>` : ''}</span>
+            <span class="map-ex faint ellipsis" role="cell" title="${samples[i].join(' · ')}">${samples[i].length ? samples[i].join(' · ') : '(empty)'}</span>
+            <span role="cell"><select class="select sm" data-col="${i}" aria-label="${'Import ' + (h || 'column ' + (i + 1)) + ' as'}">${opts(cur[i])}</select></span></div>`)}
+        </div>
+        <p id="map-need" style="color:var(--crit);font-size:13px;margin:10px 0 0" hidden>Choose which column holds the hostname to continue.</p>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Continue</button>`,
+      setup: (dlg, close) => {
+        const sync = () => {
+          const has = cur.includes('hostname');
+          $('#map-need', dlg).hidden = has;
+          $('[data-ok]', dlg).disabled = !has;
+          for (const row of $$('[data-row]', dlg)) row.classList.toggle('unmapped', !cur[Number(row.getAttribute('data-row'))]);
+        };
+        dlg.addEventListener('change', (e) => {
+          const i = e.target.getAttribute('data-col');
+          if (i === null) return;
+          const v = e.target.value;
+          if (v && v !== 'notes+') cur.forEach((k, j) => { if (k === v && j !== Number(i)) { cur[j] = ''; $('select[data-col="' + j + '"]', dlg).value = ''; } });
+          cur[Number(i)] = v;
+          sync();
+        });
+        sync();
+        $('[data-ok]', dlg).addEventListener('click', () => close(cur.slice()));
+      }
+    });
+    return m.done.then((v) => v || null);
+  }
+  const csvLayoutKey = (text) => C.lower((C.parseCsv(text)[0] || []).map((h) => C.str(h).trim()).join('|'));
+
+  async function importFile(file, again) {
     if (!S.loaded) { toast('Open or start an inventory first.'); return; }
     const text = await file.text();
     const isJson = /\.json$/i.test(file.name) || /^\s*[[{]/.test(text);
@@ -6266,7 +6342,20 @@
         fileClass = text.indexOf('"classification"') !== -1 ? p.meta.classification : null;
         report = { warnings: p.warnings };
       } else {
-        const r = C.importCsv(text);
+        const layout = csvLayoutKey(text);
+        const remembered = (prefs.csvMappings || {})[layout];
+        let r = C.importCsv(text, again ? { mapping: again.mapping } : remembered ? { mapping: remembered } : undefined);
+        const unknown = (r.report.header || []).some((h, i) => C.str(h).trim() && !(r.report.mapping || [])[i]);
+        const guessed = r.report.guessed || [];
+        if (r.needsMapping || (again && again.forceMap) || ((unknown || guessed.length) && !remembered)) {
+          const mapping = await columnMappingDialog(file.name, text, r.report.mapping || [], r.needsMapping ? 'host' : unknown ? 'unknown' : guessed.length ? 'guessed' : '', guessed);
+          if (!mapping) return;
+          prefs.csvMappings = Object.assign({}, prefs.csvMappings || {}, { [layout]: mapping });
+          const keys = Object.keys(prefs.csvMappings);
+          if (keys.length > 12) delete prefs.csvMappings[keys[0]];
+          savePrefs();
+          r = C.importCsv(text, { mapping });
+        }
         if (r.error) throw new Error(r.error);
         incoming = r.assets; present = r.present; report = r.report;
       }
@@ -6303,14 +6392,16 @@
         <div style="overflow:auto"><table class="preview-table"><thead><tr><th>Hostname</th><th>Type</th><th>Status</th><th>IP</th><th>Location</th><th>Uplink</th></tr></thead>
           <tbody>${preview.map((a) => html`<tr><td class="mono">${a.hostname}</td><td>${C.getCategory(a.category).label}</td><td>${C.getStatus(a.status).label}</td><td class="mono">${a.ip}</td><td>${a.location}</td><td class="mono">${(incoming.find((x) => x.id === a.parentId) || {}).hostname || ''}</td></tr>`)}</tbody></table></div>
         ${incoming.length > preview.length ? html`<p class="faint" style="font-size:12px;margin-top:6px">…and ${incoming.length - preview.length} more.</p>` : ''}`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('upload')} Import</button>`,
+      foot: html`${isJson ? '' : html`<button type="button" class="btn left" data-remap>${icon('columns')} Change columns</button>`}<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('upload')} Import</button>`,
       setup: (dlg, close) => {
+        const rm = $('[data-remap]', dlg); if (rm) rm.addEventListener('click', () => close('remap'));
         dlg.addEventListener('change', (e) => { if (e.target.name === 'mode') setHTML($('#imp-stats', dlg), statPills(plans[e.target.value])); });
         $('[data-ok]', dlg).addEventListener('click', () => close($('input[name=mode]:checked', dlg).value));
       }
     });
     const mode = await m.done;
     if (!mode) return;
+    if (mode === 'remap') return importFile(file, { forceMap: true, mapping: report.mapping });
     const plan = plans[mode];
     commit('Import ' + file.name + ' (' + mode + ')', () => {
       S.assets = plan.assets;

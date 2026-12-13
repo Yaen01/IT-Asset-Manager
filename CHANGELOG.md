@@ -3,6 +3,21 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.12.000 (2026-12-13)
+
+- **Column matching for CSV imports**: when a spreadsheet has columns the app
+  does not recognise, no obvious hostname column, or columns it could only
+  guess at (e.g. "Cost Center" looks like a cost), a matching step shows each
+  column with example values and lets you choose the field it feeds
+  - "Add to notes" keeps a column's values as "Column: value" lines in the
+    asset's notes, so nothing has to be thrown away
+  - Unrecognised columns are highlighted and guesses are marked
+  - The layout is remembered in this browser, so the next export from the
+    same system imports straight away
+  - The import preview has **Change columns** to adjust the matching
+- Previously, unrecognised columns were skipped silently and a file without a
+  "Hostname" column could not be imported at all
+
 ## 2.11.000 (2026-12-13)
 
 - **Replacement plan** on the dashboard: physical, active assets by the year
