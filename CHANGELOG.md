@@ -3,6 +3,20 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.21.000 (2026-12-13)
+
+- **Reports** (Export menu, command palette, or *Register* on the dashboard's
+  Asset value card): preview, print or download as CSV
+  - **Fixed asset register**: cost, depreciation and book value of every
+    physical asset on any date (for year-end), by site, with totals
+  - **Warranty, end of life and renewals** up to a horizon, including dates
+    already passed and licence renewals / support ends
+  - **Assignments**: who holds what, with overdue returns
+  - **Licence compliance**: seats bought against assigned, renewal, annual cost
+  - **Counts by site and type** and **spend by year and vendor**
+  - Site filter, totals row, the classification banner on printouts, and a
+    click on an asset in the preview opens it; the last report is remembered
+
 ## 2.20.000 (2026-12-13)
 
 - **Racks**: a new page (G then R) with a front elevation of every rack

@@ -435,6 +435,24 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Reports ---------- */
+    .rp-wrap { display: grid; grid-template-columns: 240px 1fr; gap: 16px; min-height: 380px; }
+    .rp-kinds { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; align-content: start; }
+    .rp-kind { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+    .rp-kind:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .rp-kind input { margin-top: 3px; }
+    .rp-kind > span { display: grid; gap: 2px; font-size: 13px; }
+    .rp-kind .faint { font-size: 11.5px; line-height: 1.35; }
+    .rp-main { min-width: 0; }
+    .rp-opts .field { margin: 0; min-width: 150px; }
+    .rp-table-wrap { overflow: auto; max-height: 46vh; border: 1px solid var(--border); border-radius: 8px; }
+    .rp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .rp-table th, .rp-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    .rp-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; z-index: 1; }
+    .rp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rp-table tfoot td { font-weight: 700; position: sticky; bottom: 0; background: var(--surface-2); border-top: 2px solid var(--border-strong); }
+    .rp-table .host-link { border: 0; background: none; padding: 0; font: inherit; font-family: var(--mono); color: var(--text); text-decoration: underline; cursor: pointer; min-height: 24px; }
+    @media (max-width: 760px) { .rp-wrap { grid-template-columns: 1fr; } .rp-kind .faint { display: none; } }
     /* ---------- Racks ---------- */
     .rk-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
     .rk-list { display: grid; gap: 6px; position: sticky; top: 0; }
@@ -833,6 +851,7 @@
     }
     dialog.modal[open] { display: flex; flex-direction: column; }
     dialog.modal.wide { width: min(880px, calc(100vw - 24px)); }
+    dialog.modal.xwide { width: min(1240px, calc(100vw - 24px)); }
     dialog.modal.narrow { width: min(440px, calc(100vw - 24px)); }
     dialog.modal::backdrop { background: var(--scrim); }
     @supports (backdrop-filter: blur(2px)) { dialog.modal::backdrop { backdrop-filter: blur(2px); } }
@@ -1549,7 +1568,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.20.000';
+  const VERSION = '2.21.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -3079,6 +3098,139 @@
   }
 
   /* ---------------------------------------------------------------------
+     Reports: tables for finance, compliance and management, each with
+     columns ({ key, label, type: 'text'|'date'|'money'|'int' }), rows and
+     an optional totals row. Shared by the preview, print and CSV.
+     --------------------------------------------------------------------- */
+  const REPORTS = {
+    register:    { label: 'Fixed asset register', desc: 'Physical assets with cost, depreciation and book value on a date (straight line from purchase to replacement date).', opts: ['asOf', 'site'] },
+    expiring:    { label: 'Warranty, end of life and renewals', desc: 'Warranty ends, end-of-life dates and licence renewals up to a horizon, including ones already passed.', opts: ['days', 'site'] },
+    assignments: { label: 'Assignments', desc: 'Who holds which asset, with due-back dates and overdue returns.', opts: ['site'] },
+    licenses:    { label: 'Licence compliance', desc: 'Seats bought against seats assigned, renewal dates and annual cost.', opts: [] },
+    summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
+    spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] }
+  };
+  const money2 = (n) => Math.round(n * 100) / 100;
+  const addDaysISO = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  function buildReport(kind, assets, licenses, o) {
+    o = o || {};
+    const now = o.now || Date.now();
+    const asOf = isValidDate(o.asOf) ? o.asOf : todayISO(now);
+    const at = Date.parse(asOf + 'T12:00:00Z');
+    const idx = indexAssets(assets);
+    const site = str(o.site).trim();
+    const inSite = (a) => !site || lower(deriveSite(a, idx)) === lower(site);
+    const def = REPORTS[kind];
+    if (!def) throw new Error('Unknown report: ' + kind);
+    const out = { kind, title: def.label, subtitle: '', columns: [], rows: [], totals: null, notes: [] };
+    const col = (key, label, type) => out.columns.push({ key, label, type: type || 'text' });
+    const typeOf = (a) => getCategory(a.category).label;
+    if (kind === 'register') {
+      ['hostname:Hostname', 'assetTag:Asset tag', 'type:Type', 'site:Site'].forEach((x) => col(...x.split(':')));
+      col('purchaseDate', 'Purchased', 'date'); col('cost', 'Cost', 'money'); col('replace', 'Replacement', 'date');
+      col('depreciation', 'Depreciation', 'money'); col('book', 'Book value', 'money');
+      let unpriced = 0;
+      for (const a of assets) {
+        const l = effectiveLifecycle(a);
+        if (getCategory(a.category).virtual || l === 'disposed' || l === 'planned' || !inSite(a)) continue;
+        if (isValidDate(a.purchaseDate) && a.purchaseDate > asOf) continue;
+        const cost = parseMoney(a.purchaseCost);
+        if (cost === null || Number.isNaN(cost)) { unpriced++; continue; }
+        const bv = bookValue(a, at);
+        const book = bv === null ? cost : bv;
+        const due = replacementDue(a);
+        out.rows.push({ id: a.id, hostname: a.hostname, assetTag: str(a.assetTag), type: typeOf(a), site: deriveSite(a, idx), purchaseDate: str(a.purchaseDate),
+          cost, replace: due ? due.date : '', depreciation: money2(cost - book), book });
+      }
+      out.rows.sort((x, y) => naturalCompare(x.site, y.site) || naturalCompare(x.hostname, y.hostname));
+      const sum = (k) => money2(out.rows.reduce((t, r) => t + r[k], 0));
+      out.totals = { hostname: plural0(out.rows.length, 'asset'), cost: sum('cost'), depreciation: sum('depreciation'), book: sum('book') };
+      out.subtitle = 'Values on ' + asOf + (site ? ' · ' + site : '');
+      if (unpriced) out.notes.push(plural0(unpriced, 'physical asset') + ' without a purchase cost not included.');
+      out.notes.push('Assets without a purchase date or replacement date are held at cost.');
+    } else if (kind === 'expiring') {
+      const days = o.days == null ? 90 : Number(o.days);
+      const until = addDaysISO(asOf, days);
+      ['date:Date:date', 'what:What', 'name:Asset or licence', 'type:Type', 'site:Site', 'vendor:Vendor', 'days:Days:int'].forEach((x) => col(...x.split(':')));
+      const add = (date, what, name, type, siteName, vendor, id, lid) => { if (isValidDate(date) && date <= until) out.rows.push({ id, licenseId: lid, date, what, name, type, site: siteName, vendor, days: Math.round((Date.parse(date + 'T12:00:00Z') - at) / 86400000) }); };
+      for (const a of assets) {
+        if (!isActive(a) || !inSite(a)) continue;
+        add(a.warrantyExpires, 'Warranty ends', a.hostname, typeOf(a), deriveSite(a, idx), str(a.vendor || a.manufacturer), a.id);
+        add(a.eolDate, 'End of life', a.hostname, typeOf(a), deriveSite(a, idx), str(a.vendor || a.manufacturer), a.id);
+      }
+      if (!site) for (const l of licenses || []) add(l.renews, l.kind === 'perpetual' ? 'Support ends' : 'Licence renews', l.name, 'Licence', '', str(l.vendor), undefined, l.id);
+      out.rows.sort((x, y) => x.date.localeCompare(y.date) || naturalCompare(x.name, y.name));
+      const passed = out.rows.filter((r) => r.days < 0).length;
+      out.totals = { date: plural0(out.rows.length, 'date'), what: passed ? passed + ' already passed' : '' };
+      out.subtitle = 'Up to ' + until + (site ? ' · ' + site : '');
+    } else if (kind === 'assignments') {
+      ['person:Person', 'hostname:Hostname', 'assetTag:Asset tag', 'type:Type', 'model:Model', 'site:Site', 'dueBack:Due back:date', 'state:Return'].forEach((x) => col(...x.split(':')));
+      for (const a of assets) {
+        const who = str(a.assignedTo).trim();
+        if (!who || !isActive(a) || !inSite(a)) continue;
+        const d = daysUntil(a.dueBack, at);
+        out.rows.push({ id: a.id, person: who, hostname: a.hostname, assetTag: str(a.assetTag), type: typeOf(a), model: [a.manufacturer, a.model].filter(Boolean).join(' '),
+          site: deriveSite(a, idx), dueBack: str(a.dueBack), state: d === null ? '' : d < 0 ? 'Overdue ' + plural0(-d, 'day') : d === 0 ? 'Due today' : 'In ' + plural0(d, 'day') });
+      }
+      out.rows.sort((x, y) => naturalCompare(x.person, y.person) || naturalCompare(x.hostname, y.hostname));
+      const people = new Set(out.rows.map((r) => lower(r.person))).size;
+      out.totals = { person: plural0(people, 'person'), hostname: plural0(out.rows.length, 'asset'), state: out.rows.filter((r) => /^Overdue/.test(r.state)).length + ' overdue' };
+      out.subtitle = (site ? site + ' · ' : '') + 'On ' + asOf;
+    } else if (kind === 'licenses') {
+      ['name:Licence', 'vendor:Vendor', 'kind:Kind', 'seats:Seats:int', 'used:Assigned:int', 'free:Free:int', 'state:Compliance', 'renews:Renews:date', 'annual:Annual cost:money'].forEach((x) => col(...x.split(':')));
+      for (const l of licenses || []) {
+        const u = licenseUsage(l), st = licenseState(l, at);
+        out.rows.push({ licenseId: l.id, name: l.name, vendor: str(l.vendor), kind: l.kind === 'perpetual' ? 'Perpetual' : 'Subscription', seats: u.seats === null ? '' : u.seats, used: u.used, free: u.free === null ? '' : u.free,
+          state: u.over ? 'Over by ' + (u.used - u.seats) : st.state === 'expired' && l.kind !== 'perpetual' ? 'Expired' : 'OK', renews: str(l.renews), annual: money2(annualCost(l)) });
+      }
+      out.rows.sort((x, y) => naturalCompare(x.name, y.name));
+      out.totals = { name: plural0(out.rows.length, 'licence'), state: out.rows.filter((r) => r.state !== 'OK').length + ' to fix', annual: money2(out.rows.reduce((t, r) => t + r.annual, 0)) };
+      out.subtitle = 'On ' + asOf;
+    } else if (kind === 'summary') {
+      const active = assets.filter(isActive);
+      const cats = Object.keys(CATEGORIES).filter((c) => active.some((a) => (CATEGORIES[a.category] ? a.category : 'other') === c));
+      col('site', 'Site');
+      for (const c of cats) col(c, CATEGORIES[c].short, 'int');
+      col('total', 'Total', 'int');
+      const bySite = new Map();
+      for (const a of active) {
+        const sname = deriveSite(a, idx) || '(no site)';
+        if (!bySite.has(sname)) bySite.set(sname, Object.fromEntries([['site', sname], ['total', 0]].concat(cats.map((c) => [c, 0]))));
+        const r = bySite.get(sname);
+        r[CATEGORIES[a.category] ? a.category : 'other']++; r.total++;
+      }
+      out.rows = Array.from(bySite.values()).sort((x, y) => y.total - x.total || naturalCompare(x.site, y.site));
+      out.totals = Object.fromEntries([['site', 'All sites']].concat(cats.concat('total').map((c) => [c, out.rows.reduce((t, r) => t + r[c], 0)])));
+      out.notes.push('Columns: ' + cats.map((c) => CATEGORIES[c].short + ' = ' + CATEGORIES[c].label).join(', ') + '.');
+    } else if (kind === 'spend') {
+      ['year:Year', 'vendor:Vendor', 'count:Assets:int', 'spend:Spend:money'].forEach((x) => col(...x.split(':')));
+      const m = new Map();
+      let undated = 0;
+      for (const a of assets) {
+        const cost = parseMoney(a.purchaseCost);
+        if (cost === null || Number.isNaN(cost) || !inSite(a)) continue;
+        if (!isValidDate(a.purchaseDate)) { undated++; continue; }
+        const y = a.purchaseDate.slice(0, 4), v = str(a.vendor || a.manufacturer).trim() || '(no vendor)';
+        const k = y + '\u0000' + lower(v);
+        if (!m.has(k)) m.set(k, { year: y, vendor: v, count: 0, spend: 0 });
+        const r = m.get(k); r.count++; r.spend = money2(r.spend + cost);
+      }
+      out.rows = Array.from(m.values()).sort((x, y) => y.year.localeCompare(x.year) || y.spend - x.spend || naturalCompare(x.vendor, y.vendor));
+      out.totals = { year: 'Total', count: out.rows.reduce((t, r) => t + r.count, 0), spend: money2(out.rows.reduce((t, r) => t + r.spend, 0)) };
+      out.subtitle = site || 'All sites';
+      if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
+    }
+    return out;
+  }
+  function reportCsv(r) {
+    const cell = (c, v) => v === undefined || v === null ? '' : c.type === 'money' && typeof v === 'number' ? v.toFixed(2) : String(v);
+    const lines = [r.columns.map((c) => c.label)];
+    for (const row of r.rows) lines.push(r.columns.map((c) => cell(c, row[c.key])));
+    if (r.totals) lines.push(r.columns.map((c) => cell(c, r.totals[c.key])));
+    return lines.map((l) => l.map(escapeCsvCell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  /* ---------------------------------------------------------------------
      Racks: a rack is a location; assets sit at "Rack position (U)" (the
      lowest unit they occupy, 1 = bottom) and take "Height (U)" units
      --------------------------------------------------------------------- */
@@ -4104,6 +4256,7 @@
     duplicateGroups, mergePlan, mergeAssets,
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
+    REPORTS, buildReport, reportCsv,
     RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
@@ -5350,6 +5503,7 @@
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
       { title: 'Export change log (CSV)', icon: 'download', fn: exportLogCsv },
+      { title: 'Reports…', sub: 'Asset register and depreciation, expiring dates, assignments, licence compliance, spend', icon: 'file', fn: () => reportsDialog() },
       { title: 'Export dates to a calendar (.ics)…', sub: 'Warranty, end of life, replacement, due back, licence renewals', icon: 'calendar', fn: () => exportCalendar() },
       { title: 'Print inventory report', icon: 'printer', fn: printInventory },
       { title: 'Print asset labels (QR)…', sub: inv.selection.size ? plural(inv.selection.size, 'selected asset') : 'Every asset in the inventory list as filtered', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : (S.route === 'inventory' ? lastRows : S.assets).map((a) => a.id)) },
@@ -5573,7 +5727,7 @@
         <div class="card span-7"><div class="card-head"><h2 class="card-title">Replacement plan</h2><span class="card-sub">physical, active assets by year due</span>
           <button type="button" class="btn sm ghost" data-act="export-plan">${icon('download')} CSV</button></div><div class="card-body">${planCols}
           <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${lifeNote}${lifeExtra ? '; ' + lifeExtra : ''}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
-        <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span></div><div class="card-body">${valueCard}</div></div>
+        <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span><span class="grow"></span><button type="button" class="btn sm ghost" data-act="reports" data-kind="register">${icon('file')} Register</button></div><div class="card-body">${valueCard}</div></div>
         <div class="card span-7" id="card-health"><div class="card-head"><h2 class="card-title">Data health</h2><span class="card-sub">${plural(iss.length, 'issue')}</span>
           ${iss.some((i) => /^duplicate-(serial|mac|asset-tag)$/.test(i.code)) ? html`<button type="button" class="btn sm ghost" data-act="find-duplicates">${icon('merge')} Merge duplicates</button>` : ''}
           ${iss.length > 8 ? html`<button type="button" class="btn sm ghost" data-act="all-issues">Show all</button>` : ''}</div>
@@ -6005,6 +6159,7 @@
       { label: 'Change log (CSV)', icon: 'activity', fn: exportLogCsv },
       { label: 'Calendar of dates (.ics)…', icon: 'calendar', fn: () => exportCalendar() },
       '-',
+      { label: 'Reports…', icon: 'file', fn: () => reportsDialog() },
       { label: 'Print inventory report', icon: 'printer', fn: printInventory },
       { label: 'Labels: ' + (inv.selection.size ? inv.selection.size + ' selected' : lastRows.length + ' shown') + '…', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : lastRows.map((a) => a.id)), disabled: !lastRows.length && !inv.selection.size }
     ]);
@@ -7234,6 +7389,90 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Reports ---- */
+  function reportCell(c, v) {
+    if (v === undefined || v === null || v === '') return '';
+    if (c.type === 'money' && typeof v === 'number') return fmtMoney(v);
+    if (c.type === 'date') return fmtDate(v);
+    if (c.type === 'int' && typeof v === 'number') return fmtNum(v);
+    return String(v);
+  }
+  function reportsDialog(kind) {
+    const idx = C.indexAssets(S.assets);
+    const sites = Array.from(new Set(S.assets.map((a) => C.deriveSite(a, idx)).filter(Boolean))).sort(C.naturalCompare);
+    const st = Object.assign({ kind: 'register', asOf: C.todayISO(), site: '', days: 90 }, prefs.reports || {}, kind ? { kind } : {});
+    if (!C.REPORTS[st.kind]) st.kind = 'register';
+    if (st.site && !sites.includes(st.site)) st.site = '';
+    st.asOf = C.todayISO();
+    const build = () => C.buildReport(st.kind, S.assets, licenses(), { asOf: st.asOf, site: st.site, days: st.days });
+    const LIMIT = 300;
+    const m = openModal({ title: 'Reports', size: 'wide', focus: '[name=rp-kind]:checked',
+      body: html`<div class="rp-wrap">
+        <fieldset class="rp-kinds"><legend class="sr-only">Report</legend>${Object.entries(C.REPORTS).map(([k, v]) => html`<label class="rp-kind"><input type="radio" name="rp-kind" value="${k}" ${k === st.kind ? raw('checked') : ''} /><span><b>${v.label}</b><span class="faint">${v.desc}</span></span></label>`)}</fieldset>
+        <div class="rp-main">
+          <div class="row rp-opts" style="gap:10px;flex-wrap:wrap;align-items:end">
+            <div class="field" data-opt="asOf"><label for="rp-asof">Values on</label><input type="date" class="input" id="rp-asof" value="${st.asOf}" /></div>
+            <div class="field" data-opt="days"><label for="rp-days">Horizon</label><select class="select" id="rp-days">${[[30, 'Next 30 days'], [90, 'Next 90 days'], [180, 'Next 6 months'], [365, 'Next 12 months'], [730, 'Next 2 years']].map(([v, l]) => html`<option value="${v}" ${st.days === v ? raw('selected') : ''}>${l}</option>`)}</select></div>
+            <div class="field" data-opt="site"><label for="rp-site">Site</label><select class="select" id="rp-site"><option value="">All sites</option>${sites.map((x) => html`<option ${x === st.site ? raw('selected') : ''}>${x}</option>`)}</select></div>
+          </div>
+          <div id="rp-preview" aria-live="polite"></div></div></div>`,
+      foot: html`<button type="button" class="btn" data-close>Close</button><button type="button" class="btn" id="rp-print">${icon('printer')} Print</button><button type="button" class="btn primary" id="rp-csv">${icon('download')} Download CSV</button>`,
+      setup: (dlg) => {
+        dlg.classList.add('xwide');
+        const show = () => {
+          const def = C.REPORTS[st.kind];
+          for (const f of $$('[data-opt]', dlg)) f.hidden = !def.opts.includes(f.getAttribute('data-opt'));
+          const r = build();
+          const head = r.columns.map((c) => html`<th class="${c.type !== 'text' && c.type !== 'date' ? 'num' : ''}" scope="col">${c.label}</th>`);
+          const body = r.rows.slice(0, LIMIT).map((row) => html`<tr>${r.columns.map((c, i) => i === 0 && row.id ? html`<td><button type="button" class="host-link" data-rp-open="${row.id}">${reportCell(c, row[c.key])}</button></td>` : html`<td class="${c.type !== 'text' && c.type !== 'date' ? 'num' : ''}">${reportCell(c, row[c.key])}</td>`)}</tr>`);
+          const foot = r.totals ? html`<tfoot><tr>${r.columns.map((c) => html`<td class="${c.type !== 'text' && c.type !== 'date' ? 'num' : ''}">${reportCell(c, r.totals[c.key])}</td>`)}</tr></tfoot>` : '';
+          setHTML($('#rp-preview', dlg), html`<div class="row" style="gap:8px;align-items:baseline;margin:4px 0 8px"><h3 class="card-title" style="margin:0">${r.title}</h3><span class="faint" style="font-size:12.5px">${r.subtitle}</span></div>
+            ${r.rows.length ? html`<div class="rp-table-wrap"><table class="rp-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${foot}</table></div>
+              ${r.rows.length > LIMIT ? html`<p class="faint" style="font-size:12.5px">Showing the first ${LIMIT} of ${fmtNum(r.rows.length)} rows; the CSV and print have them all.</p>` : ''}`
+              : html`<div class="empty" style="padding:28px">Nothing to report with these settings.</div>`}
+            ${r.notes.map((n) => html`<p class="faint" style="font-size:12.5px;margin:6px 0 0">${n}</p>`)}`);
+          $('#rp-csv', dlg).disabled = $('#rp-print', dlg).disabled = !r.rows.length;
+        };
+        const save = () => { prefs.reports = { kind: st.kind, site: st.site, days: st.days }; savePrefs(); };
+        dlg.addEventListener('change', (e) => {
+          const t = e.target;
+          if (t.name === 'rp-kind') st.kind = t.value;
+          else if (t.id === 'rp-asof') st.asOf = C.isValidDate(t.value) ? t.value : C.todayISO();
+          else if (t.id === 'rp-days') st.days = Number(t.value);
+          else if (t.id === 'rp-site') st.site = t.value;
+          save(); show();
+        });
+        dlg.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-rp-open]');
+          if (b) { const id = b.getAttribute('data-rp-open'); m.close(); setTimeout(() => openDrawer(id), 50); }
+        });
+        $('#rp-csv', dlg).addEventListener('click', () => {
+          const r = build();
+          downloadText('report-' + st.kind + (st.site ? '-' + st.site.toLowerCase().replace(/[^a-z0-9]+/g, '-') : '') + '-' + (st.kind === 'register' ? st.asOf : C.todayISO()) + '.csv', C.reportCsv(r), 'text/csv;charset=utf-8');
+          toast('Downloaded ' + r.title.toLowerCase() + ' (' + plural(r.rows.length, 'row') + ').', { tone: 'good' });
+        });
+        $('#rp-print', dlg).addEventListener('click', () => printReport(build()));
+        show();
+      }
+    });
+    return m;
+  }
+  function printReport(r) {
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups to print the report.', { tone: 'warn' }); return; }
+    const num = (c) => c.type !== 'text' && c.type !== 'date';
+    const td = (c, v, tag) => '<' + tag + (num(c) ? ' class="n"' : '') + '>' + esc(reportCell(c, v)) + '</' + tag + '>';
+    const banner = (C.CLASSIFICATION_LEVELS[S.doc.classification] || {}).label || '';
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(r.title) + '</title><style>body{font:11.5px system-ui,sans-serif;margin:20px;color:#111}h1{font-size:17px;margin:0 0 2px}.sub{color:#555;margin:0 0 12px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eef1f6;font-weight:600}.n{text-align:right;font-variant-numeric:tabular-nums}tfoot td{font-weight:700;border-top:2px solid #333}.note{color:#555;margin:6px 0 0}.cls{text-align:center;font-weight:700;letter-spacing:.08em;margin-bottom:10px}@page{margin:14mm}thead{display:table-header-group}tr{break-inside:avoid}</style></head><body>'
+      + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
+      + '<h1>' + esc(r.title) + '</h1><p class="sub">' + esc([r.subtitle, 'Printed ' + new Date().toLocaleString() + ' by ' + getUser()].filter(Boolean).join(' · ')) + '</p>'
+      + '<table><thead><tr>' + r.columns.map((c) => '<th' + (num(c) ? ' class="n"' : '') + '>' + esc(c.label) + '</th>').join('') + '</tr></thead><tbody>'
+      + r.rows.map((row) => '<tr>' + r.columns.map((c) => td(c, row[c.key], 'td')).join('') + '</tr>').join('') + '</tbody>'
+      + (r.totals ? '<tfoot><tr>' + r.columns.map((c) => td(c, r.totals[c.key], 'td')).join('') + '</tr></tfoot>' : '') + '</table>'
+      + r.notes.map((n) => '<p class="note">' + esc(n) + '</p>').join('') + (banner ? '<div class="cls" style="margin-top:12px">' + esc(banner) + '</div>' : '') + '</body></html>');
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
   }
 
   /* ---- Racks (elevations) ---- */
@@ -9193,6 +9432,7 @@
     },
     'rack-show': (el) => { rk.loc = el.getAttribute('data-loc'); rk.focus = el.getAttribute('data-id'); rk.placing = ''; closeDrawer(); go('racks'); },
     'rack-print': printRack,
+    'reports': (el) => reportsDialog(el.getAttribute('data-kind') || null),
     'discovery': () => discoveryImport(),
     'ip-toggle': (el) => { const c = el.getAttribute('data-cidr'); if (ipam.open.has(c)) ipam.open.delete(c); else ipam.open.add(c); renderSubnets(); },
     'ip-add': (el) => addAssetWithIp(el.getAttribute('data-ip'), el.getAttribute('data-cidr')),
@@ -9435,7 +9675,7 @@
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, reportsDialog, Map: Map_ };
 })();
 </script>
 </body>
