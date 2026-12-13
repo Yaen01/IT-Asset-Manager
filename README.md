@@ -46,6 +46,9 @@ The first save asks for your name; it signs your log entries.
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge
   without conflicts.
+- **Subnets** – IP address management from the VLAN / subnet field: usage
+  per subnet, next free addresses, an address map, conflicts and addresses
+  outside their subnet; "Next free" fills the IP in the asset form.
 - **People** – who holds what: check assets out to a person (with an optional
   due-back date) and check them in again, overdue returns first, and
   "Check in all" when someone leaves.
@@ -131,7 +134,7 @@ checks.
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
 | / | Search the inventory |
-| G then D / I / M / P / L / U / A / S | Go to a view |
+| G then D / I / M / P / N / L / U / A / S | Go to a view |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |

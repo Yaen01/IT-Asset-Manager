@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.18.000 (2026-12-13)
+
+- **Subnets** (IP address management): a new page (G then N) built from the
+  VLAN / subnet field ("VLAN 10 / 10.1.1.0/24") and the IP field
+  - Each subnet shows its VLAN, usage bar (used of usable addresses) and the
+    next three free addresses; click one to add an asset with that IP and
+    subnet already filled in
+  - **Addresses** opens an address map (used, free, conflict,
+    network/broadcast; click a cell to open the asset or add one) and a table
+    of every address in use
+  - Address conflicts (two assets on one IP) and assets whose IP is outside
+    their own subnet are flagged; addresses in no known subnet are listed
+  - Totals, search by subnet, VLAN, address or hostname, and a CSV export
+- **Next free** button beside the IP field in the asset form, whenever the
+  VLAN / subnet field holds a subnet
+- The asset form warns when an IP is outside the asset's subnet, and Data
+  health reports it
+- Fixed: an icon defined twice in 2.16.000 replaced the original merge icon
+
 ## 2.17.000 (2026-12-13)
 
 - **Custom fields**: add your own asset fields in Settings → Team settings

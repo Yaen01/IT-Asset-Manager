@@ -435,6 +435,20 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Subnets ---------- */
+    .ip-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; max-width: 640px; }
+    .ip-cell { aspect-ratio: 1; border-radius: 2px; background: var(--surface-3); cursor: pointer; display: inline-block; }
+    .ip-cell.used { background: var(--accent); }
+    .ip-cell.conf { background: var(--crit); }
+    .ip-cell.res { background: transparent; border: 1px dashed var(--border-strong); cursor: default; }
+    .ip-cell:hover { outline: 2px solid var(--text); outline-offset: 0; }
+    .ip-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
+    .ip-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .ip-legend .ip-cell { width: 10px; height: 10px; cursor: default; }
+    .ip-table { margin-top: 4px; }
+    .ip-card .chip-link { height: 30px; padding: 0 10px; font-size: 12.5px; }
+    .ip-table .host-link { min-height: 30px; display: inline-flex; align-items: center; }
+    .ip-table tr.conf td { background: color-mix(in srgb, var(--crit) 10%, transparent); }
     /* ---------- Merge duplicates ---------- */
     .mg-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .mg-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; min-width: 0; }
@@ -675,8 +689,8 @@
     .batch-note { font-style: italic; color: var(--text-2); }
     .entry { display: flex; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); align-items: flex-start; }
     .entry:last-child { border-bottom: 0; }
-    .entry .host-link { font-family: var(--mono); font-weight: 650; font-size: 13px; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
-    .entry .host-link:hover { text-decoration-color: var(--accent); }
+    .entry .host-link, .ip-table .host-link { font-family: var(--mono); font-weight: 650; font-size: 13px; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+    .entry .host-link:hover, .ip-table .host-link:hover { text-decoration-color: var(--accent); }
     .entry-body { flex: 1; min-width: 0; }
     .action-badge { width: 84px; justify-content: center; flex: none; }
     .activity-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
@@ -1003,6 +1017,7 @@
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
         <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
+        <button type="button" class="nav-item" data-route="subnets" title="Subnets and IP addresses (G then N)"><svg class="i i-lg" data-icon="subnet"></svg><span class="nav-text">Subnets</span></button>
         <button type="button" class="nav-item" data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
         <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
         <button type="button" class="nav-item" data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
@@ -1051,6 +1066,7 @@
           </div>
         </section>
         <section class="view" id="view-people" aria-labelledby="view-title"></section>
+        <section class="view" id="view-subnets" aria-labelledby="view-title"></section>
         <section class="view" id="view-licenses" aria-labelledby="view-title"></section>
         <section class="view" id="view-audit" aria-labelledby="view-title"></section>
         <section class="view" id="view-activity" aria-labelledby="view-title"></section>
@@ -1503,7 +1519,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.17.000';
+  const VERSION = '2.18.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2061,6 +2077,7 @@
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
+    if (ipOutsideSubnet(asset)) warnings.push({ field: 'ip', message: 'This address is outside ' + declaredSubnet(asset).cidr + ' (VLAN / subnet).' });
     const dupe = (key, label) => {
       const v = lower(asset[key]);
       if (!v) return;
@@ -2195,6 +2212,7 @@
     };
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
+    for (const a of assets) if (ipOutsideSubnet(a)) add('warning', 'ip-outside-subnet', a.hostname + ' has ' + a.ip + ', outside its subnet ' + declaredSubnet(a).cidr, [a.id]);
     dupes('serial', (a) => (a.serial && !isPlaceholderId(a.serial) ? [lower(a.serial.trim())] : []));
     dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
     for (const a of assets) {
@@ -3012,6 +3030,83 @@
   }
 
   /* ---------------------------------------------------------------------
+     IP address management: subnets come from the VLAN / subnet field
+     ("VLAN 10 / 10.1.1.0/24"); addresses from the IP field (IPv4)
+     --------------------------------------------------------------------- */
+  function ipToInt(s) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(str(s).trim().replace(/\/\d+$/, ''));
+    if (!m || [1, 2, 3, 4].some((i) => Number(m[i]) > 255)) return null;
+    return ((Number(m[1]) << 24) >>> 0) + (Number(m[2]) << 16) + (Number(m[3]) << 8) + Number(m[4]);
+  }
+  const intToIp = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+  // First IPv4 CIDR in a text, normalised to its network address
+  function parseCidr(text) {
+    const m = /(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})\b/.exec(str(text));
+    if (!m) return null;
+    const ip = ipToInt(m[1]), prefix = Number(m[2]);
+    if (ip === null || prefix > 32 || prefix < 8) return null;
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    const network = (ip & mask) >>> 0, size = 2 ** (32 - prefix);
+    const first = prefix >= 31 ? network : network + 1, last = prefix >= 31 ? network + size - 1 : network + size - 2;
+    return { cidr: intToIp(network) + '/' + prefix, network, prefix, size, broadcast: network + size - 1, first, last, usable: last - first + 1 };
+  }
+  const inSubnet = (n, sub) => n !== null && n >= sub.network && n <= sub.broadcast;
+  const ipv4s = (a) => ipList(a.ip).map(ipToInt).filter((n) => n !== null);
+  // The subnet an asset declares in its VLAN field
+  const declaredSubnet = (a) => parseCidr(a.vlan);
+  function subnetPlan(assets) {
+    const subs = new Map();
+    const ensure = (sub, label) => {
+      if (!subs.has(sub.cidr)) subs.set(sub.cidr, Object.assign({}, sub, { labels: new Map(), hosts: new Map(), declared: 0, outside: [] }));
+      const r = subs.get(sub.cidr);
+      if (label) r.labels.set(label, (r.labels.get(label) || 0) + 1);
+      return r;
+    };
+    for (const a of assets) {
+      const d = declaredSubnet(a);
+      if (d) { const r = ensure(d, str(a.vlan).replace(d.cidr, '').replace(/[\s/|,;:-]+$/, '').replace(/^[\s/|,;:-]+/, '').trim()); r.declared++; }
+    }
+    // Most specific subnet first so /25 inside /24 wins
+    const ordered = Array.from(subs.values()).sort((x, y) => y.prefix - x.prefix);
+    const unplaced = [];
+    for (const a of assets) {
+      const d = declaredSubnet(a);
+      for (const n of ipv4s(a)) {
+        const r = ordered.find((x) => inSubnet(n, x));
+        if (!r) { unplaced.push({ ip: intToIp(n), asset: a }); continue; }
+        if (!r.hosts.has(n)) r.hosts.set(n, []);
+        r.hosts.get(n).push(a);
+        if (d && d.cidr !== r.cidr && !inSubnet(n, d)) { const rd = subs.get(d.cidr); if (rd && !rd.outside.includes(a)) rd.outside.push(a); }
+      }
+      if (d && ipv4s(a).length && !ipv4s(a).some((n) => inSubnet(n, d))) { const rd = subs.get(d.cidr); if (!rd.outside.includes(a)) rd.outside.push(a); }
+    }
+    const out = Array.from(subs.values()).map((r) => {
+      const conflicts = Array.from(r.hosts.entries()).filter(([, l]) => new Set(l.map((a) => lower(a.id))).size > 1).map(([n, l]) => ({ ip: intToIp(n), assets: l }));
+      const reserved = Array.from(r.hosts.keys()).filter((n) => r.prefix < 31 && (n === r.network || n === r.broadcast)).map(intToIp);
+      const used = Array.from(r.hosts.keys()).filter((n) => n >= r.first && n <= r.last).length;
+      const label = Array.from(r.labels.entries()).sort((x, y) => y[1] - x[1])[0];
+      return { cidr: r.cidr, label: label ? label[0] : '', network: r.network, prefix: r.prefix, size: r.size, first: r.first, last: r.last, usable: r.usable, broadcast: r.broadcast,
+        used, free: r.usable - used, pct: r.usable ? Math.round(used / r.usable * 100) : 0, hosts: r.hosts, declared: r.declared, outside: r.outside, conflicts, reserved };
+    }).sort((x, y) => x.network - y.network || x.prefix - y.prefix);
+    return { subnets: out, unplaced };
+  }
+  // First free usable addresses (skips ones in use; the first address is kept free for the gateway unless taken already)
+  function nextFreeIps(cidr, assets, count, opts) {
+    const sub = typeof cidr === 'string' ? parseCidr(cidr) : cidr;
+    if (!sub) return [];
+    const used = new Set();
+    for (const a of assets || []) for (const n of ipv4s(a)) if (inSubnet(n, sub)) used.add(n);
+    const out = [];
+    const skipGateway = !(opts && opts.includeGateway) && sub.prefix < 30;
+    for (let n = sub.first + (skipGateway ? 1 : 0); n <= sub.last && out.length < (count || 1); n++) if (!used.has(n)) out.push(intToIp(n));
+    return out;
+  }
+  function ipOutsideSubnet(a) {
+    const d = declaredSubnet(a), ips = ipv4s(a);
+    return !!(d && ips.length && !ips.some((n) => inSubnet(n, d)));
+  }
+
+  /* ---------------------------------------------------------------------
      Custom fields: defined once for the team (top-level "customFields" in
      the file), values stored on each asset as "x_<name>" so they merge,
      log and undo exactly like built-in fields
@@ -3808,6 +3903,7 @@
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
     SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
     duplicateGroups, mergePlan, mergeAssets,
+    ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3881,7 +3977,7 @@
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-    merge: 'M6 3v6a6 6 0 0 0 6 6h6M6 3a2 2 0 1 0 0 0zM18 15l-3-3M18 15l-3 3M6 21v-6',
+    subnet: 'M3 4h18v6H3zM3 14h8v6H3zM13 14h8v6h-8zM7 7h.01M7 17h.01M17 17h.01',
     tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
@@ -4798,7 +4894,7 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', subnets: 'Subnets', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
@@ -4823,6 +4919,7 @@
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
     else if (S.route === 'people') renderPeople();
+    else if (S.route === 'subnets') renderSubnets();
     else if (S.route === 'licenses') renderLicenses();
     else if (S.route === 'audit') renderAudit();
     else if (S.route === 'activity') renderActivity();
@@ -5037,6 +5134,7 @@
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
       { title: 'Add a custom field…', sub: 'Cost centre, PO number, contract…', icon: 'plus', fn: () => customFieldDialog() },
       { title: 'Find duplicate assets…', sub: 'Same serial, MAC or asset tag; merge them', icon: 'merge', fn: duplicatesDialog },
+      { title: 'Go to Subnets', sub: 'IP address usage, free addresses, conflicts', icon: 'subnet', hint: 'G N', fn: () => go('subnets') },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
       { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
       { title: 'Go to People', sub: 'Who has what; overdue returns', icon: 'users', hint: 'G P', fn: () => go('people') },
@@ -5130,7 +5228,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / P / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / P / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -5966,6 +6064,7 @@
       else if (key === 'interfaces') control = html`<div class="if-rows" id="if-rows"></div><div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="if-add">${icon('plus')} Add interface</button><button type="button" class="btn sm ghost" id="if-text">Edit as text</button></div>
         <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port"></textarea>`;
       else if (f.type === 'date') control = html`<input class="input" type="date" id="${id}" name="${key}" value="${a[key]}" />`;
+      else if (key === 'ip') control = html`<div class="row" style="gap:6px"><input class="input mono" id="${id}" name="ip" value="${a.ip}" placeholder="${PLACEHOLDERS.ip}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0" /><button type="button" class="btn" id="af-nextip" hidden title="Use the first free address in the subnet">Next free</button></div>`;
       else {
         const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].includes(key) ? 'dl-' + key : '';
         control = html`<input class="input ${f.mono ? 'mono' : ''}" id="${id}" name="${key}" value="${a[key]}" placeholder="${PLACEHOLDERS[key] || ''}" ${dl ? raw('list="' + dl + '"') : ''} ${key === 'purchaseCost' ? raw('inputmode="decimal"') : ''} autocomplete="off" ${key === 'hostname' ? raw('required spellcheck="false"') : ''} />`;
@@ -5982,6 +6081,15 @@
       foot: html`<span class="left faint" style="font-size:12px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to save</span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="af-submit">${editing ? 'Save changes' : 'Add asset'}</button>`,
       onCancel: () => true,
       setup: (dlg, close) => {
+        // next free IP from the subnet in the VLAN field
+        const nextBtn = $('#af-nextip', dlg), vlanEl = $('#af-vlan', dlg);
+        const syncNext = () => { const sub = C.parseCidr(vlanEl.value); nextBtn.hidden = !sub; if (sub) nextBtn.title = 'Use the first free address in ' + sub.cidr; };
+        vlanEl.addEventListener('input', syncNext); syncNext();
+        nextBtn.addEventListener('click', () => {
+          const ip = C.nextFreeIps(vlanEl.value, S.assets.filter((x) => !editing || x.id !== editing.id), 1)[0];
+          if (!ip) { toast('No free address left in ' + C.parseCidr(vlanEl.value).cidr + '.', { tone: 'warn' }); return; }
+          const ipEl = $('#af-ip', dlg); ipEl.value = ip; ipEl.dispatchEvent(new Event('input', { bubbles: true })); ipEl.focus();
+        });
         // tags
         const tags = (a.tags || []).slice();
         const tagBox = $('#af-tags-box', dlg), tagInput = $('#af-tags', dlg);
@@ -6919,6 +7027,87 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Subnets (IP address management) ---- */
+  const ipam = { q: '', open: new Set() };
+  const subnetPlanNow = () => memoized('subnets', () => C.subnetPlan(S.assets));
+  function renderSubnets() {
+    const el = $('#view-subnets');
+    if (!S.loaded) return;
+    const plan = subnetPlanNow();
+    const q = C.lower(ipam.q.trim());
+    const hostsOf = (sn) => Array.from(sn.hosts.entries()).sort((x, y) => x[0] - y[0]);
+    const match = (sn) => !q || C.lower(sn.cidr + ' ' + sn.label).includes(q) || hostsOf(sn).some(([n, l]) => C.intToIp(n).includes(q) || l.some((a) => C.lower(a.hostname).includes(q)));
+    const shown = plan.subnets.filter(match);
+    const totals = plan.subnets.reduce((t, sn) => { t.used += sn.used; t.usable += sn.usable; t.conf += sn.conflicts.length; t.out += sn.outside.length; return t; }, { used: 0, usable: 0, conf: 0, out: 0 });
+    if (!$('#ip-search', el)) {
+      setHTML(el, html`<div class="people-wrap">
+        <div class="stat-pills" id="ip-stats"></div>
+        <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="ip-search" placeholder="Find a subnet, VLAN, address or hostname" aria-label="Find a subnet or address" autocomplete="off" /></div>
+          <span class="grow"></span><button type="button" class="btn sm" data-act="ip-export">${icon('download')} CSV</button></div>
+        <div id="ip-list"></div></div>`);
+      $('#ip-search', el).addEventListener('input', (e) => { ipam.q = e.target.value; renderSubnets(); });
+      el.addEventListener('click', (e) => {
+        const c = e.target.closest('.ip-cell[data-ip]');
+        if (!c) return;
+        const ids = (c.getAttribute('data-ids') || '').split(',').filter(Boolean);
+        if (ids.length === 1) openDrawer(ids[0]);
+        else if (ids.length > 1) showIdList(ids, 'Sharing ' + c.getAttribute('data-ip'));
+        else addAssetWithIp(c.getAttribute('data-ip'), c.closest('[data-cidr]').getAttribute('data-cidr'));
+      });
+    }
+    setHTML($('#ip-stats', el), html`
+      <div class="stat-pill"><b>${plan.subnets.length}</b><span>subnets</span></div>
+      <div class="stat-pill"><b>${fmtNum(totals.used)}</b><span>of ${fmtNum(totals.usable)} addresses used</span></div>
+      <div class="stat-pill"><b style="${totals.conf ? 'color:var(--crit)' : ''}">${totals.conf}</b><span>address conflicts</span></div>
+      <div class="stat-pill"><b style="${totals.out ? 'color:var(--warn)' : ''}">${totals.out}</b><span>outside their subnet</span></div>`);
+    const typeIcon = (a) => html`<span class="faint" style="font-size:12px">${C.getCategory(a.category).label}</span>`;
+    const card = (sn) => {
+      const open = ipam.open.has(sn.cidr);
+      const free = C.nextFreeIps(sn, S.assets, 3);
+      const conflictSet = new Set(sn.conflicts.map((c) => c.ip));
+      const grid = open && sn.size <= 1024 ? html`<div class="ip-grid" role="img" aria-label="${'Address map of ' + sn.cidr + ': ' + sn.used + ' used, ' + sn.free + ' free'}" style="--cols:${Math.min(32, sn.size)}">${Array.from({ length: sn.size }, (_, i) => {
+          const n = sn.network + i, ip = C.intToIp(n), l = sn.hosts.get(n) || [];
+          const cls = (n < sn.first || n > sn.last) ? 'res' : conflictSet.has(ip) ? 'conf' : l.length ? 'used' : 'free';
+          return html`<div class="ip-cell ${cls}" data-ip="${ip}" data-ids="${l.map((a) => a.id).join(',')}" title="${ip + (l.length ? ': ' + l.map((a) => a.hostname).join(', ') : cls === 'res' ? ' (network/broadcast)' : ' (free: click to add an asset)')}"></div>`;
+        })}</div>` : '';
+      return html`<div class="card ip-card" data-cidr="${sn.cidr}">
+        <div class="person-head"><span class="type-icon">${icon('subnet')}</span>
+          <div style="min-width:0;flex:1"><div class="person-name mono">${sn.cidr}</div><div class="faint ellipsis" style="font-size:12.5px">${[sn.label, plural(sn.usable, 'usable address', 'usable addresses')].filter(Boolean).join(' · ')}</div></div>
+          ${sn.conflicts.length ? html`<span class="badge tone-critical">${plural(sn.conflicts.length, 'conflict')}</span>` : ''}
+          ${sn.outside.length ? html`<span class="badge tone-warning">${sn.outside.length} outside</span>` : ''}
+          <button type="button" class="btn sm" data-act="ip-toggle" data-cidr="${sn.cidr}" aria-expanded="${open}">${icon(open ? 'chevron-up' : 'chevron-down')} ${open ? 'Hide' : 'Addresses'}</button></div>
+        <div class="lic-body"><div class="seat-meter ${sn.pct >= 90 ? 'over' : ''}"><div class="meter" role="img" aria-label="${sn.used + ' of ' + sn.usable + ' addresses used'}"><span style="width:${Math.min(100, sn.pct)}%"></span></div><span class="num">${sn.used} / ${sn.usable}</span><span class="num faint">${sn.pct}%</span></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="faint" style="font-size:12.5px">Next free:</span>${free.length ? free.map((ip) => html`<button type="button" class="chip chip-link" data-act="ip-add" data-ip="${ip}" data-cidr="${sn.cidr}" title="${'Add an asset with ' + ip}">${ip}</button>`) : html`<span class="badge tone-critical">full</span>`}</div>
+          ${open ? html`${grid}
+            <div class="ip-legend faint"><span><i class="ip-cell used"></i>used</span><span><i class="ip-cell free"></i>free</span><span><i class="ip-cell conf"></i>conflict</span><span><i class="ip-cell res"></i>network / broadcast</span></div>
+            <table class="preview-table ip-table"><thead><tr><th scope="col">Address</th><th scope="col">Asset</th><th scope="col">Type</th></tr></thead><tbody>
+            ${hostsOf(sn).flatMap(([n, l]) => l.map((a) => html`<tr class="${conflictSet.has(C.intToIp(n)) ? 'conf' : ''}"><td class="mono">${C.intToIp(n)}${conflictSet.has(C.intToIp(n)) ? html` <span class="badge tone-critical">conflict</span>` : ''}</td><td><button type="button" class="host-link" data-act="open-asset" data-id="${a.id}">${a.hostname}</button></td><td>${typeIcon(a)}</td></tr>`))}
+            ${sn.outside.map((a) => html`<tr><td class="mono">${a.ip} <span class="badge tone-warning">outside</span></td><td><button type="button" class="host-link" data-act="open-asset" data-id="${a.id}">${a.hostname}</button></td><td>${typeIcon(a)}</td></tr>`)}
+            </tbody></table>` : ''}</div></div>`;
+    };
+    setHTML($('#ip-list', el), plan.subnets.length ? html`${shown.length ? html`<div class="stack" style="gap:12px">${shown.map(card)}</div>` : html`<div class="card"><div class="empty">No subnet matches.</div></div>`}
+        ${plan.unplaced.length && !q ? html`<div class="card" style="margin-top:12px"><div class="card-head"><h2 class="card-title">Not in a known subnet</h2><span class="card-sub">${plural(plan.unplaced.length, 'address', 'addresses')}</span></div>
+          <div class="card-body"><p class="faint" style="margin:0 0 8px;font-size:13px">Add the subnet (e.g. "VLAN 30 / 10.1.30.0/24") to an asset's VLAN / subnet field to track it here.</p><div class="chips">${plan.unplaced.map((u) => html`<button type="button" class="chip chip-link" data-act="open-asset" data-id="${u.asset.id}">${u.ip} ${u.asset.hostname}</button>`)}</div></div></div>` : ''}`
+      : html`<div class="card"><div class="empty">${icon('subnet')}<br><strong>No subnets yet.</strong><br>Subnets come from the VLAN / subnet field, e.g. <span class="mono">VLAN 10 / 10.1.1.0/24</span>. Add one to an asset to see usage and free addresses here.</div></div>`);
+  }
+  function addAssetWithIp(ip, cidr) {
+    const sn = subnetPlanNow().subnets.find((x) => x.cidr === cidr);
+    openAssetForm(null, { preset: { ip, vlan: sn && sn.label ? sn.label + ' / ' + cidr : cidr } });
+  }
+  function exportSubnetsCsv() {
+    const plan = subnetPlanNow();
+    const rows = [['Subnet', 'VLAN', 'Usable', 'Used', 'Free', 'Used %', 'Address', 'Hostname', 'Type', 'Note']];
+    for (const sn of plan.subnets) {
+      const base = [sn.cidr, sn.label, sn.usable, sn.used, sn.free, sn.pct];
+      const conf = new Set(sn.conflicts.map((c) => c.ip));
+      const hosts = Array.from(sn.hosts.entries()).sort((x, y) => x[0] - y[0]);
+      if (!hosts.length) rows.push(base.concat(['', '', '', '']));
+      for (const [n, l] of hosts) for (const a of l) rows.push(base.concat([C.intToIp(n), a.hostname, C.getCategory(a.category).label, conf.has(C.intToIp(n)) ? 'conflict' : '']));
+      for (const a of sn.outside) rows.push(base.concat([a.ip, a.hostname, C.getCategory(a.category).label, 'outside subnet']));
+    }
+    downloadText('subnets-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
 
   /* ---- Custom fields ---- */
@@ -8634,6 +8823,9 @@
     'lic-export': exportLicensesCsv,
     'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
     'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'ip-toggle': (el) => { const c = el.getAttribute('data-cidr'); if (ipam.open.has(c)) ipam.open.delete(c); else ipam.open.add(c); renderSubnets(); },
+    'ip-add': (el) => addAssetWithIp(el.getAttribute('data-ip'), el.getAttribute('data-cidr')),
+    'ip-export': exportSubnetsCsv,
     'cf-add': () => customFieldDialog(),
     'cf-edit': (el) => customFieldDialog(el.getAttribute('data-key')),
     'bulk-merge': () => mergeDialog(Array.from(inv.selection)),
@@ -8830,7 +9022,7 @@
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', n: 'subnets', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }
