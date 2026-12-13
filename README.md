@@ -45,6 +45,10 @@ The first save asks for your name; it signs your log entries.
 - **People** – who holds what: check assets out to a person (with an optional
   due-back date) and check them in again, overdue returns first, and
   "Check in all" when someone leaves.
+- **Licences** – software licences and subscriptions: seats assigned to
+  assets or people (over-assignment flagged), annual spend, renewal and
+  end-of-support dates with 60-day warnings, licence keys and contract numbers,
+  CSV export. Asset details list each asset's licences.
 - **Audit** – a stocktake mode: choose a site or room, scan labels with a
   barcode scanner or the camera (or type tags, serials, hostnames, MACs), and
   see what is missing, what turned up in the wrong room and what is not in
@@ -71,7 +75,8 @@ Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
 VLAN, location, primary and additional uplinks, interfaces/ports, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, tags and notes. Unknown fields in the
-file are kept as they are.
+file are kept as they are. Licences are stored in the same file under
+`licenses`.
 
 ## Saving and teamwork
 
@@ -112,7 +117,7 @@ checks.
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
 | / | Search the inventory |
-| G then D / I / M / P / U / A / S | Go to a view |
+| G then D / I / M / P / L / U / A / S | Go to a view |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |

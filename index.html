@@ -419,7 +419,7 @@
     .au-opt input { margin-top: 1px; }
     .au-opt input:disabled + span { opacity: 0.5; }
     .nav-item .au-badge { background: var(--accent-soft); color: var(--text); }
-    .nav-item #nav-overdue { background: #c62828; color: #fff; } /* fixed red: white digits at 5.6:1 in both themes */
+    .nav-item #nav-overdue, .nav-item #nav-lic { background: #c62828; color: #fff; } /* fixed red: white digits at 5.6:1 in both themes */
     @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
 
 
@@ -435,6 +435,16 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Licences ---------- */
+    .lic-body { padding: 10px 14px 14px; display: grid; gap: 10px; }
+    .lic-card .person-name.ellipsis { white-space: normal; overflow-wrap: anywhere; }
+    .seat-meter { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; font-size: 13px; }
+    .seat-meter.over .meter span { background: var(--crit); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chips .chip { height: 24px; }
+    .chips .chip svg { width: 12px; height: 12px; margin-right: 3px; }
+    .chip-link { cursor: pointer; font-family: var(--mono, ui-monospace, monospace); }
+    .chip-link:hover { border-color: var(--accent); color: var(--text); }
     /* ---------- People ---------- */
     .people-wrap { display: grid; gap: 14px; }
     .people-wrap .stat-pills { margin: 0; }
@@ -975,6 +985,7 @@
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
         <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
+        <button type="button" class="nav-item" data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
         <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
         <button type="button" class="nav-item" data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
         <button type="button" class="nav-item" data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
@@ -1022,6 +1033,7 @@
           </div>
         </section>
         <section class="view" id="view-people" aria-labelledby="view-title"></section>
+        <section class="view" id="view-licenses" aria-labelledby="view-title"></section>
         <section class="view" id="view-audit" aria-labelledby="view-title"></section>
         <section class="view" id="view-activity" aria-labelledby="view-title"></section>
         <section class="view" id="view-settings" aria-labelledby="view-title"></section>
@@ -1473,7 +1485,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.12.000';
+  const VERSION = '2.13.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1588,7 +1600,7 @@
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
     'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
-  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'exportedAt'];
+  const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'exportedAt'];
 
   /* ---------------------------------------------------------------------
      Small utilities
@@ -1739,7 +1751,8 @@
         classification: Object.prototype.hasOwnProperty.call(CLASSIFICATION_LEVELS, parsed.classification) ? parsed.classification : 'none',
         defaultOwner: str(parsed.defaultOwner).trim(),
         lastSaved: str(parsed.lastSaved),
-        updatedBy: str(parsed.updatedBy)
+        updatedBy: str(parsed.updatedBy),
+        licenses: normalizeLicenses(parsed.licenses)
       },
       assets: normalizeAssets(parsed.assets),
       extra,
@@ -1775,7 +1788,8 @@
       ...(str(doc.defaultOwner).trim() ? { defaultOwner: str(doc.defaultOwner).trim() } : {}), // only written once set
       lastSaved: doc.lastSaved || '',
       updatedBy: doc.updatedBy || '',
-      assets: (doc.assets || []).map(serializeAsset)
+      assets: (doc.assets || []).map(serializeAsset),
+      ...(doc.licenses && doc.licenses.length ? { licenses: doc.licenses.map(serializeLicense) } : {}) // only written once there are some
     }, doc.extra || {});
     return JSON.stringify(payload, null, 2) + '\n';
   }
@@ -2391,6 +2405,12 @@
     if (info.classification && info.classification[0] !== info.classification[1]) {
       out.push(Object.assign({}, base, { action: 'classification', from: info.classification[0], to: info.classification[1] }));
     }
+    if (info.licenses) {
+      const L = info.licenses;
+      for (const l of L.added) out.push(Object.assign({}, base, { action: 'license-add', id: l.id, name: l.name }));
+      for (const u of L.updated) out.push(Object.assign({}, base, { action: 'license-update', id: u.license.id, name: u.license.name, fields: u.fields }));
+      for (const l of L.deleted) out.push(Object.assign({}, base, { action: 'license-delete', id: l.id, name: l.name, snapshot: serializeLicense(l) }));
+    }
     const owner = info.settings && info.settings.defaultOwner;
     if (owner && str(owner[0]) !== str(owner[1])) {
       out.push(Object.assign({}, base, { action: 'setting', field: 'defaultOwner', from: str(owner[0]), to: str(owner[1]) }));
@@ -2414,7 +2434,7 @@
     return JSON.stringify(log, null, 2) + '\n';
   }
 
-  const ACTION_LABELS = { add: 'Added', update: 'Updated', delete: 'Deleted', classification: 'Classification', setting: 'Setting', restore: 'Restored' };
+  const ACTION_LABELS = { add: 'Added', update: 'Updated', delete: 'Deleted', classification: 'Classification', setting: 'Setting', restore: 'Restored', 'license-add': 'Licence added', 'license-update': 'Licence updated', 'license-delete': 'Licence deleted' };
   const actionLabel = (a) => ACTION_LABELS[a] || 'Updated';
 
   // Groups entries into save batches, newest first
@@ -2441,6 +2461,14 @@
     if (e.action === 'setting') {
       return { label: 'Setting', subject: 'Default owner', changes: [{ field: e.field || 'defaultOwner', label: 'Default owner', from: str(e.from) || 'none', to: str(e.to) || 'none' }] };
     }
+    if (/^license-/.test(e.action || '')) {
+      const changes = [];
+      if (e.fields && typeof e.fields === 'object') for (const k of Object.keys(e.fields)) {
+        const pair = Array.isArray(e.fields[k]) ? e.fields[k] : [];
+        changes.push({ field: k, label: LICENSE_LABELS[k] || k, from: str(pair[0]), to: str(pair[1]) });
+      }
+      return { label: actionLabel(e.action), subject: e.name || '(licence)', changes };
+    }
     if (e.action === 'classification') {
       const lv = (k) => (CLASSIFICATION_LEVELS[k] ? CLASSIFICATION_LEVELS[k].label : 'No banner');
       return { label: 'Classification', subject: 'Banner', changes: [{ field: 'classification', label: 'Banner', from: lv(e.from), to: lv(e.to) }] };
@@ -2466,7 +2494,7 @@
       if (f.since && str(e.ts) < f.since) return false;
       if (f.until && str(e.ts) > f.until) return false;
       if (q) {
-        const hay = [e.by, e.hostname, e.action, e.note, e.context, e.id, e.from, e.to,
+        const hay = [e.by, e.hostname, e.name, e.action, e.note, e.context, e.id, e.from, e.to,
           e.fields ? JSON.stringify(e.fields) : ''].join(' ').toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
@@ -2903,8 +2931,126 @@
     mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), tags: ['loaner'], purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
     mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
-    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, extra: {} };
+    const licenses = normalizeLicenses([
+      { id: 'lic-m365', name: 'Microsoft 365 E3', vendor: 'Microsoft', kind: 'subscription', seats: '3', cost: '1296', billing: 'year', renews: d(40), people: ['A. Rivera', 'J. Chen', 'Reception'], licenseKey: 'Agreement 7781-DEMO', notes: 'Fictional demo licence.' },
+      { id: 'lic-winsrv', name: 'Windows Server 2022 Datacenter', vendor: 'Microsoft', kind: 'perpetual', seats: '2', cost: '6155', billing: 'once', assets: ['ast-hv-hq-01', 'ast-vm-dc-01', 'ast-vm-file-01'], notes: 'Fictional demo licence. Over-assigned: one host licence too few.' },
+      { id: 'lic-fortiguard', name: 'FortiGuard UTP bundle', vendor: 'Fortinet', kind: 'subscription', seats: '1', cost: '2400', billing: 'year', renews: d(-12), assets: ['ast-fw-hq-edge-01'], notes: 'Fictional demo licence. Lapsed: renew it.' },
+      { id: 'lic-veeam', name: 'Veeam Data Platform', vendor: 'Veeam', kind: 'subscription', seats: '10', cost: '95', billing: 'month', renews: d(210), assets: ['ast-vm-dc-01', 'ast-vm-file-01', 'ast-vm-web-01'], notes: 'Fictional demo licence.' }
+    ]);
+    return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, extra: {} };
   }
+
+  /* ---------------------------------------------------------------------
+     Software licences and subscriptions (top-level "licenses" in the file):
+     seats assigned to assets and/or people, cost, renewal date
+     --------------------------------------------------------------------- */
+  const LICENSE_KEYS = ['id', 'name', 'vendor', 'kind', 'seats', 'cost', 'billing', 'renews', 'licenseKey', 'assets', 'people', 'notes'];
+  const LICENSE_LABELS = { name: 'Name', vendor: 'Vendor', kind: 'Type', seats: 'Seats', cost: 'Cost', billing: 'Billing', renews: 'Renews / expires', licenseKey: 'Licence key / contract', assets: 'Assigned assets', people: 'Assigned people', notes: 'Notes' };
+  const LICENSE_RENEW_SOON_DAYS = 60;
+  function normalizeLicense(l, i) {
+    l = l && typeof l === 'object' ? l : {};
+    const list = (v) => Array.from(new Set((Array.isArray(v) ? v : str(v).split(/[,;\n]/)).map((x) => str(x).trim()).filter(Boolean)));
+    const seats = str(l.seats).trim();
+    const out = {
+      id: str(l.id) || 'lic-' + Date.now().toString(36) + '-' + (i || 0),
+      name: str(l.name).trim(),
+      vendor: str(l.vendor).trim(),
+      kind: l.kind === 'perpetual' ? 'perpetual' : 'subscription',
+      seats: /^\d+$/.test(seats) ? String(Number(seats)) : '',
+      cost: str(l.cost).trim(),
+      billing: ['month', 'year', 'once'].includes(l.billing) ? l.billing : (l.kind === 'perpetual' ? 'once' : 'year'),
+      renews: isValidDate(l.renews) ? l.renews : '',
+      licenseKey: str(l.licenseKey).trim(),
+      assets: list(l.assets),
+      people: list(l.people),
+      notes: str(l.notes)
+    };
+    for (const k of Object.keys(l)) if (!LICENSE_KEYS.includes(k)) out[k] = clone(l[k]); // keep unknown keys
+    return out;
+  }
+  const normalizeLicenses = (v) => (Array.isArray(v) ? v : []).filter((l) => l && typeof l === 'object').map(normalizeLicense);
+  function serializeLicense(l) {
+    const out = {};
+    for (const k of LICENSE_KEYS) {
+      const v = l[k];
+      if (Array.isArray(v)) { if (v.length) out[k] = v.slice(); }
+      else if (str(v) !== '' || k === 'id' || k === 'name') out[k] = str(v);
+    }
+    for (const k of Object.keys(l)) if (!LICENSE_KEYS.includes(k)) out[k] = clone(l[k]);
+    return out;
+  }
+  const licenseKeyOf = (l) => JSON.stringify(serializeLicense(normalizeLicense(l)));
+  function licenseUsage(l) {
+    const used = (l.assets || []).length + (l.people || []).length;
+    const seats = l.seats === '' || l.seats == null ? null : Number(l.seats);
+    return { used, seats, free: seats === null ? null : seats - used, over: seats !== null && used > seats };
+  }
+  function annualCost(l) {
+    const c = parseMoney(l.cost);
+    if (c === null || Number.isNaN(c)) return 0;
+    return l.billing === 'month' ? c * 12 : l.billing === 'once' ? 0 : c;
+  }
+  // 'expired' | 'soon' (renews within 60 days) | 'ok' | 'none' (no date)
+  function licenseState(l, now) {
+    const d = daysUntil(l.renews, now);
+    if (d === null) return { state: 'none', days: null };
+    return { state: d < 0 ? 'expired' : d <= LICENSE_RENEW_SOON_DAYS ? 'soon' : 'ok', days: d };
+  }
+  function licensesForAsset(licenses, id) {
+    const k = lower(id);
+    return (licenses || []).filter((l) => (l.assets || []).some((x) => lower(x) === k));
+  }
+  // Record-level three-way merge. A licence both sides changed differently keeps ours (counted in conflicts).
+  function mergeLicenses(base, ours, theirs) {
+    const B = new Map((base || []).map((l) => [lower(l.id), l])), O = new Map((ours || []).map((l) => [lower(l.id), l])), T = new Map((theirs || []).map((l) => [lower(l.id), l]));
+    const out = [], seen = new Set();
+    let conflicts = 0;
+    const keys = Array.from(T.keys()).concat(Array.from(O.keys()).filter((k) => !T.has(k)));
+    for (const k of keys) {
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const b = B.get(k), o = O.get(k), t = T.get(k);
+      const kb = b ? licenseKeyOf(b) : null, ko = o ? licenseKeyOf(o) : null, kt = t ? licenseKeyOf(t) : null;
+      if (o && t) {
+        if (ko === kt || kt === kb) out.push(clone(o));
+        else if (ko === kb) out.push(clone(t));
+        else { conflicts++; out.push(clone(o)); }
+      } else if (o && !t) { if (!b || ko !== kb) { if (b) conflicts++; out.push(clone(o)); } }
+      else if (t && !o) { if (!b || kt !== kb) { if (b) conflicts++; out.push(clone(t)); } }
+    }
+    return { licenses: out, conflicts };
+  }
+  function diffLicenses(base, now) {
+    const B = new Map((base || []).map((l) => [lower(l.id), l])), N = new Map((now || []).map((l) => [lower(l.id), l]));
+    const added = [], updated = [], deleted = [];
+    for (const [k, l] of N) {
+      const b = B.get(k);
+      if (!b) { added.push(l); continue; }
+      const fields = {};
+      for (const f of LICENSE_KEYS) {
+        if (f === 'id') continue;
+        const x = Array.isArray(b[f]) ? b[f].join(', ') : str(b[f]), y = Array.isArray(l[f]) ? l[f].join(', ') : str(l[f]);
+        if (x !== y) fields[f] = [x, y];
+      }
+      if (Object.keys(fields).length) updated.push({ license: l, fields });
+    }
+    for (const [k, l] of B) if (!N.has(k)) deleted.push(l);
+    return { added, updated, deleted, count: added.length + updated.length + deleted.length };
+  }
+  function licenseHealth(licenses, assets, now) {
+    const out = [];
+    const ids = new Set((assets || []).map((a) => lower(a.id)));
+    for (const l of licenses || []) {
+      const u = licenseUsage(l);
+      if (u.over) out.push({ severity: 'warning', code: 'license-over', message: l.name + ': ' + u.used + ' assigned to ' + u.seats + ' seats', licenseId: l.id });
+      const st = licenseState(l, now);
+      if (st.state === 'expired' && l.kind !== 'perpetual') out.push({ severity: 'warning', code: 'license-expired', message: l.name + ': expired ' + l.renews, licenseId: l.id });
+      const gone = (l.assets || []).filter((x) => !ids.has(lower(x)));
+      if (gone.length) out.push({ severity: 'info', code: 'license-dangling', message: l.name + ': assigned to ' + plural0(gone.length, 'asset') + ' no longer in the inventory', licenseId: l.id });
+    }
+    return out;
+  }
+  const plural0 = (n, w) => n + ' ' + (n === 1 ? w : w + 's');
 
   /* ---------------------------------------------------------------------
      Replacement planning and value: when each asset is due for
@@ -3265,7 +3411,9 @@
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
-    usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan
+    usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
+    LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
+    licensesForAsset, mergeLicenses, diffLicenses, licenseHealth
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3337,6 +3485,7 @@
     printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
+    key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
     scan: 'M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M7 8v8M10 8v8M13 8v8M17 8v8',
     camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
@@ -3451,9 +3600,9 @@
     loaded: false,
     source: 'none',            // folder | file | demo | blank
     fileName: C.DATA_FILE,
-    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
+    doc: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: '', licenses: [], lastSaved: '', updatedBy: '', extra: {}, schemaVersion: 2 },
     assets: [],
-    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', defaultOwner: '', signature: '' },
+    base: { assets: [], classification: 'none', layoutMode: 'hierarchy', defaultOwner: '', licenses: [], signature: '' },
     loadedText: null,          // file text as last read or written: writes only succeed if disk still holds it
     dirty: false,
     changeCount: 0,
@@ -3489,8 +3638,11 @@
   const pendingDiff = () => memoized('diff', () => C.diffAssets(S.base.assets, S.assets));
   const changedSet = () => memoized('changed', () => C.changedIds(S.base.assets, S.assets));
   const stats = () => memoized('stats', () => C.computeStats(S.assets, Date.now()));
-  const issues = () => memoized('issues', () => C.healthIssues(S.assets, Date.now()));
-  const signature = (assets, cls, layout, owner) => C.buildDataFileContent({ classification: cls, layoutMode: layout, defaultOwner: owner, assets, extra: {} });
+  const issues = () => memoized('issues', () => { const rank = { critical: 0, warning: 1, info: 2 }; return C.healthIssues(S.assets, Date.now()).concat(C.licenseHealth(S.doc.licenses, S.assets, Date.now())).sort((x, y) => rank[x.severity] - rank[y.severity]); });
+  const signature = (assets, cls, layout, owner, licenses) => C.buildDataFileContent({ classification: cls, layoutMode: layout, defaultOwner: owner, assets, licenses: licenses || [], extra: {} });
+  const baseSig = () => signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner, S.base.licenses);
+  const licenseDiff = () => memoized('licdiff', () => C.diffLicenses(S.base.licenses || [], S.doc.licenses || []));
+  const settingsChanged = () => (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) + licenseDiff().count;
   const defaultOwner = () => (S.doc.defaultOwner || '').trim();
   const isExternal = (a) => C.isExternal(a, S.doc.defaultOwner);
 
@@ -3498,13 +3650,14 @@
      Mutations: every change goes through commit() (undoable, marks dirty)
      --------------------------------------------------------------------- */
   function snapshot(label) {
-    return { label, assets: C.clone(S.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', context: S.pendingContext.slice() };
+    return { label, assets: C.clone(S.assets), licenses: C.clone(S.doc.licenses || []), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', context: S.pendingContext.slice() };
   }
   function restoreSnapshot(snap) {
     S.assets = snap.assets;
     S.doc.classification = snap.classification;
     S.doc.layoutMode = snap.layoutMode;
     S.doc.defaultOwner = snap.defaultOwner || '';
+    S.doc.licenses = snap.licenses || [];
     S.pendingContext = snap.context;
   }
   function commit(label, mutate, opts) {
@@ -3530,7 +3683,7 @@
     warnTopology(opts.onlyId);
   }
   function recomputeDirty() {
-    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode, S.doc.defaultOwner);
+    const sig = signature(S.assets, S.doc.classification, S.doc.layoutMode, S.doc.defaultOwner, S.doc.licenses);
     S.dirty = sig !== S.base.signature;
     updateSyncUI();
   }
@@ -3578,8 +3731,9 @@
     const keepView = !!opts.keepView;
     S.doc = Object.assign({}, parsed.meta, { extra: parsed.extra || {} });
     S.assets = parsed.assets;
-    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
+    S.doc.licenses = parsed.meta.licenses || [];
+    S.base = { assets: C.clone(parsed.assets), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses), signature: '' };
+    S.base.signature = baseSig();
     S.loadedText = opts.text === undefined ? null : opts.text;
     S.source = opts.source || S.source;
     if (opts.fileName) S.fileName = opts.fileName;
@@ -3793,16 +3947,19 @@
     const mergedCls = cls.conflict ? (choices.classification === 'theirs' ? theirs.meta.classification : S.doc.classification) : cls.value;
     const layout = C.mergeScalar(S.base.layoutMode, S.doc.layoutMode, theirs.meta.layoutMode).value;
     const owner = C.mergeScalar(S.base.defaultOwner || '', S.doc.defaultOwner || '', theirs.meta.defaultOwner || '').value;
+    const lic = C.mergeLicenses(S.base.licenses || [], S.doc.licenses || [], theirs.meta.licenses || []);
+    if (lic.conflicts) toast(plural(lic.conflicts, 'licence') + ' changed by both of you: your version was kept.', { tone: 'warn' });
     // Their file becomes the new baseline; what remains different is exactly our contribution
     S.undo.push(snapshot('Merge with teammate changes'));
     S.redo = [];
-    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, defaultOwner: theirs.meta.defaultOwner || '', signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
+    S.base = { assets: C.clone(theirs.assets), classification: theirs.meta.classification, layoutMode: theirs.meta.layoutMode, defaultOwner: theirs.meta.defaultOwner || '', licenses: C.clone(theirs.meta.licenses || []), signature: '' };
+    S.base.signature = baseSig();
     S.doc.extra = Object.assign({}, theirs.extra, S.doc.extra);
     S.assets = merged;
     S.doc.classification = mergedCls;
     S.doc.layoutMode = layout;
     S.doc.defaultOwner = owner;
+    S.doc.licenses = lic.licenses;
     S.loadedText = diskText;
     S.remoteText = null;
     if (result.collisions.length) toast('Both sides added ' + result.collisions.join(', ') + '. Rename one of them.', { tone: 'warn' });
@@ -3839,13 +3996,13 @@
           const diff = C.diffAssets(S.base.assets, stamped);
           const entries = C.buildLogEntries(diff, { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
             context: S.pendingContext.concat(merged ? ['Merged with a teammate’s save'] : []).join('; '),
-            classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] } });
+            classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []) });
           const logged = entries.length ? await appendLog(entries) : true;
           S.loadedText = content;
           S.doc.lastSaved = nowIso;
           S.doc.updatedBy = author;
-          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
-          S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
+          S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), signature: '' };
+          S.base.signature = baseSig();
           if (S.changeCount === countAtStart) S.assets = stamped; // keep edits made while the write was running
           S.pendingContext = [];
           S.remoteText = null;
@@ -3926,15 +4083,15 @@
     const stamped = stampAssets(S.base.assets, S.assets, nowIso);
     const content = C.buildDataFileContent(Object.assign({}, S.doc, { lastSaved: nowIso, updatedBy: author, assets: stamped }));
     const entries = C.buildLogEntries(C.diffAssets(S.base.assets, stamped), { ts: nowIso, by: author, batch: C.newBatchId(nowIso), note,
-      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] } });
+      context: S.pendingContext.join('; '), classification: [S.base.classification, S.doc.classification], settings: { defaultOwner: [S.base.defaultOwner || '', S.doc.defaultOwner || ''] }, licenses: C.diffLicenses(S.base.licenses || [], S.doc.licenses || []) });
     let logText = S.log.text;
     try { logText = C.appendLog(S.log.text, entries); } catch (e) { logText = C.appendLog(null, entries); }
     downloadText(C.DATA_FILE, content);
     if (entries.length) setTimeout(() => downloadText(C.LOG_FILE, logText), 400);
     S.log = { text: logText, entries: C.parseLog(logText).entries, loaded: true, error: '' };
     S.doc.lastSaved = nowIso; S.doc.updatedBy = author;
-    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', signature: '' };
-    S.base.signature = signature(S.base.assets, S.base.classification, S.base.layoutMode, S.base.defaultOwner);
+    S.base = { assets: C.clone(stamped), classification: S.doc.classification, layoutMode: S.doc.layoutMode, defaultOwner: S.doc.defaultOwner || '', licenses: C.clone(S.doc.licenses || []), signature: '' };
+    S.base.signature = baseSig();
     S.assets = stamped;
     S.pendingContext = [];
     if (S.source === 'demo' || S.source === 'blank') S.source = 'file';
@@ -4005,6 +4162,7 @@
       S.doc.classification = S.base.classification;
       S.doc.layoutMode = S.base.layoutMode;
       S.doc.defaultOwner = S.base.defaultOwner || '';
+      S.doc.licenses = C.clone(S.base.licenses || []);
       S.pendingContext = [];
       applyClassification();
     }, { snap: true });
@@ -4158,6 +4316,7 @@
     for (const u of d.updated) lines.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><span class="mono">${u.asset.hostname}</span> <span class="faint">${Object.keys(u.fields).map(C.fieldLabel).join(', ')}</span></div></div>`);
     for (const a of d.deleted) lines.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner changed</span></div>`);
+    { const ld = licenseDiff(); for (const l of ld.added.concat(ld.updated.map((u) => u.license), ld.deleted)) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Licence</span><span>${l.name}</span></div>`); }
     if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) lines.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const m = openModal({
       title: 'Save changes', focus: 'textarea',
@@ -4231,7 +4390,7 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
@@ -4256,6 +4415,7 @@
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
     else if (S.route === 'people') renderPeople();
+    else if (S.route === 'licenses') renderLicenses();
     else if (S.route === 'audit') renderAudit();
     else if (S.route === 'activity') renderActivity();
     else if (S.route === 'settings') renderSettings();
@@ -4269,7 +4429,7 @@
   }
   function updateNav() {
     $('#nav-count').textContent = S.loaded ? fmtNum(S.assets.length) : '';
-    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) : 0;
+    const n = S.loaded ? pendingDiff().count + settingsChanged() : 0;
     const badge = $('#nav-pending');
     badge.hidden = !n;
     badge.textContent = n > 99 ? '99+' : String(n);
@@ -4280,6 +4440,7 @@
     $('#btn-redo').disabled = !S.redo.length;
     updateAuditBadge();
     updateOverdueBadge();
+    updateLicenseBadge();
   }
 
   let reportedDirty = null;
@@ -4291,7 +4452,7 @@
     const pill = $('#sync-pill'), text = $('#sync-text'), saveBtn = $('#btn-save');
     pill.className = 'sync-pill';
     let label, title;
-    const n = S.loaded ? pendingDiff().count + (S.base.classification !== S.doc.classification ? 1 : 0) + ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '') ? 1 : 0) : 0;
+    const n = S.loaded ? pendingDiff().count + settingsChanged() : 0;
     if (!S.loaded) { label = 'Not loaded'; pill.classList.add('local'); }
     else if (S.saving) { label = 'Saving…'; pill.classList.add('dirty'); }
     else if (S.dirty) { label = n ? plural(n, 'unsaved change') : 'Unsaved layout'; pill.classList.add('dirty'); }
@@ -4411,7 +4572,7 @@
 
   function startDemo() {
     const d = C.makeDemoInventory(Date.now());
-    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: d.defaultOwner || '', lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
+    loadDocument({ meta: { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: d.defaultOwner || '', licenses: d.licenses || [], lastSaved: '', updatedBy: '', schemaVersion: 2 }, assets: d.assets, extra: {} }, { source: 'demo', fileName: C.DATA_FILE });
     S.log = { text: null, entries: [], loaded: true, error: '' };
     toast('Demo data loaded. Explore freely: nothing is saved until you choose Save.', { tone: 'good' });
     go(S.route);
@@ -4466,6 +4627,8 @@
       { title: 'Go to Dashboard', icon: 'dashboard', hint: 'G D', fn: () => go('dashboard') },
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
+      { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
+      { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
       { title: 'Go to People', sub: 'Who has what; overdue returns', icon: 'users', hint: 'G P', fn: () => go('people') },
       { title: audit ? 'Continue audit' : 'Start an audit (stocktake)', sub: audit ? auditScopeLabel(audit.scope) : 'Scan labels room by room; see missing and misplaced assets', icon: 'scan', hint: 'G U', fn: () => go('audit') },
       { title: 'Go to Activity', icon: 'activity', hint: 'G A', fn: () => go('activity') },
@@ -4556,7 +4719,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / P / U / A / S', 'Go to Dashboard, Inventory, Map, People, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / P / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -4740,6 +4903,7 @@
   function openIssue(k) {
     const i = issues()[k];
     if (!i) return;
+    if (i.licenseId) { go('licenses'); openLicenseForm(i.licenseId); return; }
     if (i.ids.length === 1) { openDrawer(i.ids[0]); return; }
     inv.ids = new Set(i.ids.map(C.lower));
     inv.idsLabel = i.message.length > 50 ? i.message.slice(0, 48) + '…' : i.message;
@@ -5229,6 +5393,7 @@
     });
     const note = isExternal(a) ? html`<div class="owner-note">${icon('lock')}<div><b>Owned by ${a.owner}</b><br>Not managed by ${defaultOwner()}. Coordinate any change to this asset with its owner.</div></div>` : '';
     return html`${note}${blocks}
+      ${drawerLicenses(a)}
       ${a.notes ? html`<div class="section-title">Notes</div><p style="white-space:pre-wrap;margin:0 0 18px">${a.notes}</p>` : ''}
       ${empty ? html`<p class="faint" style="font-size:12.5px">${plural(empty, 'field')} not filled in. <button type="button" class="btn sm ghost" data-act="edit-asset" data-id="${a.id}">Add details</button></p>` : ''}
       <div class="section-title" style="margin-top:12px">Record</div>
@@ -5528,6 +5693,7 @@
       '\nUntil you save, Undo brings ' + (list.length === 1 ? 'it' : 'them') + ' back. After saving, the activity log can restore ' + (list.length === 1 ? 'it' : 'them') + '.';
     if (!await confirmDialog({ title: list.length === 1 ? 'Delete asset' : 'Delete assets', message: msg, okLabel: 'Delete', danger: true })) return;
     commit(list.length === 1 ? 'Deleted ' + list[0].hostname : 'Deleted ' + plural(list.length, 'asset'), () => {
+      if (licenses().some((l) => l.assets.some((x) => doomed.has(C.lower(x))))) S.doc.licenses = licenses().map((l) => (l.assets.some((x) => doomed.has(C.lower(x))) ? Object.assign(C.clone(l), { assets: l.assets.filter((x) => !doomed.has(C.lower(x))) }) : l));
       S.assets = S.assets.filter((a) => !doomed.has(C.lower(a.id))).map((a) => {
         const touchesParent = a.parentId && doomed.has(C.lower(a.parentId));
         const tokens = C.str(a.additionalUplinks).split(',').map((t) => t.trim()).filter(Boolean);
@@ -6121,6 +6287,12 @@
     }, { layout: !!r.loc, context: 'Check-in from ' + who.join(', ') });
   }
 
+  function updateLicenseBadge() {
+    const b = $('#nav-lic');
+    if (!b) return;
+    const n = S.loaded ? memoized('licattn', () => licenses().filter((l) => C.licenseUsage(l).over || (l.kind !== 'perpetual' && C.licenseState(l, Date.now()).state === 'expired')).length) : 0;
+    b.hidden = !n; b.textContent = String(n); b.title = plural(n, 'licence needs', 'licences need') + ' attention (expired or over-assigned)';
+  }
   function updateOverdueBadge() {
     const ob = $('#nav-overdue');
     if (!ob) return;
@@ -6178,6 +6350,143 @@
       rows.push([p.name, a.hostname, a.assetTag, a.serial, C.getCategory(a.category).label, a.model, a.dueBack, d !== null && d < 0 ? 'yes' : '']);
     }
     downloadText('assigned-assets-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
+  }
+
+  /* ---------------------------------------------------------------------
+     Licences page: software licences and subscriptions, seats, renewals
+     --------------------------------------------------------------------- */
+  const lic = { q: '', filter: 'all' };
+  const licenses = () => S.doc.licenses || [];
+  const findLicense = (id) => licenses().find((l) => C.lower(l.id) === C.lower(id));
+  function licenseBadge(l) {
+    if (l.kind === 'perpetual' && !l.renews) return html`<span class="badge">Perpetual</span>`;
+    const st = C.licenseState(l, Date.now());
+    if (st.state === 'none') return html`<span class="badge">No renewal date</span>`;
+    const what = l.kind === 'perpetual' ? 'support' : 'renews';
+    return html`<span class="badge ${st.state === 'expired' ? 'tone-critical' : st.state === 'soon' ? 'tone-warning' : ''}" title="${fmtDate(l.renews)}">${st.state === 'expired' ? (l.kind === 'perpetual' ? 'support ended ' : 'expired ') + relDays(st.days) : what + ' ' + relDays(st.days)}</span>`;
+  }
+  function seatMeter(l) {
+    const u = C.licenseUsage(l);
+    const pct = u.seats ? Math.min(100, Math.round(u.used / u.seats * 100)) : 0;
+    return html`<div class="seat-meter ${u.over ? 'over' : ''}"><div class="meter" role="img" aria-label="${u.used} of ${u.seats === null ? 'unlimited' : u.seats} seats used"><span style="width:${u.seats === null ? 0 : pct}%"></span></div>
+      <span class="num">${u.used}${u.seats === null ? '' : ' / ' + u.seats}</span>${u.over ? html`<span class="badge tone-critical">${u.used - u.seats} over</span>` : ''}</div>`;
+  }
+  function renderLicenses() {
+    const el = $('#view-licenses');
+    if (!S.loaded) return;
+    const now = Date.now();
+    const all = licenses();
+    const spend = all.reduce((n, l) => n + C.annualCost(l), 0);
+    const soon = all.filter((l) => C.licenseState(l, now).state === 'soon').length;
+    const expired = all.filter((l) => l.kind !== 'perpetual' && C.licenseState(l, now).state === 'expired').length;
+    const over = all.filter((l) => C.licenseUsage(l).over).length;
+    const unused = all.reduce((n, l) => { const u = C.licenseUsage(l); return n + (u.free > 0 ? u.free : 0); }, 0);
+    const q = C.lower(lic.q.trim());
+    const match = (l) => !q || [l.name, l.vendor, l.notes, l.licenseKey].concat(l.people, l.assets.map((id) => (findAsset(id) || {}).hostname || id)).some((x) => C.lower(x).includes(q));
+    const pass = (l) => lic.filter === 'all' || (lic.filter === 'attention' ? (C.licenseUsage(l).over || ['soon', 'expired'].includes(C.licenseState(l, now).state)) : lic.filter === 'over' ? C.licenseUsage(l).over : true);
+    const shown = all.filter((l) => match(l) && pass(l)).sort((a, b) => C.str(a.renews || '9999').localeCompare(C.str(b.renews || '9999')) || C.naturalCompare(a.name, b.name));
+    if (!$('#lic-search', el)) {
+      setHTML(el, html`<div class="people-wrap">
+        <div class="stat-pills" id="lic-stats"></div>
+        <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="lic-search" placeholder="Find a licence, vendor, person or asset" aria-label="Find a licence" autocomplete="off" /></div>
+          <div class="seg" role="group" aria-label="Show" id="lic-filter"></div><span class="grow"></span>
+          <button type="button" class="btn sm" data-act="lic-export">${icon('download')} CSV</button>
+          <button type="button" class="btn sm primary" data-act="lic-add">${icon('plus')} Add licence</button></div>
+        <div id="lic-list"></div></div>`);
+      $('#lic-search', el).addEventListener('input', (e) => { lic.q = e.target.value; renderLicenses(); });
+    }
+    setHTML($('#lic-stats', el), html`
+      <div class="stat-pill"><b>${fmtMoney(spend)}</b><span>per year</span></div>
+      <button type="button" class="stat-pill" data-act="lic-filter" data-v="attention"><b style="${soon ? 'color:var(--warn)' : ''}">${soon}</b><span>renew within ${C.LICENSE_RENEW_SOON_DAYS} days</span></button>
+      <button type="button" class="stat-pill" data-act="lic-filter" data-v="attention"><b style="${expired ? 'color:var(--crit)' : ''}">${expired}</b><span>expired</span></button>
+      <button type="button" class="stat-pill" data-act="lic-filter" data-v="over"><b style="${over ? 'color:var(--crit)' : ''}">${over}</b><span>over-assigned</span></button>
+      <div class="stat-pill"><b>${unused}</b><span>unused seats</span></div>`);
+    setHTML($('#lic-filter', el), html`${[['all', 'All'], ['attention', 'Needs attention'], ['over', 'Over-assigned']].map(([k, l]) => html`<button type="button" data-act="lic-filter" data-v="${k}" aria-pressed="${lic.filter === k}">${l}</button>`)}`);
+    const holder = (id) => { const a = findAsset(id); return a ? html`<button type="button" class="chip chip-link" data-act="open-asset" data-id="${a.id}">${a.hostname}</button>` : html`<span class="chip" title="Not in the inventory any more" style="text-decoration:line-through">${id}</span>`; };
+    const card = (l) => html`<div class="card lic-card">
+      <div class="person-head"><span class="type-icon">${icon('key')}</span>
+        <div style="min-width:0;flex:1"><div class="person-name ellipsis">${l.name}</div>
+          <div class="faint ellipsis" style="font-size:12.5px">${[l.vendor, l.kind === 'perpetual' ? 'Perpetual' : 'Subscription', C.annualCost(l) ? fmtMoney(C.annualCost(l)) + ' / year' : l.cost && l.billing === 'once' ? fmtMoney(C.parseMoney(l.cost) || 0) + ' once' : ''].filter(Boolean).join(' · ')}</div></div>
+        ${licenseBadge(l)}
+        <button type="button" class="btn sm" data-act="lic-edit" data-id="${l.id}">${icon('edit')} Edit</button></div>
+      <div class="lic-body">${seatMeter(l)}
+        ${l.assets.length || l.people.length ? html`<div class="chips">${l.assets.map(holder)}${l.people.map((n) => html`<span class="chip">${icon('user')} ${n}</span>`)}</div>` : html`<div class="faint" style="font-size:12.5px">Not assigned yet.</div>`}</div></div>`;
+    setHTML($('#lic-list', el), shown.length ? html`<div class="people-grid">${shown.map(card)}</div>`
+      : html`<div class="card"><div class="empty">${all.length ? 'No licence matches.' : html`${icon('key')}<br><strong>No licences yet.</strong><br>Track software licences and subscriptions: seats, who and what uses them, cost and renewal dates.<div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="btn primary" data-act="lic-add">${icon('plus')} Add licence</button></div>`}</div></div>`);
+  }
+
+  function openLicenseForm(id, preset) {
+    const editing = id ? findLicense(id) : null;
+    const l = editing ? C.clone(editing) : C.normalizeLicense(Object.assign({ id: 'lic-' + Date.now().toString(36) }, preset || {}));
+    const hosts = S.assets.map((a) => a.hostname).sort(C.naturalCompare);
+    const assignedHosts = () => l.assets.map((x) => (findAsset(x) || {}).hostname || x);
+    const m = openModal({ title: editing ? 'Edit ' + editing.name : 'Add licence', size: 'wide', focus: '#lf-name',
+      body: html`<div class="form-grid">
+        <div class="field"><label for="lf-name">Name <span class="req">*</span></label><input class="input" id="lf-name" value="${l.name}" maxlength="120" placeholder="e.g. Microsoft 365 E3" /></div>
+        <div class="field"><label for="lf-vendor">Vendor</label><input class="input" id="lf-vendor" value="${l.vendor}" maxlength="80" list="dl-vendors" /><datalist id="dl-vendors">${Array.from(new Set(licenses().map((x) => x.vendor).concat(uniqueValues('manufacturer', 200)).filter(Boolean))).map((v) => html`<option value="${v}"></option>`)}</datalist></div>
+        <div class="field"><label for="lf-kind">Type</label><select class="select" id="lf-kind"><option value="subscription" ${l.kind === 'subscription' ? raw('selected') : ''}>Subscription (renews)</option><option value="perpetual" ${l.kind === 'perpetual' ? raw('selected') : ''}>Perpetual (bought once)</option></select></div>
+        <div class="field"><label for="lf-seats">Seats <span class="faint">(empty = unlimited)</span></label><input class="input" id="lf-seats" type="number" min="0" step="1" value="${l.seats}" /></div>
+        <div class="field"><label for="lf-cost">Cost</label><div class="row" style="gap:6px"><input class="input" id="lf-cost" value="${l.cost}" placeholder="e.g. 1296" style="flex:1" />
+          <select class="select" id="lf-billing" aria-label="Billed" style="width:auto"><option value="year" ${l.billing === 'year' ? raw('selected') : ''}>per year</option><option value="month" ${l.billing === 'month' ? raw('selected') : ''}>per month</option><option value="once" ${l.billing === 'once' ? raw('selected') : ''}>once</option></select></div></div>
+        <div class="field"><label for="lf-renews" id="lf-renews-label">${l.kind === 'perpetual' ? 'Support / maintenance ends' : 'Renews / expires'}</label><input class="input" id="lf-renews" type="date" value="${l.renews}" /></div>
+        <div class="field full"><label for="lf-assets">Assigned to assets <span class="faint">(hostnames, comma-separated)</span></label><input class="input mono" id="lf-assets" list="dl-lf-hosts" value="${assignedHosts().join(', ')}" placeholder="e.g. HV-HQ-01, VM-DC-01" /><datalist id="dl-lf-hosts">${hosts.map((h) => html`<option value="${h}"></option>`)}</datalist></div>
+        <div class="field full"><label for="lf-people">Assigned to people <span class="faint">(comma-separated)</span></label><input class="input" id="lf-people" value="${l.people.join(', ')}" placeholder="e.g. A. Rivera, J. Chen" /></div>
+        <div class="field full"><label for="lf-key">Licence key / contract number</label><input class="input mono" id="lf-key" value="${l.licenseKey}" maxlength="200" autocomplete="off" spellcheck="false" /><span class="faint" style="font-size:12px">Stored in the shared data file: everyone with access to the folder can read it.</span></div>
+        <div class="field full"><label for="lf-notes">Notes</label><textarea class="textarea" id="lf-notes" rows="2">${l.notes}</textarea></div>
+      </div><p class="err" id="lf-err" style="color:var(--crit);font-size:13px;margin:8px 0 0" hidden></p>`,
+      foot: html`${editing ? html`<button type="button" class="btn danger left" data-del>${icon('trash')} Delete</button>` : ''}<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('save')} ${editing ? 'Apply' : 'Add licence'}</button>`,
+      setup: (dlg, close) => {
+        $('#lf-kind', dlg).addEventListener('change', (e) => { $('#lf-renews-label', dlg).textContent = e.target.value === 'perpetual' ? 'Support / maintenance ends' : 'Renews / expires'; if (e.target.value === 'perpetual') $('#lf-billing', dlg).value = 'once'; });
+        const del = $('[data-del]', dlg); if (del) del.addEventListener('click', () => close('delete'));
+        $('[data-ok]', dlg).addEventListener('click', () => {
+          const name = $('#lf-name', dlg).value.trim();
+          const err = $('#lf-err', dlg);
+          if (!name) { err.textContent = 'Give the licence a name.'; err.hidden = false; $('#lf-name', dlg).focus(); return; }
+          const tokens = $('#lf-assets', dlg).value.split(',').map((x) => x.trim()).filter(Boolean);
+          const unknown = tokens.filter((t) => !idx().host(t) && !findAsset(t));
+          if (unknown.length) { err.textContent = 'Not in the inventory: ' + unknown.join(', '); err.hidden = false; $('#lf-assets', dlg).focus(); return; }
+          close(Object.assign({}, l, { name, vendor: $('#lf-vendor', dlg).value, kind: $('#lf-kind', dlg).value, seats: $('#lf-seats', dlg).value, cost: $('#lf-cost', dlg).value,
+            billing: $('#lf-billing', dlg).value, renews: $('#lf-renews', dlg).value, licenseKey: $('#lf-key', dlg).value, notes: $('#lf-notes', dlg).value,
+            assets: tokens.map((t) => (idx().host(t) || findAsset(t)).id), people: $('#lf-people', dlg).value }));
+        });
+      }
+    });
+    m.done.then(async (r) => {
+      if (!r) return;
+      if (r === 'delete') {
+        if (!await confirmDialog({ title: 'Delete ' + editing.name + '?', message: 'The licence and its seat assignments are removed. You can undo this until you save, and the change log keeps a copy.', okLabel: 'Delete', danger: true })) return;
+        commit('Deleted licence ' + editing.name, () => { S.doc.licenses = licenses().filter((x) => x !== editing); }, { layout: false });
+        return;
+      }
+      const next = C.normalizeLicense(r);
+      commit((editing ? 'Updated licence ' : 'Added licence ') + next.name, () => {
+        S.doc.licenses = editing ? licenses().map((x) => (x === editing ? next : x)) : licenses().concat(next);
+      }, { layout: false });
+    });
+  }
+  function exportLicensesCsv() {
+    const rows = [['Name', 'Vendor', 'Type', 'Seats', 'Used', 'Cost', 'Billing', 'Annual Cost', 'Renews', 'Assets', 'People', 'Licence Key', 'Notes']];
+    for (const l of licenses()) {
+      const u = C.licenseUsage(l);
+      rows.push([l.name, l.vendor, l.kind, l.seats, u.used, l.cost, l.billing, C.annualCost(l).toFixed(2), l.renews, l.assets.map((x) => (findAsset(x) || {}).hostname || x).join(', '), l.people.join(', '), l.licenseKey, l.notes]);
+    }
+    downloadText('licences-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
+  }
+  function drawerLicenses(a) {
+    const list = C.licensesForAsset(licenses(), a.id);
+    return html`<div class="section-title">Licences</div>${list.length ? html`<div class="stack" style="gap:6px;margin-bottom:16px">${list.map((l) => html`<div class="row" style="gap:8px"><button type="button" class="btn ghost sm" data-act="lic-edit" data-id="${l.id}">${icon('key')} ${l.name}</button><span class="grow"></span>${licenseBadge(l)}</div>`)}</div>`
+      : html`<p class="faint" style="font-size:12.5px;margin:0 0 14px">No licences assigned.</p><button type="button" class="btn sm" style="margin:-8px 0 16px" data-act="lic-assign" data-id="${a.id}">${icon('key')} Assign a licence</button>`}`;
+  }
+  async function assignLicenseTo(assetId) {
+    const a = findAsset(assetId);
+    if (!a) return;
+    const avail = licenses().filter((l) => !l.assets.some((x) => C.lower(x) === C.lower(a.id)));
+    if (!avail.length) { openLicenseForm(null, { assets: [a.id] }); return; }
+    const pick = await choiceDialog({ title: 'Assign a licence to ' + a.hostname, message: 'Choose the licence this asset uses.', choices: avail.slice(0, 6).map((l) => ({ value: l.id, label: l.name })).concat([{ value: '__new', label: 'New licence…', primary: true }]) });
+    if (!pick) return;
+    if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
+    const l = findLicense(pick);
+    commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
   }
 
   /* ---- Bulk edit ---- */
@@ -6563,6 +6872,7 @@
     for (const u of d.updated) pend.push(html`<div class="entry"><span class="badge tone-accent action-badge">Update</span><div class="entry-body"><button type="button" class="host-link" data-act="open-asset" data-id="${u.asset.id}">${u.asset.hostname}</button>${diffTable(u.fields)}</div></div>`);
     for (const a of d.deleted) pend.push(html`<div class="entry"><span class="badge tone-critical action-badge">Delete</span><span class="mono">${a.hostname}</span></div>`);
     if (clsChanged) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Banner</span><span>Classification banner</span></div>`);
+    { const ld = licenseDiff(); for (const [list, tone, lab] of [[ld.added, 'good', 'Licence'], [ld.updated.map((u) => u.license), 'accent', 'Licence'], [ld.deleted, 'critical', 'Licence']]) for (const l of list) pend.push(html`<div class="entry"><span class="badge tone-${tone} action-badge">${lab}</span><span>${l.name}</span></div>`); }
     if ((S.base.defaultOwner || '') !== (S.doc.defaultOwner || '')) pend.push(html`<div class="entry"><span class="badge tone-info action-badge">Setting</span><span>Default owner: ${S.base.defaultOwner || 'none'} → ${S.doc.defaultOwner || 'none'}</span></div>`);
     const counts = new Map();
     for (const e of S.log.entries) if (e && e.by) counts.set(e.by, (counts.get(e.by) || 0) + 1);
@@ -7599,6 +7909,7 @@
     'import': startImport,
     'kpi': (el) => {
       const q = el.getAttribute('data-q') || '';
+      if (q === '#licenses') { lic.filter = 'attention'; go('licenses'); return; }
       if (q === '#health') { const h = $('#card-health'); if (h) h.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto' }); return; }
       if (q === '#activity') { go('activity'); return; }
       clearInventoryFilters();
@@ -7612,6 +7923,11 @@
     'search-help': showSearchHelp,
     'columns-menu': (el) => columnsMenu(el),
     'views-menu': (el) => viewsMenu(el),
+    'lic-add': () => openLicenseForm(),
+    'lic-edit': (el) => openLicenseForm(el.getAttribute('data-id')),
+    'lic-filter': (el) => { lic.filter = el.getAttribute('data-v'); renderLicenses(); },
+    'lic-export': exportLicensesCsv,
+    'lic-assign': (el) => assignLicenseTo(el.getAttribute('data-id')),
     'plan-bucket': (el) => {
       const b = C.replacementPlan(S.assets, Date.now(), 5).buckets[Number(el.getAttribute('data-k'))];
       if (!b || !b.count) return;
@@ -7801,7 +8117,7 @@
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', u: 'audit', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }

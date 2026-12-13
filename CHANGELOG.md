@@ -3,6 +3,28 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.13.000 (2026-12-13)
+
+- **Licences**: a new page (G then L) for software licences and subscriptions
+  - Name, vendor, subscription or perpetual, seats, cost per month/year/once,
+    renewal (or end of support) date, licence key or contract number, notes
+  - Seats are assigned to assets (by hostname) and/or people; a seat meter
+    shows use and flags over-assignment
+  - Totals: annual spend, renewals within 60 days, expired, over-assigned and
+    unused seats; filters for "Needs attention" and "Over-assigned"; CSV export
+  - The sidebar flags licences that are expired or over-assigned, and these
+    show up in the dashboard's data-health list along with seats held by
+    assets that were deleted
+  - Asset details list the asset's licences, with "Assign a licence"
+  - Deleting an asset frees its seats
+- Licences are stored in `it-assets.json` under `licenses` (written only once
+  there are some), saved, undone and discarded like any other edit, logged in
+  the change log (added/updated/deleted, with before → after values) and
+  merged with a teammate's save: different licences merge cleanly, and if you
+  both changed the same licence your version is kept and you are told
+- The demo data has four licences, including one that has lapsed and one with
+  too few seats
+
 ## 2.12.000 (2026-12-13)
 
 - **Column matching for CSV imports**: when a spreadsheet has columns the app
