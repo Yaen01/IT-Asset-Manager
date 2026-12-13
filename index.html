@@ -423,6 +423,10 @@
     @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
 
 
+    /* ---------- Saved views ---------- */
+    .views-btn { max-width: 220px; }
+    .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+    .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
     /* ---------- People ---------- */
     .people-wrap { display: grid; gap: 14px; }
     .people-wrap .stat-pills { margin: 0; }
@@ -1448,7 +1452,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.09.000';
+  const VERSION = '2.10.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -3218,6 +3222,7 @@
     history: 'M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2',
     printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+    bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
     scan: 'M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M7 8v8M10 8v8M13 8v8M17 8v8',
     camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
@@ -4361,7 +4366,9 @@
       { title: 'Discard unsaved changes', icon: 'trash', fn: discardChanges },
       { title: 'Reload from data folder', icon: 'refresh', fn: reloadFromDisk },
       { title: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', fn: showShortcuts },
-      { title: 'Search syntax help', icon: 'search', fn: showSearchHelp }
+      { title: 'Search syntax help', icon: 'search', fn: showSearchHelp },
+      ...savedViews().map((v) => ({ title: 'View: ' + v.name, sub: v.q || 'Saved filters', icon: 'bookmark', fn: () => applyView(v) })),
+      ...SUGGESTED_VIEWS.map((v) => ({ title: 'View: ' + v.name, sub: v.q, icon: 'filter', fn: () => applyView(v) }))
     ];
     return list;
   }
@@ -4681,12 +4688,100 @@
     if (box) box.value = q;
   }
 
+  /* ---------------------------------------------------------------------
+     Saved views: a named search + filters + sort (this browser), and
+     suggested views for the questions people ask every week
+     --------------------------------------------------------------------- */
+  const SUGGESTED_VIEWS = [
+    { name: 'Needs attention', q: '-status:online -status:maintenance -life:retired -life:disposed' },
+    { name: 'Warranty ends within 90 days', q: 'warranty:soon' },
+    { name: 'Out of warranty, still deployed', q: 'warranty:expired life:deployed' },
+    { name: 'Past end of life', q: 'eol:expired -life:retired -life:disposed' },
+    { name: 'Overdue returns', q: 'due:overdue' },
+    { name: 'In stock to hand out', q: 'life:in_stock is:unassigned' },
+    { name: 'Not audited in a year', q: 'audited:stale -is:virtual' },
+    { name: 'Missing serial number', q: 'no:serial -is:virtual' },
+    { name: 'Unsaved changes', q: 'is:changed' }
+  ];
+  const viewState = () => ({ q: inv.q, category: inv.category, status: inv.status, lifecycle: inv.lifecycle, site: inv.site, tag: inv.tag, sort: inv.sort, asc: inv.asc });
+  const sameView = (v) => { const c = viewState(); return ['q', 'category', 'status', 'lifecycle', 'site', 'tag'].every((k) => C.str(v[k] || (k === 'q' ? '' : 'all')) === C.str(c[k])); };
+  const savedViews = () => (Array.isArray(prefs.views) ? prefs.views : []);
+  function applyView(v) {
+    for (const k of ['category', 'status', 'lifecycle', 'site', 'tag']) inv[k] = v[k] || 'all';
+    if (v.sort) { inv.sort = v.sort; inv.asc = v.asc !== false; }
+    inv.ids = null; inv.idsLabel = '';
+    inv.selection.clear();
+    setInventoryQuery(v.q || '');
+    if (S.route !== 'inventory') go('inventory'); else renderInventory();
+  }
+  function currentViewName() {
+    const s = savedViews().find(sameView) || SUGGESTED_VIEWS.find((v) => sameView(v));
+    return s ? s.name : '';
+  }
+  function viewsMenu(anchor) {
+    const mine = savedViews();
+    const cur = viewState();
+    const isFiltered = !!(cur.q || ['category', 'status', 'lifecycle', 'site', 'tag'].some((k) => cur[k] !== 'all'));
+    const count = (v) => S.assets.filter(C.compileQuery(v.q || '', { idx: idx(), now: Date.now(), changed: changedSet(), defaultOwner: defaultOwner() })).length;
+    const items = [];
+    if (mine.length) {
+      items.push({ heading: true, label: 'Your views' });
+      for (const v of mine) items.push({ label: v.name, icon: 'bookmark', hint: sameView(v) ? '✓' : '', fn: () => applyView(v) });
+      items.push('-');
+    }
+    items.push({ heading: true, label: 'Suggested' });
+    for (const v of SUGGESTED_VIEWS) {
+      const n = count(v);
+      if (!n) continue;
+      items.push({ label: v.name, icon: 'filter', hint: String(n), fn: () => applyView(v) });
+    }
+    items.push('-');
+    items.push({ label: 'Save current view…', icon: 'plus', disabled: !isFiltered, fn: saveCurrentView });
+    if (mine.length) items.push({ label: 'Manage saved views…', icon: 'edit', fn: manageViews });
+    openMenu(anchor, items);
+  }
+  async function saveCurrentView() {
+    const name = await promptDialog({ title: 'Save view', message: 'Name this search and filter combination. It is kept in this browser and listed under Views and in Ctrl+K.', placeholder: 'e.g. Floor 2 laptops', value: currentViewName() && !SUGGESTED_VIEWS.some((v) => v.name === currentViewName()) ? currentViewName() : '', okLabel: 'Save view' });
+    if (!name || !name.trim()) return;
+    const v = Object.assign({ name: name.trim() }, viewState());
+    const list = savedViews().filter((x) => C.lower(x.name) !== C.lower(v.name));
+    list.push(v);
+    prefs.views = list.sort((a, b) => C.naturalCompare(a.name, b.name));
+    savePrefs();
+    toast('Saved view “' + v.name + '”.', { tone: 'good' });
+    renderInventory();
+  }
+  function manageViews() {
+    let list = savedViews().map((v) => Object.assign({}, v));
+    const rows = () => html`${list.length ? list.map((v, i) => html`<div class="view-row">
+      <input class="input" data-i="${i}" value="${v.name}" maxlength="60" aria-label="Name of view ${i + 1}" />
+      <span class="faint mono ellipsis" style="font-size:12px;min-width:0">${v.q || 'filters only'}</span>
+      <button type="button" class="btn ghost sm icon danger" data-del="${i}" aria-label="${'Delete ' + v.name}">${icon('trash')}</button></div>`) : html`<p class="faint">No saved views left.</p>`}`;
+    openModal({ title: 'Saved views', size: 'narrow',
+      body: html`<div id="views-rows" class="stack" style="gap:8px">${rows()}</div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Save</button>`,
+      setup: (dlg, close) => {
+        dlg.addEventListener('input', (e) => { const i = e.target.getAttribute('data-i'); if (i !== null) list[Number(i)].name = e.target.value; });
+        dlg.addEventListener('click', (e) => {
+          const d = e.target.closest('[data-del]');
+          if (d) { list.splice(Number(d.getAttribute('data-del')), 1); setHTML($('#views-rows', dlg), rows()); }
+          if (e.target.closest('[data-ok]')) {
+            prefs.views = list.filter((v) => v.name.trim()).map((v) => Object.assign(v, { name: v.name.trim() }));
+            savePrefs();
+            close(true);
+            renderInventory();
+          }
+        });
+      } });
+  }
+
   function renderInventory() {
     const el = $('#view-inventory');
     if (!S.loaded) return;
     if (!$('#inv-search', el)) {
       setHTML(el, html`
         <div class="toolbar">
+          <button type="button" class="btn sm views-btn" id="inv-views" data-act="views-menu" aria-haspopup="menu" title="Saved and suggested views">${icon('bookmark')}<span class="ellipsis" id="inv-views-label">Views</span>${icon('chevron-down')}</button>
           <div class="search-box">${icon('search')}<input type="search" class="input" id="inv-search" placeholder="Search… try status:offline, warranty:soon, user:chen" aria-label="Search the inventory (press / to focus)" autocomplete="off" spellcheck="false" /></div>
           <button type="button" class="btn ghost icon" data-act="search-help" title="Search syntax" aria-label="Search syntax help">${icon('info')}</button>
           <div class="filters">
@@ -4697,7 +4792,7 @@
             <select class="select sm" id="f-tag" aria-label="Filter by tag"></select>
           </div>
           <div class="grow"></div>
-          <button type="button" class="btn sm" data-act="columns-menu" aria-haspopup="menu">${icon('columns')} View</button>
+          <button type="button" class="btn sm" data-act="columns-menu" aria-haspopup="menu">${icon('columns')} Columns</button>
           <button type="button" class="btn sm" data-act="import">${icon('upload')} Import</button>
           <button type="button" class="btn sm" data-act="export-menu" aria-haspopup="menu">${icon('download')} Export</button>
           <button type="button" class="btn sm primary show-sm" data-act="add-asset">${icon('plus')} Add asset</button>
@@ -4749,6 +4844,8 @@
     if (!$('#inv-table', el)) return;
     const rows = inventoryRows();
     lastRows = rows;
+    const vl = $('#inv-views-label', el);
+    if (vl) { const n = currentViewName(); vl.textContent = n || 'Views'; $('#inv-views', el).classList.toggle('on', !!n); }
     const pageSize = prefs.pageSize || 50;
     const pages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(rows.length / pageSize));
     inv.page = Math.min(inv.page, pages - 1);
@@ -7296,6 +7393,7 @@
     'all-issues': showAllIssues,
     'search-help': showSearchHelp,
     'columns-menu': (el) => columnsMenu(el),
+    'views-menu': (el) => viewsMenu(el),
     'export-menu': (el) => exportMenu(el),
     'clear-filter': (el) => {
       const f = el.getAttribute('data-f');

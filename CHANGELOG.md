@@ -3,6 +3,19 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.10.000 (2026-12-13)
+
+- **Saved views** in the inventory: the new **Views** button saves the current
+  search, filters and sort under a name (kept in this browser), and lists
+  them for one-click recall; **Manage saved views** renames or deletes them
+- **Suggested views** for the weekly questions, each with its live count and
+  hidden when empty: Needs attention, Warranty ends within 90 days, Out of
+  warranty but still deployed, Past end of life, Overdue returns, In stock to
+  hand out, Not audited in a year, Missing serial number, Unsaved changes
+- The Views button shows the name of the view you are looking at
+- Ctrl+K finds saved and suggested views by name
+- The column chooser button is now labelled **Columns**
+
 ## 2.09.000 (2026-12-13)
 
 - **Check out / check in**: from an asset's details (or several at once with

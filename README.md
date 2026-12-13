@@ -35,7 +35,8 @@ The first save asks for your name; it signs your log entries.
   `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
-  delete, and a details panel with overview, connections and history tabs.
+  delete, saved and suggested views (Views button), and a details panel with
+  overview, connections and history tabs.
 - **Network map** – uplink hierarchy or by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
