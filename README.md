@@ -29,8 +29,9 @@ The first save asks for your name; it signs your log entries.
 
 - **Dashboard** – asset counts, operational status, lifecycle, types, sites,
   warranty expirations by month, upcoming warranty/EOL dates, a data-health
-  check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields)
-  and recent activity. Every number is clickable and opens the matching list.
+  check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields),
+  a replacement plan by year with its budget, asset value (straight-line book
+  value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
   `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable

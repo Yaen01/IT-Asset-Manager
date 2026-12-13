@@ -3,6 +3,22 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.11.000 (2026-12-13)
+
+- **Replacement plan** on the dashboard: physical, active assets by the year
+  they are due for replacement (overdue, this year and the next four), with
+  the purchase cost of each year as a budget estimate. Click a year for the
+  list; **CSV** exports the full plan with dates and book values
+- An asset is due at its end-of-life date, otherwise at its purchase date plus
+  a typical life for its kind (network 7 years, compute and storage 5,
+  end-user 4, phones 3, printers 6, power 8); these live in the type table at
+  the top of the code, so a team can change them
+- **Asset value** card: purchase value, straight-line book value today, and
+  the cost of everything due in the next 12 months
+- Details panel shows **Replace by** (and why) and **Book value**; new
+  optional inventory columns **Replace by**, **Book value** and **Due back**
+- Search: `replace:overdue`, `replace:2027`, `replace:<365`, `replace:none`
+
 ## 2.10.000 (2026-12-13)
 
 - **Saved views** in the inventory: the new **Views** button saves the current

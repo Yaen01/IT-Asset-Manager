@@ -489,6 +489,19 @@
     .col-val { font-size: 11.5px; font-weight: 600; color: var(--text); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
     .col-axis { display: flex; gap: 6px; margin-top: 6px; }
     .col-axis span { flex: 1; text-align: center; font-size: 11px; color: var(--text-3); }
+    .col-axis b { color: var(--text-2); font-weight: 600; }
+    button.col { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+    button.col:disabled { cursor: default; }
+    button.col:not(:disabled):hover .col-fill { filter: brightness(1.15); }
+    .col-fill.crit { background: var(--crit); }
+    .value-rows { display: flex; flex-direction: column; }
+    .value-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .value-row:last-child { border-bottom: 0; }
+    .value-row b { font-size: 18px; }
+    .value-row > :nth-child(3) { grid-column: 1 / -1; }
+    .value-link { background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+    .value-link:not(:disabled):hover { background: var(--hover); }
+    .link-btn { background: none; border: 0; padding: 0; color: var(--accent-strong); font: inherit; cursor: pointer; text-decoration: underline; }
     .list-rows { display: flex; flex-direction: column; }
     .list-row {
       display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border);
@@ -1452,7 +1465,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.10.000';
+  const VERSION = '2.11.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1464,13 +1477,14 @@
      Category keys are stored in the file; labels can change freely.
      --------------------------------------------------------------------- */
   const FAMILIES = {
-    network:  { label: 'Network',      slot: 1 },
-    compute:  { label: 'Compute',      slot: 3 },
-    storage:  { label: 'Storage',      slot: 4 },
-    virtual:  { label: 'Virtual',      slot: 5 },
-    endpoint: { label: 'End-user',     slot: 7 },
-    power:    { label: 'Power',        slot: 2 },
-    other:    { label: 'Other',        slot: 0 }
+    // life: typical years in service, used for replacement planning and straight-line value when no end-of-life date is set
+    network:  { label: 'Network',      slot: 1, life: 7 },
+    compute:  { label: 'Compute',      slot: 3, life: 5 },
+    storage:  { label: 'Storage',      slot: 4, life: 5 },
+    virtual:  { label: 'Virtual',      slot: 5, life: 0 },
+    endpoint: { label: 'End-user',     slot: 7, life: 4 },
+    power:    { label: 'Power',        slot: 2, life: 8 },
+    other:    { label: 'Other',        slot: 0, life: 5 }
   };
 
   // Colour slot: a category may carry its own (routers), otherwise it uses its family's.
@@ -1487,8 +1501,8 @@
     virtual_workstation:  { label: 'Virtual Desktop (VDI)', short: 'VDI', family: 'virtual',  tier: 3, virtual: true, aliases: ['virtual workstation (vdi)', 'virtual workstation', 'vdi', 'virtual desktop'] },
     physical_workstation: { label: 'Workstation',           short: 'WKS', family: 'endpoint', tier: 3, aliases: ['physical workstation', 'desktop', 'pc'] },
     laptop:               { label: 'Laptop',                short: 'LAP', family: 'endpoint', tier: 3, aliases: ['notebook'] },
-    mobile_device:        { label: 'Mobile Device',         short: 'MOB', family: 'endpoint', tier: 3, aliases: ['mobile', 'phone (mobile)', 'tablet', 'smartphone'] },
-    printer:              { label: 'Printer / MFP',         short: 'PRN', family: 'endpoint', tier: 3, aliases: ['printer', 'mfp', 'copier'] },
+    mobile_device:        { label: 'Mobile Device',         short: 'MOB', family: 'endpoint', tier: 3, life: 3, aliases: ['mobile', 'phone (mobile)', 'tablet', 'smartphone'] },
+    printer:              { label: 'Printer / MFP',         short: 'PRN', family: 'endpoint', tier: 3, life: 6, aliases: ['printer', 'mfp', 'copier'] },
     phone:                { label: 'VoIP Phone',            short: 'TEL', family: 'endpoint', tier: 3, aliases: ['voip', 'ip phone', 'desk phone'] },
     power:                { label: 'UPS / PDU',             short: 'PWR', family: 'power',    tier: 2, aliases: ['ups', 'pdu', 'power'] },
     other:                { label: 'Other',                 short: 'OTH', family: 'other',    tier: 3, aliases: ['misc', 'iot', 'camera'] }
@@ -2191,7 +2205,7 @@
       const neg = m[1] === '-';
       let field = m[2] ? m[2].toLowerCase() : '';
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
-      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due'].includes(field)) {
+      if (field && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2239,6 +2253,17 @@
       if (v === 'assigned' || v === 'checkedout' || v === 'out') return !!str(a.assignedTo).trim();
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
+      return false;
+    }
+    if (t.field === 'replace') {
+      const r = replacementDue(a);
+      if (v === 'none' || v === 'unknown') return !r;
+      if (!r) return false;
+      const d = daysUntil(r.date, ctx.now);
+      if (v === 'overdue' || v === 'due' || v === 'passed') return d < 0;
+      if (/^\d{4}$/.test(v)) return r.date.slice(0, 4) === v;
+      const m = /^([<>])=?(\d+)$/.exec(v);
+      if (m) return m[1] === '<' ? d <= +m[2] : d > +m[2];
       return false;
     }
     if (t.field === 'due') {
@@ -2852,6 +2877,64 @@
   }
 
   /* ---------------------------------------------------------------------
+     Replacement planning and value: when each asset is due for
+     replacement (its end-of-life date, else purchase date + typical life)
+     and its straight-line book value
+     --------------------------------------------------------------------- */
+  function usefulLife(cat) {
+    const c = getCategory(cat);
+    if (c.life != null) return c.life;
+    return (FAMILIES[c.family] || FAMILIES.other).life || 0;
+  }
+  function addYearsISO(iso, years) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate(); // 29 Feb → 28 Feb
+    return (y + years) + '-' + String(m).padStart(2, '0') + '-' + String(Math.min(d, last)).padStart(2, '0');
+  }
+  function replacementDue(a) {
+    if (isValidDate(a.eolDate)) return { date: a.eolDate, source: 'eol' };
+    const life = usefulLife(a.category);
+    if (life && isValidDate(a.purchaseDate)) return { date: addYearsISO(a.purchaseDate, life), source: 'age', life };
+    return null;
+  }
+  function bookValue(a, now) {
+    const cost = parseMoney(a.purchaseCost);
+    if (cost === null || Number.isNaN(cost) || !isValidDate(a.purchaseDate)) return null;
+    const due = replacementDue(a);
+    const end = due ? Date.parse(due.date + 'T00:00:00Z') : null;
+    const start = Date.parse(a.purchaseDate + 'T00:00:00Z');
+    if (!end || end <= start) return cost;
+    const t = Date.parse(todayISO(now) + 'T00:00:00Z');
+    const left = Math.min(1, Math.max(0, (end - t) / (end - start)));
+    return Math.round(cost * left * 100) / 100;
+  }
+  // Physical, active assets bucketed by replacement year: overdue, then this year and the next (years - 1)
+  function replacementPlan(assets, now, years) {
+    years = years || 5;
+    const today = todayISO(now);
+    const y0 = Number(today.slice(0, 4));
+    const buckets = [{ key: 'overdue', label: 'Overdue', count: 0, cost: 0, unpriced: 0, ids: [] }];
+    for (let i = 0; i < years; i++) buckets.push({ key: String(y0 + i), label: String(y0 + i), count: 0, cost: 0, unpriced: 0, ids: [] });
+    const out = { buckets, purchaseValue: 0, bookValue: 0, priced: 0, considered: 0, undated: [], next12: { count: 0, cost: 0, ids: [] } };
+    const in12 = addYearsISO(today, 1);
+    for (const a of assets) {
+      if (!isActive(a) || getCategory(a.category).virtual) continue;
+      out.considered++;
+      const cost = parseMoney(a.purchaseCost);
+      const priced = cost !== null && !Number.isNaN(cost);
+      if (priced) { out.priced++; out.purchaseValue += cost; const bv = bookValue(a, now); out.bookValue += bv === null ? cost : bv; }
+      const due = replacementDue(a);
+      if (!due) { out.undated.push(a.id); continue; }
+      const b = due.date < today ? buckets[0] : buckets.find((x) => x.key === due.date.slice(0, 4));
+      if (b) { b.count++; b.ids.push(a.id); if (priced) b.cost += cost; else b.unpriced++; }
+      if (due.date <= in12) { out.next12.count++; out.next12.ids.push(a.id); if (priced) out.next12.cost += cost; }
+    }
+    out.purchaseValue = Math.round(out.purchaseValue * 100) / 100;
+    out.bookValue = Math.round(out.bookValue * 100) / 100;
+    return out;
+  }
+
+  /* ---------------------------------------------------------------------
      People: who holds which assets (assignedTo), with loan due dates
      --------------------------------------------------------------------- */
   function peopleSummary(assets, now) {
@@ -3151,7 +3234,8 @@
     merge3, mergeScalar, assetEqual,
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
-    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary
+    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
+    usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3275,6 +3359,7 @@
   const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const plural = (n, w, pl) => n + ' ' + (n === 1 ? w : pl || w + 's');
   const fmtNum = (n) => Number(n).toLocaleString();
+  const fmtMoneyShort = (n) => (n >= 1e6 ? '$' + (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? '$' + Math.round(n / 1e3) + 'k' : n >= 1e3 ? '$' + (n / 1e3).toFixed(1) + 'k' : '$' + Math.round(n));
   const fmtMoney = (n) => Number(n).toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function fmtDateTime(iso) {
     if (!iso) return '';
@@ -4450,7 +4535,7 @@
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
-      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['due:overdue  due:soon  is:assigned', 'Loans past their due date, due within a week, checked out to anyone'],
+      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['due:overdue  due:soon  is:assigned', 'Loans past their due date, due within a week, checked out to anyone'], ['replace:overdue  replace:2027  replace:<365', 'Due for replacement: already, in a year, within N days'],
       ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
@@ -4534,6 +4619,20 @@
       <span class="grow" style="min-width:0"><div class="main-text mono ellipsis">${u.asset.hostname}</div><div class="sub-text">${u.kind === 'eol' ? 'End of life' : 'Warranty'} ${fmtDate(u.kind === 'eol' ? u.asset.eolDate : u.asset.warrantyExpires)}</div></span>
       <span class="badge ${u.days < 0 ? 'tone-critical' : 'tone-warning'}">${u.days < 0 ? 'expired ' + relDays(u.days) : relDays(u.days)}</span></button>`);
 
+    const plan = memoized('plan', () => C.replacementPlan(S.assets, Date.now(), 5));
+    const maxP = Math.max(1, ...plan.buckets.map((b) => b.count));
+    const planCols = html`<div class="cols plan-cols" role="img" aria-label="Assets due for replacement, overdue and per year">${plan.buckets.map((b, i) => html`
+      <button type="button" class="col" data-act="plan-bucket" data-k="${i}" ${b.count ? '' : raw('disabled')} aria-label="${(b.key === 'overdue' ? 'Overdue' : b.label) + ': ' + plural(b.count, 'asset') + (b.cost ? ', ' + fmtMoney(b.cost) : '')}" data-tt="${b.key === 'overdue' ? 'Overdue for replacement' : 'Due in ' + b.label}|${plural(b.count, 'asset')}|${b.cost ? fmtMoney(b.cost) + (b.unpriced ? ' + ' + b.unpriced + ' unpriced' : '') : 'no costs recorded'}">
+        ${b.count ? html`<span class="col-val">${b.cost ? fmtMoneyShort(b.cost) : b.count}</span>` : ''}<div class="col-fill ${b.key === 'overdue' ? 'crit' : ''}" style="height:${b.count / maxP * 100}%"></div></button>`)}</div>
+      <div class="col-axis">${plan.buckets.map((b) => html`<span>${b.label}<br><b class="num">${b.count}</b></span>`)}</div>`;
+    const lifeNote = Object.values(C.FAMILIES).filter((f) => f.life).map((f) => f.label + ' ' + f.life + ' y').join(', ');
+    const lifeExtra = Object.values(C.CATEGORIES).filter((c) => c.life != null).map((c) => c.label + ' ' + c.life + ' y').join(', ');
+    const valuePct = plan.purchaseValue ? Math.round(plan.bookValue / plan.purchaseValue * 100) : 0;
+    const valueCard = plan.priced ? html`<div class="value-rows">
+        <div class="value-row"><span class="faint">Purchase value</span><b class="num">${fmtMoney(plan.purchaseValue)}</b><span class="faint" style="font-size:12px">${plan.priced} of ${plan.considered} assets have a cost</span></div>
+        <div class="value-row"><span class="faint">Book value today</span><b class="num">${fmtMoney(plan.bookValue)}</b><div class="meter" role="img" aria-label="${valuePct}% of purchase value remains"><span style="width:${valuePct}%;background:var(--accent)"></span></div></div>
+        <button type="button" class="value-row value-link" data-act="plan-next12" ${plan.next12.count ? '' : raw('disabled')}><span class="faint">Replace in the next 12 months</span><b class="num" style="${plan.next12.count ? 'color:var(--warn)' : ''}">${fmtMoney(plan.next12.cost)}</b><span class="faint" style="font-size:12px">${plural(plan.next12.count, 'asset')}${plan.next12.count ? ' · view list' : ''}</span></button>
+      </div>` : html`<div class="empty" style="padding:20px 8px">Add a purchase cost and date to assets to see their value and a replacement budget.</div>`;
     const healthRows = iss.slice(0, 8).map((i, k) => html`<button type="button" class="list-row" data-act="issue" data-k="${k}">
       <span class="sev ${i.severity}" title="${i.severity}"></span><span class="grow" style="min-width:0"><div class="ellipsis" style="font-size:13.5px">${i.message}</div></span>
       <span class="badge ${i.severity === 'critical' ? 'tone-critical' : i.severity === 'warning' ? 'tone-warning' : 'tone-info'}">${i.severity}</span></button>`);
@@ -4563,12 +4662,33 @@
           <button type="button" class="btn sm ghost" data-act="kpi" data-q="warranty:<365">View list</button></div><div class="card-body">${columns}</div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Coming up</h2><span class="card-sub">warranty and end of life, ≤ 90 days</span></div>
           <div class="card-body list-rows">${upcoming.length ? upcoming : html`<div class="empty">Nothing expiring in the next 90 days.</div>`}</div></div>
+        <div class="card span-7"><div class="card-head"><h2 class="card-title">Replacement plan</h2><span class="card-sub">physical, active assets by year due</span>
+          <button type="button" class="btn sm ghost" data-act="export-plan">${icon('download')} CSV</button></div><div class="card-body">${planCols}
+          <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${lifeNote}${lifeExtra ? '; ' + lifeExtra : ''}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
+        <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span></div><div class="card-body">${valueCard}</div></div>
         <div class="card span-7" id="card-health"><div class="card-head"><h2 class="card-title">Data health</h2><span class="card-sub">${plural(iss.length, 'issue')}</span>
           ${iss.length > 8 ? html`<button type="button" class="btn sm ghost" data-act="all-issues">Show all</button>` : ''}</div>
           <div class="card-body list-rows">${healthRows.length ? healthRows : html`<div class="empty"><strong>All clear</strong>No loops, broken references, duplicates, or bad addresses.</div>`}</div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Recent activity</h2><button type="button" class="btn sm ghost" data-act="goto" data-route="activity">Open log</button></div>
           <div class="card-body list-rows">${recent.length ? recent : html`<div class="empty">${S.log.error || (S.source === 'folder' ? 'No changes logged yet. Each save adds signed entries.' : 'History appears here once changes are saved.')}</div>`}</div></div>
       </div>`);
+  }
+  function showIdList(ids, label) {
+    clearInventoryFilters();
+    inv.ids = new Set(ids.map(C.lower));
+    inv.idsLabel = label;
+    go('inventory');
+  }
+  function exportPlanCsv() {
+    const now = Date.now();
+    const rows = [['Hostname', 'Asset Tag', 'Asset Type', 'Location', 'Purchase Date', 'Purchase Cost', 'Replace By', 'Based On', 'Book Value']];
+    const list = S.assets.filter((a) => C.isActive(a) && !C.getCategory(a.category).virtual)
+      .map((a) => ({ a, r: C.replacementDue(a) })).sort((x, y) => C.str(x.r ? x.r.date : '9999').localeCompare(C.str(y.r ? y.r.date : '9999')));
+    for (const { a, r } of list) {
+      const bv = C.bookValue(a, now);
+      rows.push([a.hostname, a.assetTag, C.getCategory(a.category).label, a.location, a.purchaseDate, a.purchaseCost, r ? r.date : '', r ? (r.source === 'eol' ? 'End of life date' : 'Purchase + ' + r.life + ' years') : 'No dates', bv === null ? '' : bv.toFixed(2)]);
+    }
+    downloadText('replacement-plan-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
   function summarizeBatch(b) {
     const c = { add: 0, update: 0, delete: 0, other: 0 };
@@ -4652,6 +4772,10 @@
     } },
     eolDate: { label: 'End of life', sort: (a) => a.eolDate || '9999', cell: (a) => { const d = C.daysUntil(a.eolDate, Date.now()); return a.eolDate ? html`<span class="warranty-cell ${d !== null && d < 0 ? 'expired' : ''}">${fmtDate(a.eolDate)}</span>` : ''; } },
     lastAudited: { label: 'Audited', sort: (a) => a.lastAudited || '0', cell: (a) => fmtDate(a.lastAudited) },
+    dueBack: { label: 'Due back', sort: (a) => (C.str(a.assignedTo).trim() && a.dueBack) || '9999', cell: (a) => (a.dueBack && C.str(a.assignedTo).trim() ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '') },
+    replaceBy: { label: 'Replace by', sort: (a) => { const r = C.replacementDue(a); return r ? r.date : '9999'; },
+      cell: (a) => { const r = C.replacementDue(a); if (!r) return ''; const d = C.daysUntil(r.date, Date.now()); return html`<span class="warranty-cell ${d < 0 ? 'expired' : d <= 365 ? 'soon' : ''}" title="${r.source === 'eol' ? 'End-of-life date' : 'Purchased + ' + r.life + ' years'}">${fmtDate(r.date)}</span>`; } },
+    bookValue: { label: 'Book value', sort: (a) => C.bookValue(a, Date.now()) ?? -1, cell: (a) => { const v = C.bookValue(a, Date.now()); return v === null ? '' : html`<span class="num">${fmtMoney(v)}</span>`; } },
     tags: { label: 'Tags', sort: (a) => (a.tags || []).join(','), cell: (a) => html`${(a.tags || []).map((t) => html`<span class="chip">${t}</span> `)}` },
     notes: { label: 'Notes', cell: (a) => html`<span class="ellipsis" style="display:block;max-width:280px">${a.notes}</span>` },
     updatedAt: { label: 'Last changed', sort: (a) => a.updatedAt || '', cell: (a) => (a.updatedAt ? timeAgo(a.updatedAt) : '') }
@@ -5052,6 +5176,9 @@
           return html`${fmtDate(a[k])} <span class="badge ${dd < 0 ? 'tone-critical' : dd <= 90 ? 'tone-warning' : ''}">${dd < 0 ? 'ended ' + relDays(dd) : relDays(dd)}</span>`;
         }
         case 'dueBack': return a.dueBack ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '';
+        case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
+          return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
+        case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
         case 'purchaseDate': case 'lastAudited': return a[k] ? fmtDate(a[k]) + (k === 'lastAudited' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
@@ -5060,13 +5187,13 @@
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
-      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited']]];
+      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]];
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
       const items = keys.filter((k) => { const v = val(k); if (v === '' || v === undefined || v === null) { empty++; return false; } return true; });
       if (!items.length) return '';
       return html`<div class="section-title">${title}</div><dl class="kv">${items.map((k) => {
-        const f = C.FIELD_BY_KEY[k];
+        const f = C.FIELD_BY_KEY[k] || { label: { replaceBy: 'Replace by', bookValue: 'Book value' }[k] || k };
         return html`<dt>${f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
@@ -7394,6 +7521,13 @@
     'search-help': showSearchHelp,
     'columns-menu': (el) => columnsMenu(el),
     'views-menu': (el) => viewsMenu(el),
+    'plan-bucket': (el) => {
+      const b = C.replacementPlan(S.assets, Date.now(), 5).buckets[Number(el.getAttribute('data-k'))];
+      if (!b || !b.count) return;
+      showIdList(b.ids, b.key === 'overdue' ? 'Overdue for replacement' : 'Replacement due in ' + b.label);
+    },
+    'plan-next12': () => { const p = C.replacementPlan(S.assets, Date.now(), 5); showIdList(p.next12.ids, 'Replace in the next 12 months'); },
+    'export-plan': exportPlanCsv,
     'export-menu': (el) => exportMenu(el),
     'clear-filter': (el) => {
       const f = el.getAttribute('data-f');
