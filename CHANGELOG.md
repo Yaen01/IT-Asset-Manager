@@ -3,6 +3,24 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.19.000 (2026-12-13)
+
+- **Network scan import** (Subnets → Import scan, or the command palette):
+  load an **nmap XML** file or paste an **ARP table** (`arp -a` on macOS,
+  Linux or Windows), **DHCP leases** or any list of IP and MAC addresses,
+  and compare it with the inventory
+  - Known devices are matched by MAC, then name, then IP, and get **Last
+    seen** = today; a missing IP or MAC is filled in, and a different one
+    is offered for you to tick
+  - Devices not in the inventory are listed with their name, vendor and OS
+    guess; ticked ones are added (type "Other", tagged `discovered`) and
+    shown in the inventory afterwards
+  - Active assets in the scanned range that did not answer are listed and
+    can be tagged `not-seen` (seeing them again removes the tag)
+  - Everything is one undoable change, noted in the change log
+- New field **Last seen on network** (details, form, column, CSV) and the
+  search `seen:today`, `seen:<7`, `seen:stale` (over 30 days), `seen:never`
+
 ## 2.18.000 (2026-12-13)
 
 - **Subnets** (IP address management): a new page (G then N) built from the

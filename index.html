@@ -446,6 +446,7 @@
     .ip-legend span { display: inline-flex; align-items: center; gap: 5px; }
     .ip-legend .ip-cell { width: 10px; height: 10px; cursor: default; }
     .ip-table { margin-top: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
     .ip-card .chip-link { height: 30px; padding: 0 10px; font-size: 12.5px; }
     .ip-table .host-link { min-height: 30px; display: inline-flex; align-items: center; }
     .ip-table tr.conf td { background: color-mix(in srgb, var(--crit) 10%, transparent); }
@@ -1519,7 +1520,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.18.000';
+  const VERSION = '2.19.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1618,6 +1619,7 @@
     { key: 'warrantyExpires',   label: 'Warranty expires',      group: 'lifecycle', csv: 'Warranty Expires', aliases: ['warranty expires', 'warranty expiration', 'warranty end', 'warranty'], type: 'date' },
     { key: 'eolDate',           label: 'End of life',           group: 'lifecycle', csv: 'End of Life', aliases: ['end of life', 'eol', 'eol date', 'end of support'], type: 'date' },
     { key: 'lastAudited',       label: 'Last audited',          group: 'lifecycle', csv: 'Last Audited', aliases: ['last audited', 'audited', 'last verified'], type: 'date' },
+    { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
     { key: 'tags',              label: 'Tags',                  group: 'identity',  csv: 'Tags', aliases: ['tags', 'labels'], type: 'tags' },
     { key: 'interfaces',        label: 'Interfaces',            group: 'network',   legacy: true, csv: 'Interfaces', aliases: ['interfaces', 'interface'], type: 'interfaces' },
     { key: 'createdAt',         label: 'Created',               group: 'system',    log: false },
@@ -1632,7 +1634,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags',
+    'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -2271,7 +2273,7 @@
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
       const cf = field && !SEARCH_ALIASES[field] ? CUSTOM.find((d) => customSearchName(d) === field) : null;
       if (cf) field = cf.key;
-      if (field && !cf && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace'].includes(field)) {
+      if (field && !cf && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace', 'seen'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2349,6 +2351,17 @@
       if (v === 'today') return d === 0;
       const m = /^([<>])=?(\d+)$/.exec(v);
       if (m) return m[1] === '<' ? d <= +m[2] : d > +m[2];
+      return false;
+    }
+    if (t.field === 'seen') {
+      const d = daysUntil(a.lastSeen, ctx.now);
+      if (v === 'never' || v === 'none') return d === null;
+      if (d === null) return false;
+      const age = -d;
+      if (v === 'today') return age === 0;
+      if (v === 'stale') return age > 30;
+      const m = /^([<>])=?(\d+)$/.exec(v);
+      if (m) return m[1] === '<' ? age <= +m[2] : age > +m[2];
       return false;
     }
     if (t.field === 'audited') {
@@ -2696,7 +2709,7 @@
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'tags', 'notes', 'interfaces'];
+    'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -3027,6 +3040,105 @@
     }
     for (const [h, c] of [['FW-HQ-EDGE-01', 'Fortinet FortiCare 24x7 #FC-DEMO-1182'], ['HV-HQ-01', 'Dell ProSupport Plus #DPS-DEMO-5520'], ['NAS-HQ-01', 'Synology Extended Warranty #SYN-DEMO-07']]) { const a = A.find((x) => x.hostname === h); if (a) a.x_support_contract = c; }
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, customFields, extra: {} };
+  }
+
+  /* ---------------------------------------------------------------------
+     Network discovery: read an nmap XML scan or any text with IPs/MACs
+     (ARP tables, DHCP leases) and reconcile it with the inventory
+     --------------------------------------------------------------------- */
+  const xmlAttr = (tag, name) => { const m = new RegExp('\\b' + name + '="([^"]*)"').exec(tag); return m ? m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'") : ''; };
+  // [{ ip, mac, hostname, vendor, os }] — hostname is the DNS/NetBIOS name as found
+  function parseDiscovery(text) {
+    text = str(text).replace(/^﻿/, '');
+    const out = [], seen = new Map();
+    const push = (h) => {
+      h.ip = str(h.ip).trim(); h.mac = h.mac ? normalizeMac(h.mac) || '' : '';
+      if (!h.ip && !h.mac) return;
+      if (h.ip && ipToInt(h.ip) === null) h.ip = '';
+      const key = h.mac || h.ip;
+      if (!key) return;
+      if (seen.has(key)) { const o = seen.get(key); for (const k of ['ip', 'hostname', 'vendor', 'os']) if (!o[k] && h[k]) o[k] = h[k]; return; }
+      const rec = { ip: h.ip, mac: h.mac, hostname: str(h.hostname).trim(), vendor: str(h.vendor).trim(), os: str(h.os).trim() };
+      seen.set(key, rec); out.push(rec);
+    };
+    if (/<nmaprun[\s>]/.test(text)) {
+      const targets = (xmlAttr((/<nmaprun[^>]*>/.exec(text) || [''])[0], 'args').match(/\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}/g) || []);
+      for (const m of text.matchAll(/<host[\s>][\s\S]*?<\/host>/g)) {
+        const h = m[0];
+        const st = /<status\b[^>]*>/.exec(h);
+        if (st && xmlAttr(st[0], 'state') !== 'up') continue;
+        const rec = { ip: '', mac: '', hostname: '', vendor: '', os: '' };
+        for (const a of h.matchAll(/<address\b[^>]*>/g)) {
+          const t = xmlAttr(a[0], 'addrtype');
+          if (t === 'ipv4') rec.ip = xmlAttr(a[0], 'addr');
+          else if (t === 'mac') { rec.mac = xmlAttr(a[0], 'addr'); rec.vendor = xmlAttr(a[0], 'vendor'); }
+        }
+        const hn = /<hostname\b[^>]*>/.exec(h); if (hn) rec.hostname = xmlAttr(hn[0], 'name');
+        const os = /<osmatch\b[^>]*>/.exec(h); if (os) rec.os = xmlAttr(os[0], 'name');
+        push(rec);
+      }
+      return { hosts: out, format: 'nmap', targets };
+    }
+    const ipRe = /\b(\d{1,3}(?:\.\d{1,3}){3})\b/, macRe = /\b([0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}|[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})\b/i;
+    for (const line of text.split(/\r?\n/)) {
+      if (/^\s*(#|\/\/|interface:|internet address)/i.test(line)) continue;
+      const ip = ipRe.exec(line), mac = macRe.exec(line);
+      if (!ip && !mac) continue;
+      if (/\bff[:-]ff[:-]ff[:-]ff[:-]ff[:-]ff\b|incomplete/i.test(line)) continue;
+      if (ip && /^(224|239|255)\./.test(ip[1])) continue;
+      // "name (10.1.1.5) at aa:bb…" (arp -a on macOS/Linux) or CSV / table cells
+      let hostname = '';
+      const arp = /^\s*([A-Za-z0-9][\w.-]*)\s+\(\d/.exec(line);
+      if (arp && arp[1] !== '?') hostname = arp[1];
+      else {
+        const cells = line.split(/[,;\t]|\s{2,}/).map((c) => c.trim().replace(/^"|"$/g, ''));
+        const cand = cells.find((c) => /^[A-Za-z][\w-]*(\.[\w-]+)*$/.test(c) && !/^(dynamic|static|ether|on|at|permanent|reachable|stale|delay|lladdr|dev|eth\d+|en\d+|wlan\d+|active|expired|reserved|yes|no|true|false)$/i.test(c) && !macRe.test(c));
+        if (cand) hostname = cand;
+      }
+      // macOS prints MACs without leading zeros (0:1a:2b:…)
+      const macText = mac ? (/^[0-9a-f]{1,2}(:[0-9a-f]{1,2}){5}$/i.test(mac[1]) ? mac[1].split(':').map((x) => x.padStart(2, '0')).join(':') : mac[1]) : '';
+      push({ ip: ip ? ip[1] : '', mac: macText, hostname });
+    }
+    return { hosts: out, format: 'text', targets: [] };
+  }
+  const shortName = (h) => lower(str(h).split('.')[0]);
+  // { matched: [{ asset, host, by, changes: { ip?, mac? } }], unknown: [host], unseen: [asset], scope: [cidr] }
+  function reconcileDiscovery(assets, scan) {
+    const hosts = scan.hosts || scan;
+    const byMac = new Map(), byIp = new Map(), byName = new Map();
+    for (const a of assets) {
+      const m = normalizeMac(a.mac); if (m && !byMac.has(m)) byMac.set(m, a);
+      for (const ip of ipList(a.ip)) if (ipToInt(ip) !== null && !byIp.has(ip)) byIp.set(ip, a);
+      const n = shortName(a.hostname); if (n && !byName.has(n)) byName.set(n, a);
+    }
+    const matched = [], unknown = [], hit = new Set();
+    for (const h of hosts) {
+      let a = null, by = '';
+      if (h.mac && byMac.has(h.mac)) { a = byMac.get(h.mac); by = 'MAC'; }
+      else if (h.hostname && byName.has(shortName(h.hostname))) { a = byName.get(shortName(h.hostname)); by = 'name'; }
+      else if (h.ip && byIp.has(h.ip)) { a = byIp.get(h.ip); by = 'IP'; }
+      if (!a || hit.has(lower(a.id))) { if (!a) unknown.push(h); continue; }
+      hit.add(lower(a.id));
+      const changes = {};
+      const ips = ipList(a.ip);
+      if (h.ip && !ips.includes(h.ip) && !(by === 'IP')) changes.ip = { from: str(a.ip), to: h.ip, fill: !ips.filter((x) => !/^dhcp$/i.test(x)).length };
+      if (h.mac && normalizeMac(a.mac) !== h.mac) changes.mac = { from: str(a.mac), to: h.mac, fill: !str(a.mac).trim() };
+      matched.push({ asset: a, host: h, by, changes });
+    }
+    // Scope: the scan's targets, or the /24s of the addresses it found
+    const scope = (scan.targets && scan.targets.length ? scan.targets.map(parseCidr).filter(Boolean)
+      : Array.from(new Set(hosts.filter((h) => h.ip).map((h) => h.ip.replace(/\.\d+$/, '.0/24')))).map(parseCidr));
+    const unseen = assets.filter((a) => !hit.has(lower(a.id)) && isActive(a) && ipv4s(a).some((n) => scope.some((sc) => inSubnet(n, sc))));
+    return { matched, unknown, unseen, scope: scope.map((x) => x.cidr) };
+  }
+  // A hostname for an unknown device: its DNS name, else one derived from the IP or MAC
+  function discoveredHostname(h, taken) {
+    let base = h.hostname ? str(h.hostname).split('.')[0].toUpperCase().replace(/[^A-Z0-9-]/g, '-') : h.ip ? 'HOST-' + h.ip.replace(/\./g, '-') : 'HOST-' + h.mac.replace(/:/g, '').slice(-6);
+    if (!base) base = 'HOST';
+    let n = base, i = 2;
+    while (taken.has(lower(n))) n = base + '-' + i++;
+    taken.add(lower(n));
+    return n;
   }
 
   /* ---------------------------------------------------------------------
@@ -3904,6 +4016,7 @@
     SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
     duplicateGroups, mergePlan, mergeAssets,
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
+    parseDiscovery, reconcileDiscovery, discoveredHostname,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -5141,6 +5254,7 @@
       { title: audit ? 'Continue audit' : 'Start an audit (stocktake)', sub: audit ? auditScopeLabel(audit.scope) : 'Scan labels room by room; see missing and misplaced assets', icon: 'scan', hint: 'G U', fn: () => go('audit') },
       { title: 'Go to Activity', icon: 'activity', hint: 'G A', fn: () => go('activity') },
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
+      { title: 'Import a network scan…', sub: 'nmap XML, ARP table or DHCP leases: find new and missing devices', icon: 'scan', fn: () => discoveryImport() },
       { title: 'Import CSV or JSON…', sub: 'Merge or replace from a spreadsheet or backup', icon: 'upload', fn: () => startImport() },
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
@@ -5477,6 +5591,7 @@
       return html`<span class="warranty-cell ${w.state}" title="${relDays(w.days)}">${fmtDate(a.warrantyExpires)}</span>`;
     } },
     eolDate: { label: 'End of life', sort: (a) => a.eolDate || '9999', cell: (a) => { const d = C.daysUntil(a.eolDate, Date.now()); return a.eolDate ? html`<span class="warranty-cell ${d !== null && d < 0 ? 'expired' : ''}">${fmtDate(a.eolDate)}</span>` : ''; } },
+    lastSeen: { label: 'Last seen', sort: (a) => a.lastSeen || '0', cell: (a) => fmtDate(a.lastSeen) },
     lastAudited: { label: 'Audited', sort: (a) => a.lastAudited || '0', cell: (a) => fmtDate(a.lastAudited) },
     dueBack: { label: 'Due back', sort: (a) => (C.str(a.assignedTo).trim() && a.dueBack) || '9999', cell: (a) => (a.dueBack && C.str(a.assignedTo).trim() ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '') },
     replaceBy: { label: 'Replace by', sort: (a) => { const r = C.replacementDue(a); return r ? r.date : '9999'; },
@@ -5892,13 +6007,13 @@
         case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
         case 'serviceCost': { const n = (a.service || []).length; return n ? html`<button type="button" class="link-btn" data-act="drawer-tab" data-tab="service">${fmtMoney(C.serviceCost(a))} · ${plural(n, 'record')}</button>` : ''; }
         case 'tco': { const v = C.totalCostOfOwnership(a); return v === null || !(a.service || []).length ? '' : fmtMoney(v); }
-        case 'purchaseDate': case 'lastAudited': return a[k] ? fmtDate(a[k]) + (k === 'lastAudited' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
+        case 'purchaseDate': case 'lastAudited': case 'lastSeen': return a[k] ? fmtDate(a[k]) + (k !== 'purchaseDate' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
-    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks']],
+    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
@@ -6018,7 +6133,7 @@
   }
   const FORM_LAYOUT = [
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
-    ['Network', [['ip', 1], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2]]],
+    ['Network', [['ip', 1], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
@@ -7029,6 +7144,97 @@
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
   }
 
+  /* ---- Network discovery import ---- */
+  function discoveryImport() {
+    if (!S.loaded) return;
+    const m = openModal({ title: 'Import a network scan', size: 'wide', focus: '#dc-file-btn',
+      body: html`<div class="stack">
+        <p class="faint" style="margin:0;font-size:13px">Compare a scan of your network with the inventory: known devices are marked as seen (and missing IP or MAC addresses filled in), unknown devices can be added, and devices that did not answer are listed.</p>
+        <ul class="faint" style="margin:0;padding-left:18px;font-size:13px;line-height:1.6"><li><b>nmap</b> XML, e.g. <span class="mono">nmap -sn 10.1.1.0/24 -oX scan.xml</span></li><li><b>ARP table</b> (<span class="mono">arp -a</span>), <b>DHCP leases</b> or any list with IP and MAC addresses</li></ul>
+        <div class="row" style="gap:8px"><button type="button" class="btn" id="dc-file-btn">${icon('upload')} Choose a file…</button><input type="file" id="dc-file" accept=".xml,.txt,.csv,.log,text/*" hidden /><span class="faint" id="dc-file-name" style="font-size:13px"></span></div>
+        <div class="field"><label for="dc-text">…or paste it here</label><textarea class="textarea mono" id="dc-text" rows="7" spellcheck="false" placeholder="? (10.1.1.20) at 00:1a:2b:3c:4d:5e on en0&#10;10.1.1.21    00-1a-2b-3c-4d-5f    dynamic"></textarea></div>
+        <p class="err" id="dc-err" style="color:var(--crit);font-size:13px;margin:0" hidden></p></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Compare with inventory</button>`,
+      setup: (dlg, close) => {
+        const fileEl = $('#dc-file', dlg);
+        $('#dc-file-btn', dlg).addEventListener('click', () => fileEl.click());
+        fileEl.addEventListener('change', async () => { const f = fileEl.files[0]; if (!f) return; $('#dc-text', dlg).value = await f.text(); $('#dc-file-name', dlg).textContent = f.name; });
+        $('[data-ok]', dlg).addEventListener('click', () => {
+          const scan = C.parseDiscovery($('#dc-text', dlg).value);
+          if (!scan.hosts.length) { const e = $('#dc-err', dlg); e.textContent = 'No IP or MAC addresses found in that text.'; e.hidden = false; return; }
+          close(scan);
+        });
+      }
+    });
+    m.done.then((scan) => { if (scan) discoveryReview(scan); });
+  }
+  function discoveryReview(scan) {
+    const r = C.reconcileDiscovery(S.assets, scan);
+    const changes = r.matched.filter((x) => Object.keys(x.changes).length);
+    const today = C.todayISO();
+    const tab = { v: r.unknown.length ? 'new' : 'matched' };
+    const m = openModal({ title: 'Network scan: ' + plural(scan.hosts.length, 'device') + ' found', size: 'wide', focus: '[data-ok]',
+      body: html`<div class="stack" style="gap:10px">
+        <div class="stat-pills">
+          <div class="stat-pill"><b>${r.matched.length}</b><span>known${changes.length ? ', ' + changes.length + ' with new details' : ''}</span></div>
+          <div class="stat-pill"><b style="${r.unknown.length ? 'color:var(--warn)' : ''}">${r.unknown.length}</b><span>not in the inventory</span></div>
+          <div class="stat-pill"><b style="${r.unseen.length ? 'color:var(--crit)' : ''}">${r.unseen.length}</b><span>expected but not seen</span></div></div>
+        ${r.scope.length ? html`<p class="faint" style="margin:0;font-size:12.5px">Scanned range: <span class="mono">${r.scope.join(', ')}</span></p>` : ''}
+        <div class="tabs" role="tablist">${[['new', 'New devices', r.unknown.length], ['matched', 'Known', r.matched.length], ['unseen', 'Not seen', r.unseen.length]].map(([k, l, n]) => html`<button type="button" class="tab" role="tab" data-dtab="${k}" aria-selected="${tab.v === k}">${l} (${n})</button>`)}</div>
+        <div data-pane="new" ${tab.v === 'new' ? '' : raw('hidden')}>${r.unknown.length ? html`
+          <label class="switch" style="margin-bottom:8px"><input type="checkbox" id="dc-all" /> Select all</label>
+          <div class="table-scroll"><table class="preview-table"><thead><tr><th scope="col"><span class="sr-only">Add</span></th><th scope="col">IP</th><th scope="col">MAC</th><th scope="col">Name</th><th scope="col">Vendor / OS</th></tr></thead><tbody>
+            ${r.unknown.map((h, i) => html`<tr><td><input type="checkbox" class="check" data-new="${i}" aria-label="${'Add ' + (h.hostname || h.ip || h.mac)}" /></td><td class="mono">${h.ip}</td><td class="mono">${h.mac}</td><td class="mono">${h.hostname}</td><td>${[h.vendor, h.os].filter(Boolean).join(' · ')}</td></tr>`)}</tbody></table></div>
+          <p class="faint" style="margin:8px 0 0;font-size:12.5px">Ticked devices are added as type “Other”, status online, tagged <span class="mono">discovered</span>; fill in the details later.</p>`
+          : html`<div class="empty">Every device in the scan is already in the inventory.</div>`}</div>
+        <div data-pane="matched" ${tab.v === 'matched' ? '' : raw('hidden')}>${r.matched.length ? html`
+          <p class="faint" style="margin:0 0 8px;font-size:12.5px">All ${r.matched.length} get <b>Last seen</b> = today. Tick the address changes to apply (empty fields are ticked for you).</p>
+          <div class="table-scroll"><table class="preview-table"><thead><tr><th scope="col">Asset</th><th scope="col">Matched by</th><th scope="col">Changes</th></tr></thead><tbody>
+            ${r.matched.map((x, i) => html`<tr><td class="mono">${x.asset.hostname}</td><td>${x.by}</td><td>${Object.keys(x.changes).length ? Object.entries(x.changes).map(([k, c]) => html`<label class="switch" style="display:flex;margin:2px 0"><input type="checkbox" data-chg="${i}:${k}" ${c.fill ? raw('checked') : ''} /> <span>${C.fieldLabel(k)}: <span class="mono">${c.from || '(empty)'}</span> → <span class="mono">${c.to}</span></span></label>`) : html`<span class="faint">no changes</span>`}</td></tr>`)}</tbody></table></div>`
+          : html`<div class="empty">No inventory device was found in this scan.</div>`}</div>
+        <div data-pane="unseen" ${tab.v === 'unseen' ? '' : raw('hidden')}>${r.unseen.length ? html`
+          <p class="faint" style="margin:0 0 8px;font-size:12.5px">Active assets with an address in the scanned range that did not answer. They may be off, firewalled, moved or gone.</p>
+          <div class="chips">${r.unseen.map((a) => html`<span class="chip mono" title="${a.ip}">${a.hostname}</span>`)}</div>
+          <label class="switch" style="margin-top:10px"><input type="checkbox" id="dc-tag-unseen" /> Tag them <span class="mono">not-seen</span> so they are easy to follow up</label>`
+          : html`<div class="empty">Everything expected in the scanned range answered.</div>`}</div></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('check')} Apply</button>`,
+      setup: (dlg, close) => {
+        dlg.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-dtab]');
+          if (!b) return;
+          for (const t of $$('[data-dtab]', dlg)) t.setAttribute('aria-selected', String(t === b));
+          for (const pn of $$('[data-pane]', dlg)) pn.hidden = pn.getAttribute('data-pane') !== b.getAttribute('data-dtab');
+        });
+        const all = $('#dc-all', dlg);
+        if (all) all.addEventListener('change', () => { for (const c of $$('[data-new]', dlg)) c.checked = all.checked; });
+        $('[data-ok]', dlg).addEventListener('click', () => close({
+          add: $$('[data-new]:checked', dlg).map((c) => r.unknown[Number(c.getAttribute('data-new'))]),
+          chg: $$('[data-chg]:checked', dlg).map((c) => c.getAttribute('data-chg').split(':')),
+          tagUnseen: !!($('#dc-tag-unseen', dlg) && $('#dc-tag-unseen', dlg).checked)
+        }));
+      }
+    });
+    m.done.then((sel) => {
+      if (!sel) return;
+      const chg = new Map();
+      for (const [i, k] of sel.chg) { const x = r.matched[Number(i)]; if (!chg.has(x.asset.id)) chg.set(x.asset.id, {}); chg.get(x.asset.id)[k] = x.changes[k].to; }
+      const seenIds = new Set(r.matched.map((x) => x.asset.id)), unseenIds = new Set(sel.tagUnseen ? r.unseen.map((a) => a.id) : []);
+      const taken = new Set(S.assets.map((a) => C.lower(a.hostname)));
+      const added = sel.add.map((h) => C.normalizeAsset({ id: 'ast-disc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7), hostname: C.discoveredHostname(h, taken), category: 'other', status: 'online',
+        ip: h.ip, mac: h.mac, manufacturer: h.vendor, os: h.os, lastSeen: today, tags: ['discovered'], notes: 'Found by a network scan on ' + today + (h.hostname ? ' as ' + h.hostname : '') + '.' }));
+      commit('Network scan: ' + plural(seenIds.size, 'seen asset') + (added.length ? ', ' + plural(added.length, 'new device') : ''), () => {
+        S.assets = S.assets.map((a) => {
+          if (!seenIds.has(a.id) && !unseenIds.has(a.id)) return a;
+          const c = C.clone(a);
+          if (seenIds.has(a.id)) { c.lastSeen = today; Object.assign(c, chg.get(a.id) || {}); if ((c.tags || []).some((t) => C.lower(t) === 'not-seen')) c.tags = c.tags.filter((t) => C.lower(t) !== 'not-seen'); }
+          if (unseenIds.has(a.id)) c.tags = C.normalizeTags((c.tags || []).concat('not-seen'));
+          return c;
+        }).concat(added);
+      }, { context: 'Network scan (' + scan.format + '): ' + r.matched.length + ' known, ' + r.unknown.length + ' unknown, ' + r.unseen.length + ' not seen' });
+      if (added.length) { inv.ids = new Set(added.map((a) => C.lower(a.id))); inv.idsLabel = 'Added from the scan'; inv.page = 0; go('inventory'); }
+    });
+  }
+
   /* ---- Subnets (IP address management) ---- */
   const ipam = { q: '', open: new Set() };
   const subnetPlanNow = () => memoized('subnets', () => C.subnetPlan(S.assets));
@@ -7045,7 +7251,7 @@
       setHTML(el, html`<div class="people-wrap">
         <div class="stat-pills" id="ip-stats"></div>
         <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="ip-search" placeholder="Find a subnet, VLAN, address or hostname" aria-label="Find a subnet or address" autocomplete="off" /></div>
-          <span class="grow"></span><button type="button" class="btn sm" data-act="ip-export">${icon('download')} CSV</button></div>
+          <span class="grow"></span><button type="button" class="btn sm" data-act="discovery">${icon('scan')} Import scan</button><button type="button" class="btn sm" data-act="ip-export">${icon('download')} CSV</button></div>
         <div id="ip-list"></div></div>`);
       $('#ip-search', el).addEventListener('input', (e) => { ipam.q = e.target.value; renderSubnets(); });
       el.addEventListener('click', (e) => {
@@ -8823,6 +9029,7 @@
     'lic-export': exportLicensesCsv,
     'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
     'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'discovery': () => discoveryImport(),
     'ip-toggle': (el) => { const c = el.getAttribute('data-cidr'); if (ipam.open.has(c)) ipam.open.delete(c); else ipam.open.add(c); renderSubnets(); },
     'ip-add': (el) => addAssetWithIp(el.getAttribute('data-ip'), el.getAttribute('data-cidr')),
     'ip-export': exportSubnetsCsv,

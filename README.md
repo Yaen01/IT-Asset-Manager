@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -49,6 +49,10 @@ The first save asks for your name; it signs your log entries.
 - **Subnets** – IP address management from the VLAN / subnet field: usage
   per subnet, next free addresses, an address map, conflicts and addresses
   outside their subnet; "Next free" fills the IP in the asset form.
+- **Network scan import** – compare an nmap XML scan, ARP table or DHCP
+  lease list with the inventory: mark devices as seen, fill in missing
+  IP/MAC addresses, add unknown devices and find ones that went quiet
+  (`seen:stale`).
 - **People** – who holds what: check assets out to a person (with an optional
   due-back date) and check them in again, overdue returns first, and
   "Check in all" when someone leaves.
@@ -88,7 +92,7 @@ The first save asks for your name; it signs your log entries.
   in the inventory and details panel, and searchable with `is:external`.
 
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
-VLAN, location, primary and additional uplinks, interfaces/ports, specs,
+VLAN, location, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, tags, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
