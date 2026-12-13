@@ -46,6 +46,9 @@ The first save asks for your name; it signs your log entries.
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge
   without conflicts.
+- **Racks** – front elevations of every rack from each asset's location,
+  rack position and height; place devices by clicking a free unit, spot
+  overlaps, print a rack.
 - **Subnets** – IP address management from the VLAN / subnet field: usage
   per subnet, next free addresses, an address map, conflicts and addresses
   outside their subnet; "Next free" fills the IP in the asset form.
@@ -92,7 +95,7 @@ The first save asks for your name; it signs your log entries.
   in the inventory and details panel, and searchable with `is:external`.
 
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
-VLAN, location, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
+VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, tags, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
@@ -138,7 +141,7 @@ checks.
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
 | / | Search the inventory |
-| G then D / I / M / P / N / L / U / A / S | Go to a view |
+| G then D / I / M / P / R / N / L / U / A / S | Go to a view |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |

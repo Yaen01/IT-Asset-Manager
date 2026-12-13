@@ -435,6 +435,33 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Racks ---------- */
+    .rk-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+    .rk-list { display: grid; gap: 6px; position: sticky; top: 0; }
+    .rk-pick { display: grid; gap: 3px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
+    .rk-pick.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .rk-pick .meter { height: 4px; }
+    .rk-main { min-width: 0; }
+    .rk-cols { display: grid; grid-template-columns: minmax(300px, 460px) 1fr; gap: 18px; align-items: start; }
+    .rk-rack { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: repeat(var(--units), 26px); column-gap: 6px; padding: 8px; border: 2px solid var(--border-strong); border-radius: 8px; background: repeating-linear-gradient(to bottom, var(--surface-2) 0 25px, var(--border) 25px 26px); }
+    .rk-u { grid-column: 1; font-size: 11px; color: var(--text-2); text-align: right; line-height: 26px; font-variant-numeric: tabular-nums; }
+    .rk-dev, .rk-slot { grid-column: 2; margin: 1px 0; border-radius: 4px; font: inherit; text-align: left; padding: 0 8px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; border: 1px solid var(--border-strong); }
+    .rk-dev { background: var(--surface); color: var(--text); border-left: 4px solid var(--good); }
+    .rk-dev.tone-warning { border-left-color: var(--warn); } .rk-dev.tone-critical { border-left-color: var(--crit); } .rk-dev.tone-info { border-left-color: var(--info, var(--accent)); }
+    .rk-dev.overlap { outline: 2px solid var(--crit); outline-offset: -2px; z-index: 1; opacity: .92; }
+    .rk-dev.focus { box-shadow: 0 0 0 3px var(--accent); }
+    .rk-dev:hover { border-color: var(--accent); }
+    .rk-name { font-weight: 650; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rk-meta { font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rk-dev[style*="span 1"] .rk-meta { display: none; }
+    .rk-slot { background: var(--accent-soft); border: 1px dashed var(--accent); color: var(--text); font-size: 11.5px; }
+    .rk-slot:hover, .rk-slot:focus-visible { background: var(--accent); color: #fff; }
+    .rk-alert { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; background: var(--crit-soft, rgba(220,38,38,.12)); color: var(--text); font-size: 13px; }
+    .rk-alert.info { background: var(--accent-soft); }
+    .rk-unplaced { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+    .rk-unplaced.on { border-color: var(--accent); }
+    .rk-unplaced .host-link { font-family: var(--mono); font-weight: 650; font-size: 13px; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; text-decoration: underline; min-height: 30px; }
+    @media (max-width: 1000px) { .rk-wrap { grid-template-columns: 1fr; } .rk-list { position: static; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } .rk-cols { grid-template-columns: 1fr; } }
     /* ---------- Subnets ---------- */
     .ip-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; max-width: 640px; }
     .ip-cell { aspect-ratio: 1; border-radius: 2px; background: var(--surface-3); cursor: pointer; display: inline-block; }
@@ -1018,6 +1045,7 @@
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
         <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
+        <button type="button" class="nav-item" data-route="racks" title="Rack elevations (G then R)"><svg class="i i-lg" data-icon="rack"></svg><span class="nav-text">Racks</span></button>
         <button type="button" class="nav-item" data-route="subnets" title="Subnets and IP addresses (G then N)"><svg class="i i-lg" data-icon="subnet"></svg><span class="nav-text">Subnets</span></button>
         <button type="button" class="nav-item" data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
         <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
@@ -1067,6 +1095,7 @@
           </div>
         </section>
         <section class="view" id="view-people" aria-labelledby="view-title"></section>
+        <section class="view" id="view-racks" aria-labelledby="view-title"></section>
         <section class="view" id="view-subnets" aria-labelledby="view-title"></section>
         <section class="view" id="view-licenses" aria-labelledby="view-title"></section>
         <section class="view" id="view-audit" aria-labelledby="view-title"></section>
@@ -1520,7 +1549,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.19.000';
+  const VERSION = '2.20.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1612,6 +1641,8 @@
     { key: 'manufacturer',      label: 'Manufacturer',          group: 'hardware',  csv: 'Manufacturer', aliases: ['manufacturer', 'make', 'brand'] },
     { key: 'model',             label: 'Model',                 group: 'hardware',  csv: 'Model', aliases: ['model', 'model number'] },
     { key: 'assignedTo',        label: 'Assigned to',           group: 'location',  csv: 'Assigned To', aliases: ['assigned to', 'assignee', 'user', 'custodian'] },
+    { key: 'rackUnit',          label: 'Rack position (U)',     group: 'location',  csv: 'Rack U', aliases: ['rack u', 'rack unit', 'u position', 'rack position', 'position (u)', 'ru'] },
+    { key: 'rackHeight',        label: 'Height (U)',            group: 'location',  csv: 'Rack Height', aliases: ['rack height', 'height (u)', 'u height', 'height u'] },
     { key: 'dueBack',           label: 'Due back',              group: 'location',  csv: 'Due Back', aliases: ['due back', 'due date', 'return date', 'loan due'], type: 'date' },
     { key: 'vendor',            label: 'Vendor',                group: 'lifecycle', csv: 'Vendor', aliases: ['vendor', 'supplier', 'reseller'] },
     { key: 'purchaseDate',      label: 'Purchase date',         group: 'lifecycle', csv: 'Purchase Date', aliases: ['purchase date', 'purchased', 'acquired'], type: 'date' },
@@ -1634,7 +1665,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
+    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -2079,6 +2110,8 @@
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
+    if (str(asset.rackUnit).trim() && !/^\d{1,2}$/.test(str(asset.rackUnit).trim()) || Number(asset.rackUnit) === 0 && str(asset.rackUnit).trim()) errors.push({ field: 'rackUnit', message: 'Rack position is a unit number from 1 (bottom) to 99.' });
+    if (str(asset.rackHeight).trim() && !/^([1-9]|1\d|20)$/.test(str(asset.rackHeight).trim())) errors.push({ field: 'rackHeight', message: 'Height is a number of units from 1 to 20.' });
     if (ipOutsideSubnet(asset)) warnings.push({ field: 'ip', message: 'This address is outside ' + declaredSubnet(asset).cidr + ' (VLAN / subnet).' });
     const dupe = (key, label) => {
       const v = lower(asset[key]);
@@ -2214,6 +2247,7 @@
     };
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
+    for (const loc of rackLocations(assets)) for (const [x, y] of rackLayout(assets, loc).overlaps) add('warning', 'rack-overlap', x.hostname + ' and ' + y.hostname + ' overlap in ' + loc + ' (U' + rackUnitOf(x) + ', U' + rackUnitOf(y) + ')', [x.id, y.id]);
     for (const a of assets) if (ipOutsideSubnet(a)) add('warning', 'ip-outside-subnet', a.hostname + ' has ' + a.ip + ', outside its subnet ' + declaredSubnet(a).cidr, [a.id]);
     dupes('serial', (a) => (a.serial && !isPlaceholderId(a.serial) ? [lower(a.serial.trim())] : []));
     dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
@@ -2709,7 +2743,7 @@
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -3014,6 +3048,8 @@
     mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), tags: ['loaner'], purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
     mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
+    // Rack positions (NAS-HQ-01 left unplaced to show the Place flow)
+    for (const [h, u] of [['FW-HQ-EDGE-01', '42'], ['RT-HQ-EDGE-01', '41'], ['SW-HQ-CORE-01', '39'], ['UPS-HQ-01', '1'], ['HV-HQ-01', '20']]) { const a = A.find((x) => x.hostname === h); if (a) a.rackUnit = u; }
     // Fictional service history
     const svc = (host, recs) => { const a = A.find((x) => x.hostname === host); if (a) a.service = normalizeService(recs.map((r, i) => Object.assign({ id: 'svc-demo-' + lower(host) + '-' + i }, r))); };
     svc('NAS-HQ-01', [{ date: d(-210), type: 'repair', summary: 'Replaced failed drive in bay 3, array rebuilt', cost: '289', by: 'Network Team', ticket: 'INC-1042', downtime: 'none' },
@@ -3040,6 +3076,57 @@
     }
     for (const [h, c] of [['FW-HQ-EDGE-01', 'Fortinet FortiCare 24x7 #FC-DEMO-1182'], ['HV-HQ-01', 'Dell ProSupport Plus #DPS-DEMO-5520'], ['NAS-HQ-01', 'Synology Extended Warranty #SYN-DEMO-07']]) { const a = A.find((x) => x.hostname === h); if (a) a.x_support_contract = c; }
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, customFields, extra: {} };
+  }
+
+  /* ---------------------------------------------------------------------
+     Racks: a rack is a location; assets sit at "Rack position (U)" (the
+     lowest unit they occupy, 1 = bottom) and take "Height (U)" units
+     --------------------------------------------------------------------- */
+  const RACK_DEFAULT_SIZE = 42;
+  const DEFAULT_RACK_HEIGHT = { physical_server: 2, storage: 2, power: 2 };
+  const rackHeightOf = (a) => { const h = parseInt(str(a.rackHeight), 10); return h >= 1 && h <= 20 ? h : DEFAULT_RACK_HEIGHT[a.category] || 1; };
+  const rackUnitOf = (a) => { const u = parseInt(str(a.rackUnit), 10); return /^\d{1,2}$/.test(str(a.rackUnit).trim()) && u >= 1 ? u : null; };
+  const rackable = (a) => !getCategory(a.category).virtual && isActive(a) && !['laptop', 'mobile_device', 'phone'].includes(a.category);
+  // Locations that hold a rack: any with a placed asset, or named "… Rack …"
+  function rackLocations(assets) {
+    const m = new Map();
+    for (const a of assets) {
+      const loc = str(a.location).trim();
+      if (!loc || !rackable(a)) continue;
+      if (rackUnitOf(a) !== null || /\brack\b/i.test(loc)) m.set(loc, (m.get(loc) || 0) + 1);
+    }
+    return Array.from(m.keys()).sort(naturalCompare);
+  }
+  function rackLayout(assets, location) {
+    const here = assets.filter((a) => lower(a.location) === lower(location) && rackable(a));
+    const placed = [], unplaced = [];
+    for (const a of here) {
+      const u = rackUnitOf(a);
+      if (u === null) unplaced.push(a);
+      else placed.push({ asset: a, bottom: u, height: rackHeightOf(a), top: u + rackHeightOf(a) - 1 });
+    }
+    placed.sort((x, y) => y.top - x.top || naturalCompare(x.asset.hostname, y.asset.hostname));
+    const size = Math.max(RACK_DEFAULT_SIZE, ...placed.map((p) => p.top));
+    const overlaps = [];
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+      const x = placed[i], y = placed[j];
+      if (x.bottom <= y.top && y.bottom <= x.top) overlaps.push([x.asset, y.asset]);
+    }
+    const used = new Set();
+    for (const p of placed) for (let u = p.bottom; u <= p.top; u++) used.add(u);
+    return { location, size, placed, unplaced, overlaps, usedUnits: used.size, freeUnits: size - used.size };
+  }
+  // Bottom units (ascending) where a device of this height fits without overlapping
+  function rackFreeSlots(layout, height) {
+    const used = new Set();
+    for (const p of layout.placed) for (let u = p.bottom; u <= p.top; u++) used.add(u);
+    const out = [];
+    for (let u = 1; u + height - 1 <= layout.size; u++) {
+      let ok = true;
+      for (let k = 0; k < height; k++) if (used.has(u + k)) { ok = false; break; }
+      if (ok) out.push(u);
+    }
+    return out;
   }
 
   /* ---------------------------------------------------------------------
@@ -4017,6 +4104,7 @@
     duplicateGroups, mergePlan, mergeAssets,
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -4090,6 +4178,7 @@
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    rack: 'M5 2h14v20H5zM8 6h8M8 10h8M8 14h8M8 18h8',
     subnet: 'M3 4h18v6H3zM3 14h8v6H3zM13 14h8v6h-8zM7 7h.01M7 17h.01M17 17h.01',
     tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
@@ -5007,7 +5096,7 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', subnets: 'Subnets', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', racks: 'Racks', subnets: 'Subnets', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
@@ -5032,6 +5121,7 @@
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
     else if (S.route === 'people') renderPeople();
+    else if (S.route === 'racks') renderRacks();
     else if (S.route === 'subnets') renderSubnets();
     else if (S.route === 'licenses') renderLicenses();
     else if (S.route === 'audit') renderAudit();
@@ -5247,6 +5337,7 @@
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
       { title: 'Add a custom field…', sub: 'Cost centre, PO number, contract…', icon: 'plus', fn: () => customFieldDialog() },
       { title: 'Find duplicate assets…', sub: 'Same serial, MAC or asset tag; merge them', icon: 'merge', fn: duplicatesDialog },
+      { title: 'Go to Racks', sub: 'Rack elevations: what sits in which unit', icon: 'rack', hint: 'G R', fn: () => go('racks') },
       { title: 'Go to Subnets', sub: 'IP address usage, free addresses, conflicts', icon: 'subnet', hint: 'G N', fn: () => go('subnets') },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
       { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
@@ -5342,7 +5433,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / P / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / P / R / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Racks, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -6002,6 +6093,7 @@
           return html`${fmtDate(a[k])} <span class="badge ${dd < 0 ? 'tone-critical' : dd <= 90 ? 'tone-warning' : ''}">${dd < 0 ? 'ended ' + relDays(dd) : relDays(dd)}</span>`;
         }
         case 'dueBack': return a.dueBack ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '';
+        case 'rackUnit': { const u = C.rackUnitOf(a); if (u === null) return ''; const h = C.rackHeightOf(a); return html`U${u}${h > 1 ? '–U' + (u + h - 1) : ''} <span class="faint">(${h}U)</span> <button type="button" class="link-btn" data-act="rack-show" data-loc="${a.location}" data-id="${a.id}">View rack</button>`; }
         case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
           return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
         case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
@@ -6014,7 +6106,7 @@
       }
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
-      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
+      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
@@ -6135,11 +6227,11 @@
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
     ['Network', [['ip', 1], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1]]],
-    ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1]]],
+    ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
     ['Notes', [['notes', 2]]]
   ];
-  const PLACEHOLDERS = { hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
+  const PLACEHOLDERS = { rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
     os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk', assetTag: 'e.g. IT-1042',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
@@ -7142,6 +7234,67 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Racks (elevations) ---- */
+  const rk = { loc: '', placing: '', focus: '' };
+  function renderRacks() {
+    const el = $('#view-racks');
+    if (!S.loaded) return;
+    const locs = C.rackLocations(S.assets);
+    if (!locs.includes(rk.loc)) rk.loc = locs[0] || '';
+    const layouts = new Map(locs.map((l) => [l, C.rackLayout(S.assets, l)]));
+    if (!locs.length) {
+      setHTML(el, html`<div class="card"><div class="empty">${icon('rack')}<br><strong>No racks yet.</strong><br>A rack is a location: give rack-mounted assets a location such as <span class="mono">HQ Server Room Rack A</span> and a <b>Rack position (U)</b>, or any location with "Rack" in its name shows up here.</div></div>`);
+      return;
+    }
+    const L = layouts.get(rk.loc);
+    const placing = rk.placing ? findAsset(rk.placing) : null;
+    const slots = placing ? new Set(C.rackFreeSlots(L, C.rackHeightOf(placing))) : null;
+    const overlapIds = new Set(L.overlaps.flat().map((a) => a.id));
+    const rows = [];
+    // Units are numbered from the bottom: row 1 of the grid is the top unit
+    const row = (u) => L.size - u + 1;
+    for (let u = L.size; u >= 1; u--) {
+      rows.push(html`<div class="rk-u" style="grid-row:${row(u)}" aria-hidden="true">${u}</div>`);
+      if (placing && slots.has(u)) rows.push(html`<button type="button" class="rk-slot" style="grid-row:${row(u)}" data-act="rack-place" data-u="${u}" aria-label="${'Place ' + placing.hostname + ' at U' + u}"><span>U${u}${C.rackHeightOf(placing) > 1 ? '–' + (u + C.rackHeightOf(placing) - 1) : ''}</span></button>`);
+    }
+    const blocks = L.placed.map((p) => {
+      const st = C.getStatus(p.asset.status);
+      return html`<button type="button" class="rk-dev tone-${st.tone || 'good'} ${overlapIds.has(p.asset.id) ? 'overlap' : ''} ${rk.focus === p.asset.id ? 'focus' : ''}" style="grid-row:${row(p.top)} / span ${p.height}" data-act="open-asset" data-id="${p.asset.id}"
+        aria-label="${p.asset.hostname + ', U' + p.bottom + (p.height > 1 ? ' to U' + p.top : '') + ', ' + st.label}"><span class="rk-name mono">${p.asset.hostname}</span><span class="rk-meta">${[C.getCategory(p.asset.category).short, [p.asset.manufacturer, p.asset.model].filter(Boolean).join(' '), p.height + 'U'].filter(Boolean).join(' · ')}</span></button>`;
+    });
+    setHTML(el, html`<div class="rk-wrap">
+      <nav class="rk-list" aria-label="Racks">${locs.map((l) => { const x = layouts.get(l); return html`<button type="button" class="rk-pick ${l === rk.loc ? 'on' : ''}" data-act="rack-pick" data-loc="${l}" aria-current="${l === rk.loc ? 'true' : 'false'}">
+        <span class="ellipsis" style="font-weight:600">${l}</span><span class="faint" style="font-size:12px">${x.placed.length} placed${x.unplaced.length ? ' · ' + x.unplaced.length + ' unplaced' : ''} · ${x.freeUnits}U free${x.overlaps.length ? ' · ' : ''}${x.overlaps.length ? html`<b style="color:var(--crit)">${plural(x.overlaps.length, 'overlap')}</b>` : ''}</span>
+        <span class="meter" aria-hidden="true"><span style="width:${Math.round(x.usedUnits / x.size * 100)}%"></span></span></button>`; })}</nav>
+      <div class="rk-main">
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px"><h2 class="card-title" style="margin:0">${L.location}</h2><span class="faint">${L.size}U · ${L.usedUnits}U used · ${L.freeUnits}U free</span><span class="grow"></span>
+          <button type="button" class="btn sm" data-act="rack-print">${icon('printer')} Print</button></div>
+        ${L.overlaps.length ? html`<div class="rk-alert" role="alert">${icon('alert')} ${L.overlaps.map(([x, y]) => x.hostname + ' and ' + y.hostname).join('; ')} overlap. Edit their rack positions.</div>` : ''}
+        ${placing ? html`<div class="rk-alert info" role="status">${icon('target')} Choose a free unit for <b>${placing.hostname}</b> (${C.rackHeightOf(placing)}U).${slots.size ? '' : ' There is no free space for it.'} <button type="button" class="btn sm ghost" data-act="rack-cancel">Cancel</button></div>` : ''}
+        <div class="rk-cols">
+          <div class="rk-rack" style="--units:${L.size}" role="group" aria-label="${'Rack elevation of ' + L.location}">${rows}${blocks}</div>
+          <div class="rk-side">
+            <div class="section-title">Not placed (${L.unplaced.length})</div>
+            ${L.unplaced.length ? html`<div class="stack" style="gap:6px">${L.unplaced.map((a) => html`<div class="rk-unplaced ${rk.placing === a.id ? 'on' : ''}"><button type="button" class="host-link mono" data-act="open-asset" data-id="${a.id}">${a.hostname}</button><span class="faint" style="font-size:12px">${C.getCategory(a.category).short} · ${C.rackHeightOf(a)}U</span><span class="grow"></span><button type="button" class="btn sm ${rk.placing === a.id ? 'primary' : ''}" data-act="rack-start" data-id="${a.id}">${icon('target')} Place</button></div>`)}</div>`
+              : html`<p class="faint" style="font-size:13px;margin:0">Every rackable asset here has a position.</p>`}
+            <p class="faint" style="font-size:12.5px;margin:14px 0 0">Positions count from the bottom (U1). Change a device's position or height in its details, or click Place for one that is not placed yet.</p></div></div></div></div>`);
+    if (rk.focus) { const f = $('.rk-dev.focus', el); if (f) f.scrollIntoView({ block: 'center' }); rk.focus = ''; }
+  }
+  function printRack() {
+    const L = C.rackLayout(S.assets, rk.loc);
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups to print the rack.', { tone: 'warn' }); return; }
+    const esc = (t) => C.str(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rowsHtml = [];
+    for (let u = L.size; u >= 1; u--) {
+      const p = L.placed.find((x) => x.top === u), inside = L.placed.some((x) => u < x.top && u >= x.bottom);
+      if (inside) continue;
+      rowsHtml.push(p ? '<tr style="height:' + (p.height * 18) + 'px"><td class="u">' + u + (p.height > 1 ? '–' + p.bottom : '') + '</td><td class="d"><b>' + esc(p.asset.hostname) + '</b> ' + esc([p.asset.manufacturer, p.asset.model].filter(Boolean).join(' ')) + (p.asset.assetTag ? ' · ' + esc(p.asset.assetTag) : '') + '</td></tr>' : '<tr><td class="u">' + u + '</td><td></td></tr>');
+    }
+    w.document.write('<!DOCTYPE html><html><head><title>' + esc(L.location) + '</title><style>body{font:12px system-ui,sans-serif;margin:24px}h1{font-size:16px}table{border-collapse:collapse;width:420px}td{border:1px solid #999;height:18px;padding:0 6px}td.u{width:44px;text-align:right;color:#555;font-variant-numeric:tabular-nums}td.d{background:#eef2f8}</style></head><body><h1>' + esc(L.location) + ' — ' + L.size + 'U, ' + L.usedUnits + 'U used</h1><table>' + rowsHtml.join('') + '</table>' + (L.unplaced.length ? '<p>Not placed: ' + L.unplaced.map((a) => esc(a.hostname)).join(', ') + '</p>' : '') + '<p style="color:#777">Printed ' + new Date().toLocaleString() + '</p></body></html>');
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
   }
 
   /* ---- Network discovery import ---- */
@@ -9029,6 +9182,17 @@
     'lic-export': exportLicensesCsv,
     'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
     'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'rack-pick': (el) => { rk.loc = el.getAttribute('data-loc'); rk.placing = ''; renderRacks(); },
+    'rack-start': (el) => { const id = el.getAttribute('data-id'); rk.placing = rk.placing === id ? '' : id; renderRacks(); const b = $('#view-racks .rk-slot'); if (b) b.scrollIntoView({ block: 'center' }); },
+    'rack-cancel': () => { rk.placing = ''; renderRacks(); },
+    'rack-place': (el) => {
+      const a = findAsset(rk.placing), u = el.getAttribute('data-u');
+      if (!a) return;
+      rk.placing = ''; rk.focus = a.id;
+      commit('Placed ' + a.hostname + ' at U' + u + ' in ' + a.location, () => { const x = findAsset(a.id); x.rackUnit = u; }, { layout: false });
+    },
+    'rack-show': (el) => { rk.loc = el.getAttribute('data-loc'); rk.focus = el.getAttribute('data-id'); rk.placing = ''; closeDrawer(); go('racks'); },
+    'rack-print': printRack,
     'discovery': () => discoveryImport(),
     'ip-toggle': (el) => { const c = el.getAttribute('data-cidr'); if (ipam.open.has(c)) ipam.open.delete(c); else ipam.open.add(c); renderSubnets(); },
     'ip-add': (el) => addAssetWithIp(el.getAttribute('data-ip'), el.getAttribute('data-cidr')),
@@ -9229,7 +9393,7 @@
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', n: 'subnets', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', r: 'racks', n: 'subnets', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }

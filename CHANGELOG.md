@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.20.000 (2026-12-13)
+
+- **Racks**: a new page (G then R) with a front elevation of every rack
+  - A rack is a location: any location with "Rack" in its name, or where an
+    asset has a rack position
+  - Devices are drawn at their units, sized by height and edged in their
+    status colour; click one to open it
+  - **Place** an unplaced device: the free units where it fits light up,
+    click one to set its position
+  - Overlapping devices are flagged on the rack and in Data health
+  - Per-rack used and free units, and a printable elevation
+- New fields **Rack position (U)** (lowest unit, 1 = bottom) and **Height
+  (U)** (defaults: 1U, servers, storage and UPS 2U) in the form, details
+  ("U22–U23", with *View rack*), CSV import and export; virtual machines,
+  laptops, phones and retired assets are never racked
+- The demo data has two racks, with one device left to place
+
 ## 2.19.000 (2026-12-13)
 
 - **Network scan import** (Subnets → Import scan, or the command palette):
