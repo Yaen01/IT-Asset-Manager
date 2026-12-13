@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.08.000 (2026-12-13)
+
+- **Asset labels with QR codes**: select assets and choose **Labels** (also
+  in an asset's ⋯ menu, the Export menu and Ctrl+K)
+  - Layouts: 2 × 1 in label-printer roll (one label per page), Letter sheet
+    of 30 (5160-type) and A4 sheet of 21 (L7160-type), with "skip labels
+    already used" for part-used sheets
+  - Each label: QR code, hostname (sized to fit), asset tag, serial and a
+    bottom line such as "Property of Network Team"; live preview
+  - The QR code holds the asset tag (hostname if none), which any handheld
+    scanner and the Audit camera read; or, on a hosted copy, a link that opens
+    the asset in the app
+  - Built-in QR encoder, no external service: checked by printing to PDF and
+    scanning the printed codes back
+- Links of the form `index.html#asset=<id>` open that asset's details once the
+  inventory is loaded (during an audit they count as a scan)
+
 ## 2.07.000 (2026-12-13)
 
 - **Audit mode (stocktake)**, a new Audit page (G then U):

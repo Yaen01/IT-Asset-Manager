@@ -46,6 +46,9 @@ The first save asks for your name; it signs your log entries.
   the inventory. Finishing stamps *Last audited*, can move misplaced assets
   and tag missing ones, all as one undoable change, with a CSV report. Audit
   coverage per site shows what is overdue.
+- **Labels** – print QR asset labels for any selection on a label printer
+  (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
+  scanner and the Audit camera read it.
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.
