@@ -435,6 +435,13 @@
     .views-btn { max-width: 220px; }
     .views-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .view-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; align-items: center; }
+    /* ---------- Service history ---------- */
+    .svc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+    .svc-item { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+    .svc-date { font-size: 12.5px; color: var(--text-2); padding-top: 2px; }
+    .svc-sum { font-weight: 550; overflow-wrap: anywhere; }
+    .svc-meta { font-size: 12px; margin-top: 3px; }
+    @media (max-width: 520px) { .svc-item { grid-template-columns: 1fr auto; } .svc-date { grid-column: 1 / -1; padding: 0; } }
     /* ---------- Licences ---------- */
     .lic-body { padding: 10px 14px 14px; display: grid; gap: 10px; }
     .lic-card .person-name.ellipsis { white-space: normal; overflow-wrap: anywhere; }
@@ -1485,7 +1492,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.14.000';
+  const VERSION = '2.15.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1699,6 +1706,7 @@
     delete a.secondaryUplink;
     a.interfaces = normalizeInterfaces(a.interfaces);
     a.tags = normalizeTags(a.tags);
+    if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
     for (const k of ['posX', 'posY']) {
       if (a[k] === undefined) continue;
       const n = Number(a[k]);
@@ -1774,6 +1782,7 @@
       out[k] = str(v);
     }
     for (const k of Object.keys(a)) {
+      if (k === 'service') { const list = normalizeService(a.service); if (list.length) out.service = list; continue; }
       if (!(k in out) && !WRITE_ORDER.includes(k) && k !== 'secondaryUplink') out[k] = clone(a[k]);
     }
     return out;
@@ -2241,7 +2250,7 @@
     return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.assetTag, a.serial,
       a.manufacturer, a.model, a.assignedTo, a.vendor,
       getCategory(a.category).label, a.category, getStatus(a.status).label, getLifecycle(effectiveLifecycle(a)).label,
-      (a.tags || []).join(' '), encodeInterfaces(a.interfaces, ' ')].join('\u0001').toLowerCase();
+      (a.tags || []).join(' '), encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' ')].join('\u0001').toLowerCase();
   }
 
   function fieldText(a, field, idx) {
@@ -2263,7 +2272,7 @@
     if (!t.field) return ctx.hay(a).indexOf(v) !== -1;
     if (t.field === 'has' || t.field === 'no') {
       const f = SEARCH_ALIASES[v] || v;
-      const val = f === 'tags' ? (a.tags || []).length : f === 'interfaces' ? (a.interfaces || []).length : str(a[f]).trim();
+      const val = f === 'tags' ? (a.tags || []).length : f === 'interfaces' ? (a.interfaces || []).length : f === 'service' ? (a.service || []).length : str(a[f]).trim();
       return t.field === 'has' ? !!val : !val;
     }
     if (t.field === 'is') {
@@ -2377,6 +2386,8 @@
         const o = logValue(prev, f), n = logValue(a, f);
         if (o !== n) fields[f] = [clip(o), clip(n)];
       }
+      const sd = diffService(prev.service, a.service);
+      if (sd.count) fields.service = [clip(sd.removed.concat(sd.changed.map((c) => c[0])).map(serviceLine).join('; ')), clip(sd.added.concat(sd.changed.map((c) => c[1])).map(serviceLine).join('; '))];
       if (Object.keys(fields).length) updated.push({ asset: a, before: prev, fields });
     }
     for (const a of oldList) if (!seen.has(lower(a.id))) deleted.push(a);
@@ -2455,7 +2466,7 @@
     return groups;
   }
 
-  function fieldLabel(key) { return FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].label : key; }
+  function fieldLabel(key) { return FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].label : key === 'service' ? 'Service history' : key; }
 
   function describeLogEntry(e) {
     if (e.action === 'setting') {
@@ -2520,6 +2531,7 @@
     if (!a) return undefined;
     const v = a[k];
     if (k === 'interfaces') return canonicalInterfaces(v);
+    if (k === 'service') return JSON.stringify(normalizeService(v));
     if (v === undefined) return k === 'tags' ? '[]' : '';
     return typeof v === 'string' ? v : JSON.stringify(v);
   }
@@ -2547,6 +2559,7 @@
         const merged = {};
         const keys = new Set(Object.keys(o).concat(Object.keys(t), b ? Object.keys(b) : []));
         for (const k of keys) {
+          if (k === 'service') { const ms = mergeService(b && b.service, o.service, t.service); if (ms.length) merged.service = ms; continue; }
           const bk = valueKey(b, k), ok = valueKey(o, k), tk = valueKey(t, k);
           let src;
           if (ok === tk || tk === bk) src = o;
@@ -2931,6 +2944,15 @@
     mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), tags: ['loaner'], purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
     mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
+    // Fictional service history
+    const svc = (host, recs) => { const a = A.find((x) => x.hostname === host); if (a) a.service = normalizeService(recs.map((r, i) => Object.assign({ id: 'svc-demo-' + lower(host) + '-' + i }, r))); };
+    svc('NAS-HQ-01', [{ date: d(-210), type: 'repair', summary: 'Replaced failed drive in bay 3, array rebuilt', cost: '289', by: 'Network Team', ticket: 'INC-1042', downtime: 'none' },
+      { date: d(-45), type: 'upgrade', summary: 'DSM 7.2 update', by: 'Network Team' }]);
+    svc('UPS-HQ-01', [{ date: d(-380), type: 'maintenance', summary: 'Battery replacement (RBC140)', cost: '612', by: 'APC Services', ticket: 'RMA-55871' },
+      { date: d(-20), type: 'inspection', summary: 'Self-test passed, runtime 22 min', by: 'Network Team' }]);
+    svc('PRN-HQ-F2-01', [{ date: d(-6), type: 'incident', summary: 'Paper jam sensor fault, offline until the part arrives', by: 'Reception', ticket: 'INC-1187' },
+      { date: d(-90), type: 'repair', summary: 'Fuser replaced', cost: '175.50', by: 'PrintCare Ltd' }]);
+    svc('LT-HQ-101', [{ date: d(-30), type: 'repair', summary: 'Keyboard replaced under warranty', cost: '0', by: 'Lenovo', ticket: 'RMA-9921', downtime: '2 days' }]);
     const licenses = normalizeLicenses([
       { id: 'lic-m365', name: 'Microsoft 365 E3', vendor: 'Microsoft', kind: 'subscription', seats: '3', cost: '1296', billing: 'year', renews: d(40), people: ['A. Rivera', 'J. Chen', 'Reception'], licenseKey: 'Agreement 7781-DEMO', notes: 'Fictional demo licence.' },
       { id: 'lic-winsrv', name: 'Windows Server 2022 Datacenter', vendor: 'Microsoft', kind: 'perpetual', seats: '2', cost: '6155', billing: 'once', assets: ['ast-hv-hq-01', 'ast-vm-dc-01', 'ast-vm-file-01'], notes: 'Fictional demo licence. Over-assigned: one host licence too few.' },
@@ -2938,6 +2960,71 @@
       { id: 'lic-veeam', name: 'Veeam Data Platform', vendor: 'Veeam', kind: 'subscription', seats: '10', cost: '95', billing: 'month', renews: d(210), assets: ['ast-vm-dc-01', 'ast-vm-file-01', 'ast-vm-web-01'], notes: 'Fictional demo licence.' }
     ]);
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, extra: {} };
+  }
+
+  /* ---------------------------------------------------------------------
+     Service history: repairs, maintenance, upgrades per asset ("service"
+     array on the asset). Records merge one by one, so two people logging
+     work on the same asset never conflict.
+     --------------------------------------------------------------------- */
+  const SERVICE_TYPES = { repair: 'Repair', maintenance: 'Maintenance', upgrade: 'Upgrade', incident: 'Incident', inspection: 'Inspection', other: 'Other' };
+  const SERVICE_KEYS = ['id', 'date', 'type', 'summary', 'cost', 'by', 'ticket', 'downtime'];
+  function normalizeServiceRecord(r, i) {
+    r = r && typeof r === 'object' ? r : {};
+    const out = {
+      id: str(r.id) || 'svc-' + Date.now().toString(36) + '-' + (i || 0),
+      date: isValidDate(r.date) ? r.date : '',
+      type: SERVICE_TYPES[r.type] ? r.type : 'other',
+      summary: str(r.summary).trim()
+    };
+    for (const k of ['cost', 'by', 'ticket', 'downtime']) if (str(r[k]).trim()) out[k] = str(r[k]).trim();
+    for (const k of Object.keys(r)) if (!SERVICE_KEYS.includes(k)) out[k] = clone(r[k]);
+    return out;
+  }
+  // Newest first; records without a date go last
+  function normalizeService(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter((r) => r && typeof r === 'object').map(normalizeServiceRecord)
+      .filter((r) => { const k = lower(r.id); if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((x, y) => (y.date || '0').localeCompare(x.date || '0') || x.id.localeCompare(y.id));
+  }
+  const serviceLine = (r) => [r.date, (SERVICE_TYPES[r.type] || 'Other') + ':', r.summary, r.cost ? '(' + r.cost + ')' : '', r.ticket ? '#' + r.ticket.replace(/^#/, '') : ''].filter(Boolean).join(' ');
+  function serviceCost(a, sinceIso) {
+    let n = 0;
+    for (const r of a.service || []) {
+      if (sinceIso && (!r.date || r.date < sinceIso)) continue;
+      const c = parseMoney(r.cost);
+      if (c !== null && !Number.isNaN(c)) n += c;
+    }
+    return n;
+  }
+  // Purchase cost + all service costs; null when neither is known
+  function totalCostOfOwnership(a) {
+    const p = parseMoney(a.purchaseCost);
+    const hasP = p !== null && !Number.isNaN(p);
+    const s = serviceCost(a);
+    if (!hasP && !s) return null;
+    return (hasP ? p : 0) + s;
+  }
+  const serviceKeyOf = (r) => JSON.stringify(normalizeServiceRecord(r));
+  // { added: [...], removed: [...], changed: [[before, after]] }
+  function diffService(before, after) {
+    const B = new Map((before || []).map((r) => [lower(r.id), r])), A = new Map((after || []).map((r) => [lower(r.id), r]));
+    const added = [], removed = [], changed = [];
+    for (const [k, r] of A) { const b = B.get(k); if (!b) added.push(r); else if (serviceKeyOf(b) !== serviceKeyOf(r)) changed.push([b, r]); }
+    for (const [k, r] of B) if (!A.has(k)) removed.push(r);
+    return { added, removed, changed, count: added.length + removed.length + changed.length };
+  }
+  function mergeService(base, ours, theirs) {
+    const B = new Map((base || []).map((r) => [lower(r.id), r])), O = new Map((ours || []).map((r) => [lower(r.id), r])), T = new Map((theirs || []).map((r) => [lower(r.id), r]));
+    const out = [];
+    for (const k of new Set(Array.from(O.keys()).concat(Array.from(T.keys())))) {
+      const b = B.get(k), o = O.get(k), t = T.get(k);
+      if (o && t) out.push(b && serviceKeyOf(o) === serviceKeyOf(b) ? t : o);
+      else if (o) { if (!b || serviceKeyOf(o) !== serviceKeyOf(b)) out.push(o); }   // they deleted an untouched record: gone
+      else if (t) { if (!b || serviceKeyOf(t) !== serviceKeyOf(b)) out.push(t); }
+    }
+    return normalizeService(out);
   }
 
   /* ---------------------------------------------------------------------
@@ -3486,7 +3573,8 @@
     usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
     LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
     licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
-    CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs
+    CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
+    SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -3559,6 +3647,7 @@
     layers: 'M12 2L2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
     qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM6 6h1v1H6zM17 6h1v1h-1zM6 17h1v1H6zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1',
     scan: 'M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3M7 8v8M10 8v8M13 8v8M17 8v8',
@@ -5045,6 +5134,8 @@
     dueBack: { label: 'Due back', sort: (a) => (C.str(a.assignedTo).trim() && a.dueBack) || '9999', cell: (a) => (a.dueBack && C.str(a.assignedTo).trim() ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '') },
     replaceBy: { label: 'Replace by', sort: (a) => { const r = C.replacementDue(a); return r ? r.date : '9999'; },
       cell: (a) => { const r = C.replacementDue(a); if (!r) return ''; const d = C.daysUntil(r.date, Date.now()); return html`<span class="warranty-cell ${d < 0 ? 'expired' : d <= 365 ? 'soon' : ''}" title="${r.source === 'eol' ? 'End-of-life date' : 'Purchased + ' + r.life + ' years'}">${fmtDate(r.date)}</span>`; } },
+    serviceCost: { label: 'Service cost', sort: (a) => C.serviceCost(a), cell: (a) => (a.service || []).length ? html`<span class="num">${fmtMoney(C.serviceCost(a))}</span>` : '' },
+    tco: { label: 'Total cost', sort: (a) => C.totalCostOfOwnership(a) ?? -1, cell: (a) => { const v = C.totalCostOfOwnership(a); return v === null ? '' : html`<span class="num" title="Purchase plus service">${fmtMoney(v)}</span>`; } },
     bookValue: { label: 'Book value', sort: (a) => C.bookValue(a, Date.now()) ?? -1, cell: (a) => { const v = C.bookValue(a, Date.now()); return v === null ? '' : html`<span class="num">${fmtMoney(v)}</span>`; } },
     tags: { label: 'Tags', sort: (a) => (a.tags || []).join(','), cell: (a) => html`${(a.tags || []).map((t) => html`<span class="chip">${t}</span> `)}` },
     notes: { label: 'Notes', cell: (a) => html`<span class="ellipsis" style="display:block;max-width:280px">${a.notes}</span>` },
@@ -5272,6 +5363,7 @@
       <button type="button" class="btn sm" data-act="bulk-edit">${icon('edit')} Edit fields</button>
       <button type="button" class="btn sm" data-act="bulk-audit">${icon('check')} Mark audited</button>
       <button type="button" class="btn sm" data-act="bulk-labels">${icon('qr')} Labels</button>
+      <button type="button" class="btn sm" data-act="bulk-service" title="Log the same work on every selected asset, e.g. a firmware upgrade">${icon('tool')} Log service</button>
       <button type="button" class="btn sm" data-act="bulk-assign" aria-haspopup="menu">${icon('user')} Assign</button>
       <button type="button" class="btn sm" data-act="export-selected">${icon('download')} Export CSV</button>
       <button type="button" class="btn sm danger" data-act="bulk-delete">${icon('trash')} Delete</button>
@@ -5408,7 +5500,7 @@
     if (!a) { closeDrawer(); return; }
     const cat = C.getCategory(a.category);
     const changed = changedSet().has(C.lower(a.id));
-    const tabs = [['overview', 'Overview'], ['connections', 'Connections'], ['history', 'History']];
+    const tabs = [['overview', 'Overview'], ['connections', 'Connections'], ['service', 'Service' + ((a.service || []).length ? ' (' + a.service.length + ')' : '')], ['history', 'History']];
     setHTML(d, html`
       <div class="drawer-head">
         <div class="row"><span class="faint" style="font-size:12px">${cat.label}${changed ? html` · <span style="color:var(--warn)">unsaved changes</span>` : ''}</span><span class="grow"></span>
@@ -5427,7 +5519,7 @@
         </div>
       </div>
       <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button type="button" class="tab" role="tab" data-act="drawer-tab" data-tab="${k}" aria-selected="${S.drawerTab === k ? 'true' : 'false'}">${l}</button>`)}</div>
-      <div class="drawer-body" role="tabpanel">${S.drawerTab === 'connections' ? drawerConnections(a) : S.drawerTab === 'history' ? drawerHistory(a) : drawerOverview(a)}</div>`);
+      <div class="drawer-body" role="tabpanel">${S.drawerTab === 'connections' ? drawerConnections(a) : S.drawerTab === 'service' ? drawerService(a) : S.drawerTab === 'history' ? drawerHistory(a) : drawerOverview(a)}</div>`);
   }
 
   const copyBtn = (v) => html`<button type="button" class="btn ghost sm icon copy" data-act="copy" data-v="${v}" aria-label="Copy" title="Copy">${icon('copy')}</button>`;
@@ -5450,6 +5542,8 @@
         case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
           return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
         case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
+        case 'serviceCost': { const n = (a.service || []).length; return n ? html`<button type="button" class="link-btn" data-act="drawer-tab" data-tab="service">${fmtMoney(C.serviceCost(a))} · ${plural(n, 'record')}</button>` : ''; }
+        case 'tco': { const v = C.totalCostOfOwnership(a); return v === null || !(a.service || []).length ? '' : fmtMoney(v); }
         case 'purchaseDate': case 'lastAudited': return a[k] ? fmtDate(a[k]) + (k === 'lastAudited' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
@@ -5458,13 +5552,13 @@
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'owner', 'assignedTo', 'dueBack']],
-      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]];
+      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]];
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
-      const items = keys.filter((k) => { const v = val(k); if (v === '' || v === undefined || v === null) { empty++; return false; } return true; });
+      const items = keys.filter((k) => { const v = val(k); if (v === '' || v === undefined || v === null) { if (k !== 'serviceCost' && k !== 'tco') empty++; return false; } return true; });
       if (!items.length) return '';
       return html`<div class="section-title">${title}</div><dl class="kv">${items.map((k) => {
-        const f = C.FIELD_BY_KEY[k] || { label: { replaceBy: 'Replace by', bookValue: 'Book value' }[k] || k };
+        const f = C.FIELD_BY_KEY[k] || { label: { replaceBy: 'Replace by', bookValue: 'Book value', serviceCost: 'Service', tco: 'Total cost of ownership' }[k] || k };
         return html`<dt>${f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
@@ -5544,6 +5638,7 @@
       { label: 'Duplicate', icon: 'copy', fn: () => openAssetForm(null, { duplicateOf: a.id }) },
       { label: 'Add connected asset', icon: 'plus', fn: () => openAssetForm(null, { preset: { parentId: a.id, location: a.location, vlan: a.vlan } }) },
       { label: 'Show history', icon: 'history', fn: () => openDrawer(a.id, 'history') },
+      { label: 'Log service…', icon: 'tool', fn: () => serviceDialog([a.id]) },
       { label: 'Print label…', icon: 'qr', fn: () => printLabels([a.id]) },
       { label: 'Copy as JSON', icon: 'file', fn: () => copyText(JSON.stringify(C.serializeAsset(a), null, 2), 'Asset JSON copied.') },
       { label: 'Find in inventory', icon: 'list', fn: () => { setInventoryQuery('host:' + a.hostname); go('inventory'); } },
@@ -6565,6 +6660,71 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Service history (repairs, maintenance, upgrades) ---- */
+  function drawerService(a) {
+    const list = a.service || [];
+    const total = C.serviceCost(a), year = C.serviceCost(a, C.addDays(C.todayISO(), -365)), tco = C.totalCostOfOwnership(a);
+    const typeTone = { repair: 'tone-warning', incident: 'tone-critical', upgrade: 'tone-accent', maintenance: 'tone-info', inspection: '', other: '' };
+    return html`<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <div class="stat-pill"><b>${list.length}</b><span>${list.length === 1 ? 'record' : 'records'}</span></div>
+        <div class="stat-pill"><b>${fmtMoney(total)}</b><span>service cost${year && year !== total ? ' · ' + fmtMoney(year) + ' last 12 mo' : ''}</span></div>
+        ${tco !== null ? html`<div class="stat-pill" title="Purchase cost plus all service costs"><b>${fmtMoney(tco)}</b><span>total cost of ownership</span></div>` : ''}
+        <span class="grow"></span>
+        <button type="button" class="btn sm primary" data-act="svc-add" data-id="${a.id}">${icon('plus')} Log service</button></div>
+      ${list.length ? html`<ol class="svc-list">${list.map((r) => html`<li class="svc-item">
+          <div class="svc-date num">${r.date ? fmtDate(r.date) : 'No date'}</div>
+          <div class="svc-main"><div class="row" style="gap:8px;align-items:baseline"><span class="badge ${typeTone[r.type] || ''}">${C.SERVICE_TYPES[r.type]}</span><span class="svc-sum">${r.summary || html`<span class="faint">(no summary)</span>`}</span></div>
+            <div class="faint svc-meta">${[r.cost ? fmtMoney(C.parseMoney(r.cost) ?? 0) : '', r.ticket ? 'Ticket ' + r.ticket : '', r.downtime ? 'Downtime ' + r.downtime : '', r.by ? 'by ' + r.by : ''].filter(Boolean).join(' · ')}</div></div>
+          <button type="button" class="btn sm ghost icon" data-act="svc-edit" data-id="${a.id}" data-rec="${r.id}" aria-label="${'Edit service record ' + (r.summary || r.date)}">${icon('edit')}</button></li>`)}</ol>`
+        : html`<div class="empty" style="padding:22px 8px">${icon('tool')}<br>No service history yet.<br><span class="faint" style="font-size:12.5px">Log repairs, maintenance, upgrades and incidents to track what each asset really costs.</span></div>`}`;
+  }
+
+  function serviceDialog(ids, recId) {
+    const assets = ids.map(findAsset).filter(Boolean);
+    if (!assets.length) return;
+    const one = assets.length === 1 ? assets[0] : null;
+    const rec = one && recId ? (one.service || []).find((r) => r.id === recId) : null;
+    const r = rec || { date: C.todayISO(), type: 'repair', summary: '', cost: '', by: getUser(), ticket: '', downtime: '' };
+    const m = openModal({ title: rec ? 'Edit service record' : one ? 'Log service: ' + one.hostname : 'Log service for ' + plural(assets.length, 'asset'), focus: '#svc-summary',
+      body: html`<div class="form-grid">
+        <div class="field"><label for="svc-date">Date <span class="req">*</span></label><input class="input" type="date" id="svc-date" value="${r.date}" /></div>
+        <div class="field"><label for="svc-type">Type</label><select class="select" id="svc-type">${Object.entries(C.SERVICE_TYPES).map(([k, l]) => html`<option value="${k}" ${r.type === k ? raw('selected') : ''}>${l}</option>`)}</select></div>
+        <div class="field full"><label for="svc-summary">What was done <span class="req">*</span></label><input class="input" id="svc-summary" value="${r.summary}" maxlength="300" placeholder="e.g. Replaced failed power supply" /></div>
+        <div class="field"><label for="svc-cost">Cost${one ? '' : ' (each)'}</label><input class="input" id="svc-cost" value="${r.cost || ''}" placeholder="e.g. 120" /></div>
+        <div class="field"><label for="svc-ticket">Ticket / RMA</label><input class="input mono" id="svc-ticket" value="${r.ticket || ''}" maxlength="80" /></div>
+        <div class="field"><label for="svc-by">Done by</label><input class="input" id="svc-by" value="${r.by || ''}" maxlength="80" list="dl-svc-by" placeholder="Person or vendor" /><datalist id="dl-svc-by">${Array.from(new Set(S.assets.flatMap((x) => (x.service || []).map((y) => y.by)).filter(Boolean))).slice(0, 50).map((v) => html`<option value="${v}"></option>`)}</datalist></div>
+        <div class="field"><label for="svc-downtime">Downtime</label><input class="input" id="svc-downtime" value="${r.downtime || ''}" maxlength="40" placeholder="e.g. 2 h" /></div>
+      </div>${one ? '' : html`<p class="faint" style="font-size:12.5px;margin:10px 0 0">One record is added to each selected asset.</p>`}<p class="err" id="svc-err" style="color:var(--crit);font-size:13px;margin:8px 0 0" hidden></p>`,
+      foot: html`${rec ? html`<button type="button" class="btn danger left" data-del>${icon('trash')} Delete</button>` : ''}<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('save')} ${rec ? 'Apply' : 'Log service'}</button>`,
+      setup: (dlg, close) => {
+        const del = $('[data-del]', dlg); if (del) del.addEventListener('click', () => close('delete'));
+        $('[data-ok]', dlg).addEventListener('click', () => {
+          const err = $('#svc-err', dlg);
+          const v = { date: $('#svc-date', dlg).value, type: $('#svc-type', dlg).value, summary: $('#svc-summary', dlg).value.trim(), cost: $('#svc-cost', dlg).value.trim(), ticket: $('#svc-ticket', dlg).value.trim(), by: $('#svc-by', dlg).value.trim(), downtime: $('#svc-downtime', dlg).value.trim() };
+          if (!v.date) { err.textContent = 'Choose the date of the work.'; err.hidden = false; $('#svc-date', dlg).focus(); return; }
+          if (!v.summary) { err.textContent = 'Describe what was done.'; err.hidden = false; $('#svc-summary', dlg).focus(); return; }
+          if (v.cost && Number.isNaN(C.parseMoney(v.cost) ?? NaN)) { err.textContent = 'The cost is not a number.'; err.hidden = false; $('#svc-cost', dlg).focus(); return; }
+          close(v);
+        });
+      }
+    });
+    m.done.then((v) => {
+      if (!v) return;
+      if (v === 'delete') {
+        commit('Deleted a service record from ' + one.hostname, () => { const a = findAsset(one.id); a.service = (a.service || []).filter((x) => x.id !== rec.id); if (!a.service.length) delete a.service; }, { layout: false });
+        return;
+      }
+      const stampId = Date.now().toString(36);
+      commit(rec ? 'Updated a service record on ' + one.hostname : one ? 'Logged service on ' + one.hostname : 'Logged service on ' + plural(assets.length, 'asset'), () => {
+        assets.forEach((x, i) => {
+          const a = findAsset(x.id);
+          const next = C.normalizeServiceRecord(Object.assign({}, rec || {}, v, { id: rec ? rec.id : 'svc-' + stampId + '-' + i + Math.random().toString(36).slice(2, 5) }));
+          a.service = C.normalizeService((a.service || []).filter((y) => !rec || y.id !== rec.id).concat(next));
+        });
+      }, { layout: false, context: v.type === 'repair' || v.type === 'incident' ? C.SERVICE_TYPES[v.type] + ': ' + v.summary : '' });
+    });
   }
 
   /* ---- Calendar export (.ics) ---- */
@@ -8044,6 +8204,9 @@
     'lic-edit': (el) => openLicenseForm(el.getAttribute('data-id')),
     'lic-filter': (el) => { lic.filter = el.getAttribute('data-v'); renderLicenses(); },
     'lic-export': exportLicensesCsv,
+    'svc-add': (el) => serviceDialog([el.getAttribute('data-id')]),
+    'svc-edit': (el) => serviceDialog([el.getAttribute('data-id')], el.getAttribute('data-rec')),
+    'bulk-service': () => serviceDialog(Array.from(inv.selection)),
     'export-ics': (el) => exportCalendar(el.getAttribute('data-kinds') ? { kinds: el.getAttribute('data-kinds').split(',') } : null),
     'lic-assign': (el) => assignLicenseTo(el.getAttribute('data-id')),
     'plan-bucket': (el) => {

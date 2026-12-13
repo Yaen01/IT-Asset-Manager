@@ -3,6 +3,26 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.15.000 (2026-12-13)
+
+- **Service history**: log repairs, maintenance, upgrades, incidents and
+  inspections against an asset, with date, what was done, cost, ticket / RMA
+  number, who did it and downtime
+  - A **Service** tab in the asset details lists the records newest first,
+    with the number of records, total service cost (and the last 12 months)
+    and the **total cost of ownership** (purchase plus service)
+  - **Log service** from the details panel, the asset's ⋯ menu, or for a
+    whole selection at once (e.g. the same firmware upgrade on every switch)
+  - Records can be edited and deleted; every change is undoable and is
+    written to the change log as before → after lines
+  - Two people logging work on the same asset at the same time is merged
+    record by record, never a conflict
+  - New inventory columns *Service cost* and *Total cost*; `has:service`
+    search, and plain search also matches record summaries and ticket numbers
+- Stored on each asset in `it-assets.json` as a `service` list (only written
+  when there are records)
+- The demo data has service history on four assets
+
 ## 2.14.000 (2026-12-13)
 
 - **Calendar export (.ics)**: download upcoming dates as all-day calendar

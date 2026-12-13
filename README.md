@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -42,6 +42,10 @@ The first save asks for your name; it signs your log entries.
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.
+- **Service history** – repairs, maintenance, upgrades and incidents per
+  asset with cost, ticket/RMA and downtime; total cost of ownership; log the
+  same work on many assets at once. Concurrent records from teammates merge
+  without conflicts.
 - **People** – who holds what: check assets out to a person (with an optional
   due-back date) and check them in again, overdue returns first, and
   "Check in all" when someone leaves.
@@ -77,7 +81,7 @@ The first save asks for your name; it signs your log entries.
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
 VLAN, location, primary and additional uplinks, interfaces/ports, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
-warranty end, end of life, last audited, tags and notes. Unknown fields in the
+warranty end, end of life, last audited, tags, notes and service history. Unknown fields in the
 file are kept as they are. Licences are stored in the same file under
 `licenses`.
 
