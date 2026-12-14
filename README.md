@@ -153,7 +153,7 @@ Download a ready-made template from **Settings → Data & files → CSV template
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
 One row per asset; only **Hostname** is required.
 
-**The format is frozen for compatibility.** The original 31 columns, from
+**The format is frozen for compatibility** (and so is the structure of the JSON data files). The original 31 columns, from
 *Hostname* to *Interfaces*, keep their names, order and meaning, and files in
 that format always import exactly as they did. Newer columns (*Ports*,
 *Power (W)*, the disposal columns) come after them and are optional; leave
@@ -169,8 +169,8 @@ anything unrecognised can be matched by hand or added to notes during import.
 | Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
 | Status | `Online` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
-| IP Address | `10.0.0.2` | One address, or several in the same cell (see *Several IP addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
-| MAC Address | `00:1A:2B:3C:4D:02` | **One MAC per asset**: a second MAC cannot be stored in this column (put it in Notes). `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are all accepted and stored as `00:1A:2B:3C:4D:02`; anything else is kept as typed and flagged as not valid |
+| IP Address | `10.0.0.2` | One address, or several in the same cell (see *Several IP and MAC addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
+| MAC Address | `00:1A:2B:3C:4D:02` | One MAC, or several in the same cell, each labelled like the IP it belongs to (see below). `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are all accepted and stored as `00:1A:2B:3C:4D:02`. A value that is not a MAC still imports, kept as typed, and is flagged |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
@@ -187,25 +187,37 @@ anything unrecognised can be matched by hand or added to notes during import.
 | Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
 
-### Several IP addresses
+### Several IP and MAC addresses
 
-All of an asset's addresses go in its one **IP Address** cell. Write a label in
-brackets after each address to say what it is; the **first** address is the
-primary one (used by the map, subnets and duplicate checks).
+A device with several interfaces keeps all its addresses in its one **IP
+Address** cell and all its MACs in its one **MAC Address** cell. Write a label
+in brackets after each one: **an IP and a MAC with the same label belong to the
+same interface.** The first IP is the primary one (used by the map, subnets and
+duplicate checks).
 
 ```csv
 Hostname,IP Address,MAC Address
-SRV-HQ-01,10.0.20.11 (Management); 10.0.30.11 (iDRAC); 10.0.40.11 (Storage),00:1A:2B:3C:4D:10
-SRV-HQ-02,"10.0.20.12 (Management), 10.0.30.12 (iDRAC)",00:1A:2B:3C:4D:11
+SRV-HQ-01,10.0.20.11 (Management); 10.0.30.11 (iDRAC),00:1A:2B:3C:4D:10 (Management); 00:1A:2B:3C:4D:11 (iDRAC)
+SRV-HQ-02,"10.0.20.12 (Management), 10.0.30.12 (iDRAC)","00:1A:2B:3C:4D:12 (Management), 00:1A:2B:3C:4D:13 (iDRAC)"
 SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 ```
 
-- Separate the addresses with **semicolons** (first row) or with commas, but
-  a cell that contains commas **must be in double quotes** (second row),
+| Asset | Interface | IP | MAC |
+| --- | --- | --- | --- |
+| SRV-HQ-01 | Management (primary) | 10.0.20.11 | 00:1A:2B:3C:4D:10 |
+| SRV-HQ-01 | iDRAC | 10.0.30.11 | 00:1A:2B:3C:4D:11 |
+| SW-HQ-01 | (primary) | 10.0.0.2 | 00:1A:2B:3C:4D:02 |
+
+- Separate the entries with **semicolons** (first row) or with commas, but a
+  cell that contains commas **must be in double quotes** (second row),
   otherwise the commas split it into separate columns.
-- Labels are free text: `Management`, `iDRAC`, `vMotion`, `VIP`, `Backup`…
-  Without labels the addresses still import; they just show unlabelled.
-- A single address needs nothing extra (third row).
+- A single IP and a single MAC need no labels (third row): the MAC belongs to
+  the primary IP. This is the original format and imports exactly as before.
+- Labels are free text (`Management`, `iDRAC`, `vMotion`, `Backup`…) and are
+  matched ignoring case. A MAC whose label matches no IP is kept on its own
+  (an interface with no IP address); an IP may have no MAC.
+- In the app, the asset form has one row per interface (IP, MAC, label), and
+  the details panel lists each IP with its MAC.
 
 
 ## Saving and teamwork

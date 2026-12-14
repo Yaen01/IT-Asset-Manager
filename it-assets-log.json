@@ -13,6 +13,275 @@
           "offline"
         ]
       }
+    },
+    {
+      "ts": "2026-12-11T23:13:10.214Z",
+      "by": "John Doe",
+      "action": "classification",
+      "from": "none",
+      "to": "unclassified"
+    },
+    {
+      "ts": "2026-12-11T23:13:50.326Z",
+      "by": "John Doe",
+      "action": "classification",
+      "from": "unclassified",
+      "to": "none"
+    },
+    {
+      "ts": "2026-12-11T23:44:18.115Z",
+      "by": "John Doe",
+      "action": "update",
+      "id": "ast-nas-hq-01",
+      "hostname": "NAS-HQ-01",
+      "fields": {
+        "status": [
+          "offline",
+          "online"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:00:42.625Z",
+      "by": "John Doe",
+      "batch": "b-mxks5mo1-vg6y",
+      "action": "setting",
+      "field": "defaultOwner",
+      "from": "",
+      "to": "Acme IT / Server Team"
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "setting",
+      "field": "defaultOwner",
+      "from": "Acme IT / Server Team",
+      "to": "Acme IT"
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-fw-hq-edge-01",
+      "hostname": "FW-HQ-EDGE-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Security",
+          "Other Entity"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-rt-hq-edge-01",
+      "hostname": "RT-HQ-EDGE-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Other Entity"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-cn-hq-core-01",
+      "hostname": "CN-HQ-CORE-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-cdn-hq-dist-01",
+      "hostname": "CDN-HQ-DIST-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-dn-annex-mdf-01",
+      "hostname": "DN-ANNEX-MDF-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-an-annex-f1-01",
+      "hostname": "AN-ANNEX-F1-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-an-annex-f2-01",
+      "hostname": "AN-ANNEX-F2-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-hv-hq-01",
+      "hostname": "HV-HQ-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Server Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-nas-hq-01",
+      "hostname": "NAS-HQ-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Server Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-vm-auth-01",
+      "hostname": "VM-AUTH-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Server Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-vm-files-01",
+      "hostname": "VM-FILES-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Server Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-vm-portal-01",
+      "hostname": "VM-PORTAL-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Web Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-vdi-help-01",
+      "hostname": "VDI-HELP-01",
+      "fields": {
+        "owner": [
+          "Helpdesk",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-wap-annex-f1-01",
+      "hostname": "WAP-ANNEX-F1-01",
+      "fields": {
+        "owner": [
+          "Acme IT / Network Team",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-ws-annex-101",
+      "hostname": "WS-ANNEX-101",
+      "fields": {
+        "owner": [
+          "Reception",
+          "Acme IT"
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-12T19:02:21.458Z",
+      "by": "John Doe",
+      "batch": "b-mxks7qxe-lj0q",
+      "action": "update",
+      "id": "ast-ws-annex-201",
+      "hostname": "WS-ANNEX-201",
+      "fields": {
+        "owner": [
+          "Classroom",
+          "Acme IT"
+        ]
+      }
     }
   ]
 }

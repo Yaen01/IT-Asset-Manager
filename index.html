@@ -449,7 +449,10 @@
     .chip-x { border: 0; background: none; color: inherit; padding: 0 0 0 2px; cursor: pointer; display: inline-flex; opacity: .7; }
     .chip-x:hover { opacity: 1; }
     .ip-rows { display: grid; gap: 6px; }
-    .ip-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+    .ip-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) auto; gap: 6px; align-items: center; }
+    .ip-head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) 32px; gap: 6px; font-size: 11.5px; color: var(--text-3); }
+    @media (max-width: 640px) { .ip-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .ip-row [data-ipl] { grid-column: 1 / 3; grid-row: 2; } .ip-head { display: none; } }
+    .ip-list .mac { color: var(--text-2); font-size: 12px; }
     .ip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
     .ip-list li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .badge.ip-more { cursor: help; }
@@ -1603,7 +1606,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.31.000';
+  const VERSION = '2.32.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2160,6 +2163,34 @@
     if (hex.length !== 12 || !/^([0-9a-f]{2}[:\-.]?){5}[0-9a-f]{2}$|^[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}$/i.test(raw)) return null;
     return hex.toUpperCase().match(/.{2}/g).join(':');
   }
+  // The MAC field, like the IP field, may hold several, each with a label in brackets:
+  // "00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)". A MAC and an IP with the same label belong to the
+  // same interface; a single unlabelled MAC belongs with the primary IP. One plain MAC stays exactly as before.
+  function macEntries(s) { return ipEntries(s).map((e) => ({ mac: e.ip, label: e.label })); }
+  // Every MAC in the field, normalised (or lower-cased when not valid), for matching and duplicate checks
+  const macList = (s) => macEntries(s).map((e) => normalizeMac(e.mac) || lower(e.mac));
+  // Normalised field text, or null when any entry is not a MAC
+  function normalizeMacField(s) {
+    const list = macEntries(s);
+    if (list.some((e) => !normalizeMac(e.mac))) return null;
+    return list.map((e) => normalizeMac(e.mac) + (e.label ? ' (' + e.label.replace(/[(),;]/g, ' ').replace(/\s+/g, ' ').trim() + ')' : '')).join(', ');
+  }
+  const isValidMacField = (s) => normalizeMacField(s) !== null;
+  const formatMacEntries = (list) => (list || []).filter((e) => e && str(e.mac).trim()).map((e) => (normalizeMac(e.mac) || str(e.mac).trim()) + (str(e.label).trim() ? ' (' + str(e.label).trim().replace(/[(),;]/g, ' ').replace(/\s+/g, ' ').trim() + ')' : '')).join(', ');
+  // Pair the IP and MAC fields into interfaces: [{ ip, mac, label }], IPs in their order, then MACs without an IP.
+  // A single unlabelled MAC goes with the primary IP. Otherwise a MAC joins the IP with the same label, and
+  // unlabelled MACs join unlabelled IPs in order.
+  function addressPairs(ipField, macField) {
+    const rows = ipEntries(ipField).map((e) => ({ ip: e.ip, mac: '', label: e.label }));
+    const macs = macEntries(macField);
+    if (macs.length === 1 && !macs[0].label && rows.length) { rows[0].mac = normalizeMac(macs[0].mac) || macs[0].mac; return rows; } // the classic single MAC
+    for (const m of macs) {
+      const mac = normalizeMac(m.mac) || m.mac;
+      const row = rows.find((r) => !r.mac && lower(r.label) === lower(m.label));
+      if (row) row.mac = mac; else rows.push({ ip: '', mac, label: m.label });
+    }
+    return rows;
+  }
   function isValidDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(s));
     if (!m) return false;
@@ -2195,7 +2226,7 @@
     if (str(asset.dataWipe).trim() && !DATA_WIPES.some((m) => m.key === asset.dataWipe)) errors.push({ field: 'dataWipe', message: 'Data wipe is one of: ' + DATA_WIPES.map((m) => m.label).join(', ') + '.' });
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
-    if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
+    if (asset.mac && !isValidMacField(asset.mac)) warnings.push({ field: 'mac', message: macEntries(asset.mac).length > 1 ? 'One of these does not look like a MAC address.' : 'This does not look like a MAC address.' });
     if (str(asset.rackUnit).trim() && !/^\d{1,2}$/.test(str(asset.rackUnit).trim()) || Number(asset.rackUnit) === 0 && str(asset.rackUnit).trim()) errors.push({ field: 'rackUnit', message: 'Rack position is a unit number from 1 (bottom) to 99.' });
     if (str(asset.portCount).trim() && !/^\d{1,4}$/.test(str(asset.portCount).trim())) errors.push({ field: 'portCount', message: 'Ports is a whole number.' });
     if (str(asset.powerW).trim() && !/^\d{1,5}$/.test(str(asset.powerW).trim())) errors.push({ field: 'powerW', message: 'Power is a whole number of watts (0 to 99999).' });
@@ -2213,9 +2244,9 @@
       if (hit) warnings.push({ field: 'ip', message: 'IP address is also used by ' + hit.hostname + '.' });
     }
     if (asset.mac) {
-      const m = normalizeMac(asset.mac) || lower(asset.mac);
-      const hit = others.find((o) => o.mac && (normalizeMac(o.mac) || lower(o.mac)) === m);
-      if (hit) warnings.push({ field: 'mac', message: 'MAC address is also used by ' + hit.hostname + '.' });
+      const mine = macList(asset.mac);
+      const hit = others.find((o) => o.mac && macList(o.mac).some((m) => mine.includes(m)));
+      if (hit) warnings.push({ field: 'mac', message: 'MAC address ' + macList(hit.mac).find((m) => mine.includes(m)).toUpperCase() + ' is also used by ' + hit.hostname + '.' });
     }
     dupe('serial', 'Serial number');
     dupe('assetTag', 'Asset tag');
@@ -2334,7 +2365,7 @@
       }
     };
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
-    dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
+    dupes('MAC', (a) => (a.mac ? macList(a.mac) : []));
     for (const loc of rackLocations(assets)) for (const [x, y] of rackLayout(assets, loc).overlaps) add('warning', 'rack-overlap', x.hostname + ' and ' + y.hostname + ' overlap in ' + loc + ' (U' + rackUnitOf(x) + ', U' + rackUnitOf(y) + ')', [x.id, y.id]);
     for (const a of assets) {
       if (!str(a.portCount).trim() || !isActive(a)) continue;
@@ -2360,7 +2391,7 @@
     dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
     for (const a of assets) {
       if (a.ip && !isValidIpField(a.ip)) add('info', 'bad-ip', a.hostname + ': IP "' + a.ip + '" is not a valid address', [a.id]);
-      if (a.mac && !normalizeMac(a.mac)) add('info', 'bad-mac', a.hostname + ': MAC "' + a.mac + '" is not valid', [a.id]);
+      if (a.mac && !isValidMacField(a.mac)) add('info', 'bad-mac', a.hostname + ': MAC "' + a.mac + '" is not valid', [a.id]);
       for (const e of a.interfaces || []) {
         if (!e.peer) continue;
         const peer = idx.host(e.peer);
@@ -2911,7 +2942,7 @@
     const ex = [
       { hostname: 'FW-HQ-01', assetTag: 'IT-0001', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', tags: ['network', 'edge'], notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
       { hostname: 'SW-HQ-CORE-01', assetTag: 'IT-0002', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', tags: ['network'], interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
-      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', tags: ['compute'] },
+      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', tags: ['compute'] },
       { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', tags: ['app'] },
       { hostname: 'LT-HQ-101', assetTag: 'IT-0101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', tags: ['endpoint'] }
     ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o)));
@@ -3077,7 +3108,7 @@
         else if (k === 'tags') a.tags = normalizeTags(v);
         else if (k === 'disposalMethod' || k === 'dataWipe') a[k] = parseChoice(k === 'dataWipe' ? DATA_WIPES : DISPOSAL_METHODS, v) || v;
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
-        else if (k === 'mac') a.mac = normalizeMac(v) || v;
+        else if (k === 'mac') { const m = normalizeMacField(v); a.mac = m === null ? v : m; }
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
         else a[k] = v;
       }
@@ -3822,7 +3853,7 @@
     const hosts = scan.hosts || scan;
     const byMac = new Map(), byIp = new Map(), byName = new Map();
     for (const a of assets) {
-      const m = normalizeMac(a.mac); if (m && !byMac.has(m)) byMac.set(m, a);
+      for (const m of macList(a.mac)) if (normalizeMac(m) && !byMac.has(normalizeMac(m))) byMac.set(normalizeMac(m), a);
       for (const ip of ipList(a.ip)) if (ipToInt(ip) !== null && !byIp.has(ip)) byIp.set(ip, a);
       const n = shortName(a.hostname); if (n && !byName.has(n)) byName.set(n, a);
     }
@@ -3837,7 +3868,8 @@
       const changes = {};
       const ips = ipList(a.ip);
       if (h.ip && !ips.includes(h.ip) && !(by === 'IP')) changes.ip = { from: str(a.ip), to: h.ip, fill: !ips.filter((x) => !/^dhcp$/i.test(x)).length };
-      if (h.mac && normalizeMac(a.mac) !== h.mac) changes.mac = { from: str(a.mac), to: h.mac, fill: !str(a.mac).trim() };
+      // a device with several MACs keeps them: the scan only fills an empty field or replaces a single MAC
+      if (h.mac && !macList(a.mac).includes(lower(h.mac)) && !macList(a.mac).map(normalizeMac).includes(h.mac) && macEntries(a.mac).length <= 1) changes.mac = { from: str(a.mac), to: h.mac, fill: !str(a.mac).trim() };
       matched.push({ asset: a, host: h, by, changes });
     }
     // Scope: the scan's targets, or the /24s of the addresses it found
@@ -4026,17 +4058,18 @@
     const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
     const union = (x, y) => { const a = find(x), b = find(y); if (a !== b) parent.set(b, a); };
     for (const a of assets) parent.set(lower(a.id), lower(a.id));
-    const keys = [['serial', (a) => lower(str(a.serial).trim())], ['MAC', (a) => (a.mac ? normalizeMac(a.mac) || lower(a.mac) : '')], ['asset tag', (a) => lower(str(a.assetTag).trim())]];
+    const keys = [['serial', (a) => [lower(str(a.serial).trim())]], ['MAC', (a) => (a.mac ? macList(a.mac) : [])], ['asset tag', (a) => [lower(str(a.assetTag).trim())]]];
     for (const [label, fn] of keys) {
       const seen = new Map();
       for (const a of assets) {
-        const k = fn(a);
-        if (!k || isPlaceholderId(k)) continue;
-        if (seen.has(k)) {
-          union(seen.get(k), lower(a.id));
-          const r = reasons.get(k + '|' + label) || { label, value: label === 'MAC' ? str(a.mac) : str(label === 'serial' ? a.serial : a.assetTag).trim(), ids: new Set([seen.get(k)]) };
-          r.ids.add(lower(a.id)); reasons.set(k + '|' + label, r);
-        } else seen.set(k, lower(a.id));
+        for (const k of new Set(fn(a))) {
+          if (!k || isPlaceholderId(k)) continue;
+          if (seen.has(k) && seen.get(k) !== lower(a.id)) {
+            union(seen.get(k), lower(a.id));
+            const r = reasons.get(k + '|' + label) || { label, value: label === 'MAC' ? (normalizeMac(k) || k) : str(label === 'serial' ? a.serial : a.assetTag).trim(), ids: new Set([seen.get(k)]) };
+            r.ids.add(lower(a.id)); reasons.set(k + '|' + label, r);
+          } else if (!seen.has(k)) seen.set(k, lower(a.id));
+        }
       }
     }
     const groups = new Map(), byId = new Map(assets.map((a) => [lower(a.id), a]));
@@ -4060,7 +4093,7 @@
       const a = keep[k], b = drop[k];
       if (isBlank(b)) continue;
       if (isBlank(a)) { filled.push(k); continue; }
-      const same = typeof a === 'string' && typeof b === 'string' ? (k === 'mac' ? (normalizeMac(a) || lower(a)) === (normalizeMac(b) || lower(b)) : k === 'serial' || k === 'assetTag' ? lower(a.trim()) === lower(b.trim()) : a.trim() === b.trim()) : JSON.stringify(a) === JSON.stringify(b);
+      const same = typeof a === 'string' && typeof b === 'string' ? (k === 'mac' ? macList(a).join() === macList(b).join() : k === 'serial' || k === 'assetTag' ? lower(a.trim()) === lower(b.trim()) : a.trim() === b.trim()) : JSON.stringify(a) === JSON.stringify(b);
       if (!same) conflicts.push(k);
     }
     return { conflicts, filled };
@@ -4470,7 +4503,7 @@
     }
     const mac = normalizeMac(code);
     if (mac) {
-      const hit = assets.find((a) => normalizeMac(a.mac) === mac);
+      const hit = assets.find((a) => a.mac && macList(a.mac).some((m) => normalizeMac(m) === mac));
       if (hit) return { asset: hit, by: 'mac' };
     }
     const byIp = assets.filter((a) => ipList(a.ip).some((x) => lower(x) === c && !/^dhcp$/i.test(x)));
@@ -4735,7 +4768,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6761,6 +6794,7 @@
         case 'rackUnit': { const u = C.rackUnitOf(a); if (u === null) return ''; const h = C.rackHeightOf(a); return html`U${u}${h > 1 ? '–U' + (u + h - 1) : ''} <span class="faint">(${h}U)</span> <button type="button" class="link-btn" data-act="rack-show" data-loc="${a.location}" data-id="${a.id}">View rack</button>`; }
         case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
           return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
+        case 'mac': { const m = C.macEntries(a.mac); return m.length > 1 || (m[0] && m[0].label) ? '' : a.mac; } // several: shown with their IPs above
         case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
         case 'serviceCost': { const n = (a.service || []).length; return n ? html`<button type="button" class="link-btn" data-act="drawer-tab" data-tab="service">${fmtMoney(C.serviceCost(a))} · ${plural(n, 'record')}</button>` : ''; }
         case 'tco': { const v = C.totalCostOfOwnership(a); return v === null || !(a.service || []).length ? '' : fmtMoney(v); }
@@ -6785,9 +6819,10 @@
           return pw && (a.powerW || C.str(a.location).trim()) ? fmtNum(pw.watts) + ' W' + (pw.estimated ? ' (typical for the type, not measured)' : '') + ' · ' + fmtNum(C.wattsToBtu(pw.watts)) + ' BTU/h' : '';
         }
         case 'ip': {
-          const list = C.ipEntries(a.ip);
-          if (list.length < 2 && !(list[0] && list[0].label)) return a.ip;
-          return html`<ul class="ip-list">${list.map((e, i) => { const sub = C.parseCidr(a.vlan); return html`<li><span class="mono">${e.ip}</span>${copyBtn(e.ip)} ${e.label ? html`<span class="badge">${e.label}</span>` : ''}${i === 0 ? html` <span class="faint" style="font-size:12px">primary</span>` : ''}</li>`; })}</ul>`;
+          const list = C.ipEntries(a.ip), macs = C.macEntries(a.mac);
+          if (list.length < 2 && !(list[0] && list[0].label) && macs.length < 2 && !(macs[0] && macs[0].label)) return a.ip;
+          const pairs = C.addressPairs(a.ip, macs.length > 1 || (macs[0] && macs[0].label) ? a.mac : '');
+          return html`<ul class="ip-list">${pairs.map((e, i) => html`<li>${e.ip ? html`<span class="mono">${e.ip}</span>${copyBtn(e.ip)}` : ''}${e.mac ? html` <span class="mono mac" title="MAC address">${e.mac}</span>` : ''} ${e.label ? html`<span class="badge">${e.label}</span>` : ''}${i === 0 && e.ip ? html` <span class="faint" style="font-size:12px">primary</span>` : ''}</li>`)}</ul>`;
         }
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
@@ -6926,7 +6961,7 @@
   }
   const FORM_LAYOUT = [
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
-    ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
+    ['Network', [['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1], ['disposedOn', 1], ['disposalMethod', 1], ['dataWipe', 1], ['disposalRef', 1], ['disposalProceeds', 1]]],
@@ -6980,15 +7015,16 @@
       else if (key === 'interfaces') control = html`<div class="if-rows" id="if-rows"></div><div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="if-add">${icon('plus')} Add interface</button><button type="button" class="btn sm ghost" id="if-text">Edit as text</button></div>
         <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port"></textarea>`;
       else if (f.type === 'date') control = html`<input class="input" type="date" id="${id}" name="${key}" value="${a[key]}" />`;
-      else if (key === 'ip') control = html`<input type="hidden" id="${id}" name="ip" value="${a.ip}" /><div class="ip-rows" id="ip-rows"></div>
+      else if (key === 'ip') control = html`<input type="hidden" id="${id}" name="ip" value="${a.ip}" /><input type="hidden" id="af-mac" name="mac" value="${a.mac}" />
+        <div class="ip-head" aria-hidden="true"><span>IP address</span><span>MAC address</span><span>Label</span><span></span></div><div class="ip-rows" id="ip-rows"></div>
         <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="ip-add">${icon('plus')} Add address</button><button type="button" class="btn sm" id="af-nextip" hidden title="Use the first free address in the VLAN / subnet">Next free</button>
-        <span class="faint" style="font-size:12px">The first address is the primary one. Label the others (Management, iDRAC, Storage…) so you know what each is for.</span></div>
+        <span class="faint" style="font-size:12px">One row per interface: its IP, its MAC, or both. The first row is the primary. Label the others (Management, iDRAC, Storage…) so each MAC stays with its IP.</span></div>
         <datalist id="dl-iplabels">${C.IP_LABELS.concat(uniqueIpLabels()).filter((v, i, x) => x.indexOf(v) === i).map((v) => html`<option value="${v}"></option>`)}</datalist>`;
       else {
         const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].includes(key) ? 'dl-' + key : '';
         control = html`<input class="input ${f.mono ? 'mono' : ''}" id="${id}" name="${key}" value="${a[key]}" placeholder="${PLACEHOLDERS[key] || ''}" ${dl ? raw('list="' + dl + '"') : ''} ${key === 'purchaseCost' ? raw('inputmode="decimal"') : ''} autocomplete="off" ${key === 'hostname' ? raw('required spellcheck="false"') : ''} />`;
       }
-      return html`<div class="field ${span === 2 ? 'full' : ''}" data-field="${key}"><label for="${key === 'interfaces' ? 'if-add' : key === 'ip' ? 'ip-v-0' : id}">${key === 'ip' ? 'IP addresses' : f.label}${req ? html` <span class="req">*</span>` : ''}</label>${control}<div class="msg"></div></div>`;
+      return html`<div class="field ${span === 2 ? 'full' : ''}" data-field="${key}"><label for="${key === 'interfaces' ? 'if-add' : key === 'ip' ? 'ip-v-0' : id}">${key === 'ip' ? 'IP and MAC addresses' : f.label}${req ? html` <span class="req">*</span>` : ''}</label>${control}<div class="msg"></div></div>`;
     };
     function uniqueIpLabels() { const out = new Set(); for (const x of S.assets) for (const e of C.ipEntries(x.ip)) if (e.label) out.add(e.label); return Array.from(out).sort(C.naturalCompare); }
     const datalists = html`<datalist id="dl-hosts">${hostOptions.map((h) => html`<option value="${h}"></option>`)}</datalist>
@@ -7017,24 +7053,28 @@
         const lcSel = $('[name=lifecycle]', dlg);
         if (lcSel) lcSel.addEventListener('change', () => { syncDisposal(); if (lcSel.value === 'disposed') { const d = $('[name=disposedOn]', dlg); if (d && !d.value) d.value = C.todayISO(); } });
         const ipHidden = $('#af-ip', dlg), ipRows = $('#ip-rows', dlg);
-        const readIpRows = () => $$('.ip-row', ipRows).map((r) => ({ ip: $('[data-ipv]', r).value.trim(), label: $('[data-ipl]', r).value.trim() }));
-        const syncIp = () => { ipHidden.value = C.formatIpEntries(readIpRows()); ipHidden.dispatchEvent(new Event('input', { bubbles: true })); };
+        const macHidden = $('#af-mac', dlg);
+        // only the primary row has a MAC: store it plain, exactly as a single MAC always was
+        const macField = (rows) => { const withMac = rows.filter((x) => x.mac); return withMac.length === 1 && withMac[0] === rows[0] && rows[0].ip ? (C.normalizeMac(rows[0].mac) || rows[0].mac) : C.formatMacEntries(rows); };
+        const readIpRows = () => $$('.ip-row', ipRows).map((r) => ({ ip: $('[data-ipv]', r).value.trim(), mac: $('[data-ipm]', r).value.trim(), label: $('[data-ipl]', r).value.trim() }));
+        const syncIp = () => { const rows = readIpRows(); ipHidden.value = C.formatIpEntries(rows); macHidden.value = macField(rows); ipHidden.dispatchEvent(new Event('input', { bubbles: true })); };
         const drawRows = (list, focusLast) => {
-          if (!list.length) list = [{ ip: '', label: '' }];
+          if (!list.length) list = [{ ip: '', mac: '', label: '' }];
           setHTML(ipRows, html`${list.map((e, i) => html`<div class="ip-row"><input class="input mono" id="ip-v-${i}" data-ipv value="${e.ip}" placeholder="${i ? 'e.g. 10.1.30.11' : PLACEHOLDERS.ip}" autocomplete="off" spellcheck="false" aria-label="${i ? 'Address ' + (i + 1) : 'Primary IP address'}" />
+            <input class="input mono" data-ipm value="${e.mac || ''}" placeholder="${i ? 'MAC (optional)' : PLACEHOLDERS.mac || 'MAC (optional)'}" autocomplete="off" spellcheck="false" aria-label="${'MAC address ' + (i + 1)}" />
             <input class="input" data-ipl list="dl-iplabels" value="${e.label}" placeholder="${i ? 'Label, e.g. iDRAC' : 'Label (optional)'}" autocomplete="off" aria-label="${'Label for address ' + (i + 1)}" />
             <button type="button" class="btn sm ghost icon" data-ipdel="${i}" title="Remove this address" aria-label="${'Remove address ' + (i + 1)}" ${list.length === 1 ? raw('disabled') : ''}>${icon('x')}</button></div>`)}`);
           if (focusLast) $$('[data-ipv]', ipRows).pop().focus();
         };
-        drawRows(C.ipEntries(ipHidden.value));
+        drawRows(C.addressPairs(ipHidden.value, macHidden.value));
         ipRows.addEventListener('input', syncIp);
         ipRows.addEventListener('click', (e) => { const d = e.target.closest('[data-ipdel]'); if (!d) return; const list = readIpRows(); list.splice(Number(d.getAttribute('data-ipdel')), 1); drawRows(list); syncIp(); });
-        $('#ip-add', dlg).addEventListener('click', () => { const list = readIpRows(); list.push({ ip: '', label: '' }); drawRows(list, true); });
+        $('#ip-add', dlg).addEventListener('click', () => { const list = readIpRows(); list.push({ ip: '', mac: '', label: '' }); drawRows(list, true); });
         nextBtn.addEventListener('click', () => {
           const ip = C.nextFreeIps(vlanEl.value, S.assets.filter((x) => !editing || x.id !== editing.id), 1)[0];
           if (!ip) { toast('No free address left in ' + C.parseCidr(vlanEl.value).cidr + '.', { tone: 'warn' }); return; }
           const list = readIpRows(); const slot = list.findIndex((x) => !x.ip || /^dhcp$/i.test(x.ip));
-          if (slot >= 0) list[slot].ip = ip; else list.push({ ip, label: '' });
+          if (slot >= 0) list[slot].ip = ip; else list.push({ ip, mac: '', label: '' });
           drawRows(list); syncIp(); $$('[data-ipv]', ipRows)[slot >= 0 ? slot : list.length - 1].focus();
         });
         // tags
@@ -7101,7 +7141,7 @@
           const pa = ph ? idx().host(ph) || findAsset(ph) : null;
           out.parentId = pa ? pa.id : ph ? '\u0000' + ph : '';
           out.additionalUplinks = C.str(out.additionalUplinks).split(',').map((s) => s.trim()).filter(Boolean).join(', ');
-          if (out.mac && C.normalizeMac(out.mac)) out.mac = C.normalizeMac(out.mac);
+          if (out.mac && C.normalizeMacField(out.mac)) out.mac = C.normalizeMacField(out.mac);
           for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited', 'dueBack', 'disposedOn']) out[k] = C.normalizeDateInput(out[k]);
           if (!out.id) out.id = '\u0000new';
           return out;
@@ -7109,7 +7149,7 @@
         const showMsgs = (v) => {
           for (const fEl of $$('.field', dlg)) { $('.msg', fEl).innerHTML = ''; const c = $('input,select,textarea', fEl); if (c) c.removeAttribute('aria-invalid'); }
           const put = (list, cls) => list.forEach((m2) => {
-            const fEl = $('.field[data-field="' + m2.field + '"]', dlg);
+            const fEl = $('.field[data-field="' + (m2.field === 'mac' ? 'ip' : m2.field) + '"]', dlg);
             if (!fEl) return;
             const d = document.createElement('div'); d.className = cls; d.textContent = m2.message;
             $('.msg', fEl).appendChild(d);
@@ -7120,6 +7160,13 @@
         const submit = (e) => {
           if (e) e.preventDefault();
           const cand = collect();
+          // An unlabelled MAC is matched to an IP by position, which only holds for the rows above it: ask for labels instead of guessing
+          const rowsNow = readIpRows().filter((x) => x.ip || x.mac), back = C.addressPairs(C.formatIpEntries(rowsNow), macField(rowsNow));
+          if (rowsNow.some((x, i) => !back[i] || C.lower(back[i].mac) !== C.lower(C.normalizeMac(x.mac) || x.mac) || back[i].ip !== x.ip)) {
+            showMsgs({ errors: [{ field: 'ip', message: 'Give each row with a MAC a different label (e.g. Management, iDRAC), so the MAC stays with its IP.' }], warnings: [] });
+            $$('[data-ipl]', ipRows).find((x) => !x.value.trim())?.focus();
+            return;
+          }
           const v = C.validateAsset(Object.assign({}, cand, { parentId: cand.parentId.startsWith('\u0000') ? '' : cand.parentId, id: editing ? editing.id : cand.id }), S.assets);
           if (cand.parentId.startsWith('\u0000')) v.errors.push({ field: 'parentId', message: 'No asset is named "' + cand.parentId.slice(1) + '".' });
           if (editing && cand.parentId && C.lower(cand.parentId) === C.lower(editing.id)) v.errors.push({ field: 'parentId', message: 'An asset cannot uplink to itself.' });

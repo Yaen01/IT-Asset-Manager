@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.32.000 (2026-12-14)
+
+- **Several MACs per device, each tied to its IP.** The *MAC Address* field
+  takes several MACs the same way *IP Address* takes several addresses, each
+  with a label in brackets: an IP and a MAC with the same label are the same
+  interface (`10.0.20.11 (Management), 10.0.30.11 (iDRAC)` with
+  `00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)`).
+  - Asset form: one row per interface with its IP, MAC and label. A second
+    MAC without a label is refused, so a MAC never ends up on the wrong IP
+  - Details panel lists each IP with its MAC
+  - Duplicate checks, the duplicates finder, scan matching and label lookup
+    see every MAC. A network scan never overwrites a device that has several
+  - CSV template's server example shows two labelled interfaces
+- **Compatible:** no column or JSON field was added, renamed or moved. A
+  single MAC (with or without a single IP) imports, saves and exports exactly
+  as before; a regression test checks it.
+
 ## 2.31.000 (2026-12-14)
 
 - **CSV format restored and frozen.** Versions 2.24–2.28 had inserted the
