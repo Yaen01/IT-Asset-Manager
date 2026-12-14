@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -56,6 +56,11 @@ The first save asks for your name; it signs your log entries.
   capacity of its UPS / PDU (the *Power (W)* field; devices without a figure
   count at a typical draw for their type), heat in BTU/h, the biggest
   draws, and warns at 80% and over capacity.
+- **Firmware drift** – assets of the same type running the same OS family
+  (Junos, FortiOS, ESXi, Windows…) are compared by version; any behind the
+  newest one in use is marked *behind* in the inventory and details, listed
+  on the dashboard, found with `is:outdated`, and shown in the *Firmware and
+  OS versions* report. No setup: it reads the *OS / firmware* field.
 - **Ports** – give a switch, router or firewall its port count and see
   ports in use and free (named ports from interfaces, plus one per
   connected device without a port recorded), with a meter on its
@@ -106,7 +111,8 @@ The first save asks for your name; it signs your log entries.
 - **Reports** – fixed asset register with depreciation on any date,
   expiring warranties / end of life / renewals, assignments, licence
   compliance, counts by site and type, spend by year and vendor, rack space and
-  power, port capacity, disposals, and single
+  power, port capacity, firmware versions,
+  disposals, and single
   points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,

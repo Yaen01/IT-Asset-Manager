@@ -3,6 +3,21 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.29.000 (2026-12-14)
+
+- **Firmware and OS drift.** Assets of the same type running the same OS
+  family are compared by version number (`Junos 22.4R2`, `ESXi 8.0U3`,
+  `Windows 11 23H2`, `TrueNAS 13.0-U6`…); any behind the newest version in
+  use is flagged. Nothing to set up: it reads the *OS / firmware* field.
+  - *behind* badge in the inventory's OS column and in the details, with
+    the newest version in use and how many assets run it
+  - Dashboard note per family, e.g. "3 switches on older Junos than 22.4R2,
+    the newest in use: …"
+  - Search `is:outdated`; suggested view *Firmware behind*
+  - New report **Firmware and OS versions**: every asset in a family, those
+    behind first
+  - Disposed and retired assets, and families of one, are left out
+
 ## 2.28.000 (2026-12-14)
 
 - **Switch port capacity.** New field **Ports** (form, details, *Ports*
