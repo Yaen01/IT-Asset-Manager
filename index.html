@@ -933,6 +933,9 @@
     .if-rows { display: flex; flex-direction: column; gap: 6px; }
     .if-row { display: grid; grid-template-columns: 1fr 1.3fr 1fr 30px; gap: 6px; align-items: center; }
     .if-row .input { height: 30px; font-family: var(--mono); font-size: 12.5px; }
+    .if-row.wire { grid-template-columns: 1fr 1fr 150px 30px; }
+    .if-row:not(.wire) { grid-template-columns: 1fr 1.3fr 1fr 120px 30px; }
+    .if-row .select.sm { height: 30px; font-size: 12.5px; }
     .tag-input { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 34px; padding: 3px 6px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); cursor: text; }
     .tag-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
     .tag-input input { border: 0; outline: 0; background: none; flex: 1; min-width: 80px; height: 26px; }
@@ -1047,7 +1050,7 @@
       .sync-pill .label { display: none; }
       .conflict-row { grid-template-columns: 1fr; }
       .radio-cards { grid-template-columns: 1fr; }
-      .if-row { grid-template-columns: 1fr 1fr; }
+      .if-row, .if-row.wire, .if-row:not(.wire) { grid-template-columns: 1fr 1fr; }
       .if-row .if-peer-if { grid-column: 1; }
       .drawer { width: 100vw; }
       .map-hint { display: none; }
@@ -1165,7 +1168,7 @@
           <div class="map-wrap" id="map-wrap">
             <canvas id="map-canvas" role="img" aria-label="Network map. The Inventory view lists the same assets for keyboard and screen-reader use."></canvas>
             <div class="map-empty" id="map-empty" hidden></div>
-            <div class="map-hint" id="map-hint">Drag to pan · Scroll to zoom · Drag a device to pin it · Click a wire to edit ports</div>
+            <div class="map-hint" id="map-hint">Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type</div>
             <div class="map-legend" id="map-legend"></div>
             <div class="map-zoom">
               <button type="button" class="btn icon" id="map-zoom-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="i" data-icon="plus"></svg></button>
@@ -1629,7 +1632,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.38.000';
+  const VERSION = '2.39.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1787,16 +1790,36 @@
   }
 
   /* ---------------------------------------------------------------------
-     Interfaces: [{ name, peer, peerInterface }]
-     Text form, one per line (or ';'): local>Peer:remote
+     Interfaces: [{ name, peer, peerInterface, type? }]
+     Text form, one per line (or ';'): local>Peer:remote [type]
+     The connection type is optional and lives in the same cell, so the CSV columns do not change:
+     "Gi0/1>SW-CORE:Gi1/0/1 [fiber]". Only a known type in brackets at the end is read as one.
      --------------------------------------------------------------------- */
+  const LINK_TYPES = [
+    { key: 'copper', label: 'Copper', aliases: ['ethernet', 'utp', 'rj45', 'cat5', 'cat5e', 'cat6', 'cat6a', 'cat7', 'cat8', 'twisted pair'] },
+    { key: 'fiber', label: 'Fibre', aliases: ['fibre', 'optical', 'sfp', 'sfp+', 'smf', 'mmf', 'om3', 'om4', 'os2', 'single-mode', 'multi-mode', 'singlemode', 'multimode'] },
+    { key: 'dac', label: 'DAC / twinax', aliases: ['twinax', 'direct attach', 'aoc'] },
+    { key: 'wireless', label: 'Wireless', aliases: ['wifi', 'wi-fi', 'wlan', 'radio', 'ptp', 'microwave', 'mesh'] },
+    { key: 'stack', label: 'Stack / HA', aliases: ['stacking', 'ha', 'cluster', 'vpc', 'mlag', 'interconnect'] },
+    { key: 'vpn', label: 'VPN / tunnel', aliases: ['tunnel', 'ipsec', 'gre', 'wireguard', 'sd-wan', 'sdwan'] },
+    { key: 'wan', label: 'WAN / ISP', aliases: ['isp', 'internet', 'mpls', 'circuit', 'leased line', 'dsl', 'cable modem', '5g', 'lte'] },
+    { key: 'serial', label: 'Serial / console', aliases: ['console', 'rs232', 'rs-232', 'usb'] }
+  ];
+  const LINK_TYPE_BY = new Map();
+  for (const t of LINK_TYPES) for (const n of [t.key, lower(t.label)].concat(t.aliases)) LINK_TYPE_BY.set(n, t.key);
+  // a known connection type, or '' (unknown words are not guessed)
+  const linkTypeKey = (v) => LINK_TYPE_BY.get(lower(str(v)).trim().replace(/\s+/g, ' ')) || '';
+  const getLinkType = (k) => LINK_TYPES.find((t) => t.key === k) || null;
+  const LINK_TYPE_TAIL = /\s*\[([^\[\]]{1,24})\]\s*$/;
   function parseInterfaceEntries(text) {
     const entries = [], errors = [];
     const parts = str(text).split(/[;\n]/);
     for (let i = 0; i < parts.length; i++) {
-      const line = parts[i].trim();
+      let line = parts[i].trim();
       if (!line) continue;
-      let name, peer = '', peerIf = '';
+      let name, peer = '', peerIf = '', type = '';
+      const tm = LINK_TYPE_TAIL.exec(line);
+      if (tm && linkTypeKey(tm[1])) { type = linkTypeKey(tm[1]); line = line.slice(0, tm.index).trim(); }
       const gt = line.indexOf('>');
       if (gt === -1) name = line;
       else {
@@ -1808,12 +1831,12 @@
       }
       if (!name) { errors.push({ line: i + 1, reason: 'missing local interface name' }); continue; }
       if (!peer) peerIf = '';
-      entries.push({ name, peer, peerInterface: peerIf });
+      entries.push(type ? { name, peer, peerInterface: peerIf, type } : { name, peer, peerInterface: peerIf });
       if (entries.length > 256) { errors.push({ line: i + 1, reason: 'more than 256 interfaces' }); break; }
     }
     return { entries, errors };
   }
-  const formatInterfaceEntry = (e) => e.name + (e.peer ? '>' + e.peer + (e.peerInterface ? ':' + e.peerInterface : '') : '');
+  const formatInterfaceEntry = (e) => e.name + (e.peer ? '>' + e.peer + (e.peerInterface ? ':' + e.peerInterface : '') : '') + (e.type && getLinkType(e.type) ? ' [' + e.type + ']' : '');
   const encodeInterfaces = (list, sep) => (Array.isArray(list) ? list.map(formatInterfaceEntry).join(sep === undefined ? ';' : sep) : '');
   function normalizeInterfaces(list) {
     if (!Array.isArray(list)) return [];
@@ -1823,14 +1846,17 @@
       const name = str(e.name).trim();
       if (!name) continue;
       const peer = str(e.peer).trim();
-      out.push({ name, peer, peerInterface: peer ? str(e.peerInterface).trim() : '' });
+      const type = linkTypeKey(e.type);
+      const entry = { name, peer, peerInterface: peer ? str(e.peerInterface).trim() : '' };
+      if (type) entry.type = type; // only written when set, so files without types are unchanged
+      out.push(entry);
     }
     return out;
   }
   function canonicalInterfaces(list) {
     const arr = Array.isArray(list) ? list.slice() : [];
     arr.sort((x, y) => (str(x.name) < str(y.name) ? -1 : str(x.name) > str(y.name) ? 1 : 0));
-    return JSON.stringify(arr.map((e) => [e.name, e.peer, e.peerInterface]));
+    return JSON.stringify(arr.map((e) => (e.type ? [e.name, e.peer, e.peerInterface, e.type] : [e.name, e.peer, e.peerInterface])));
   }
 
   // Network membership: the Network field (one name per asset). Tags no longer exist: older files' tags are
@@ -2065,10 +2091,11 @@
 
   function linkInterfaces(a, b) {
     const hb = lower(b.hostname), ha = lower(a.hostname);
-    return {
-      a: (a.interfaces || []).filter((e) => lower(e.peer) === hb),
-      b: (b.interfaces || []).filter((e) => lower(e.peer) === ha)
-    };
+    const la = (a.interfaces || []).filter((e) => lower(e.peer) === hb), lb = (b.interfaces || []).filter((e) => lower(e.peer) === ha);
+    // the connection's types: from either end, each type once (two cables of different kinds give two)
+    const types = [];
+    for (const e of la.concat(lb)) if (e.type && !types.includes(e.type)) types.push(e.type);
+    return { a: la, b: lb, types };
   }
 
   // Uplink loops (parent + additional uplink edges). [{ ids, names }], each loop once, max 5
@@ -4786,7 +4813,7 @@
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
     str, lower, clone, slugify, naturalCompare, uniqueId,
     getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
-    parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
+    LINK_TYPES, linkTypeKey, getLinkType, parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
     indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, deriveSite, connectionsOf, linkInterfaces,
     findUplinkCycles, findDanglingRefs, renameReferences,
@@ -6912,11 +6939,12 @@
     const ifText = (b) => {
       const li = C.linkInterfaces(a, b);
       const parts = li.a.map((e) => e.name + (e.peerInterface ? ' ↔ ' + e.peerInterface : '')).concat(li.b.filter((e) => !li.a.some((x) => x.name === e.peerInterface)).map((e) => (e.peerInterface || '?') + ' ↔ ' + e.name));
-      return parts.join(', ');
+      const types = li.types.map((t) => C.getLinkType(t).label);
+      return parts.join(', ') + (types.length ? (parts.length ? ' · ' : '') + types.join(' + ') : '');
     };
     const row = (rel, b, name) => b ? html`<div class="row" style="gap:6px"><button type="button" class="conn" data-act="open-asset" data-id="${b.id}">
         <span class="rel">${rel}</span><span style="color:${familyColor(b.category)};display:inline-flex">${icon(typeIconName(b.category))}</span><span class="mono" style="font-weight:600">${b.hostname}</span>${statusBadge(b.status)}<span class="ifs">${ifText(b)}</span></button>
-        <button type="button" class="btn sm ghost icon" data-act="edit-wire" data-a="${a.id}" data-b="${b.id}" title="Edit ports on this link" aria-label="Edit ports with ${b.hostname}">${icon('link')}</button></div>`
+        <button type="button" class="btn sm ghost icon" data-act="edit-wire" data-a="${a.id}" data-b="${b.id}" title="Edit the connection (ports and type)" aria-label="Edit the connection with ${b.hostname}">${icon('link')}</button></div>`
       : html`<div class="conn" style="cursor:default"><span class="rel">${rel}</span><span class="mono">${name}</span><span class="badge tone-warning">not in inventory</span></div>`;
     const kids = conn.children.slice().sort((x, y) => C.naturalCompare(x.hostname, y.hostname));
     const linked = new Set([conn.parent, ...kids, ...conn.uplinksOut.map((u) => u.asset), ...conn.uplinksIn].filter(Boolean).map((x) => C.lower(x.hostname)));
@@ -6931,8 +6959,8 @@
       ${ifOnly.length ? html`<div class="section-title">Other port links</div><div class="conn-list">${ifOnly.map((e) => row('Port ' + e.name, index.host(e.peer), e.peer))}</div>` : ''}
       ${drawerPorts(a)}
       <div class="section-title">Interfaces (${(a.interfaces || []).length})</div>
-      ${(a.interfaces || []).length ? html`<table class="preview-table"><thead><tr><th>Local port</th><th>Peer</th><th>Peer port</th></tr></thead><tbody>${a.interfaces.map((e) => html`<tr><td class="mono">${e.name}</td><td class="mono">${e.peer}</td><td class="mono">${e.peerInterface}</td></tr>`)}</tbody></table>`
-        : html`<p class="faint">No interfaces recorded. Edit the asset or click a wire on the map to add them.</p>`}`;
+      ${(a.interfaces || []).length ? html`<table class="preview-table"><thead><tr><th>Local port</th><th>Peer</th><th>Peer port</th><th>Type</th></tr></thead><tbody>${a.interfaces.map((e) => html`<tr><td class="mono">${e.name}</td><td class="mono">${e.peer}</td><td class="mono">${e.peerInterface}</td><td>${e.type ? C.getLinkType(e.type).label : ''}</td></tr>`)}</tbody></table>`
+        : html`<p class="faint">No interfaces recorded. Edit the asset or click a cable on the map to add ports and the connection type.</p>`}`;
   }
 
   function drawerHistory(a) {
@@ -7055,7 +7083,7 @@
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
       else if (key === 'interfaces') control = html`<div class="if-rows" id="if-rows"></div><div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="if-add">${icon('plus')} Add interface</button><button type="button" class="btn sm ghost" id="if-text">Edit as text</button></div>
-        <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port"></textarea>`;
+        <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port [type], e.g. ge-0/0/1>SW-CORE:xe-0/0/1 [fiber]"></textarea>`;
       else if (f.type === 'date') control = html`<input class="input" type="date" id="${id}" name="${key}" value="${a[key]}" />`;
       else if (key === 'ip') control = html`<input type="hidden" id="${id}" name="ip" value="${a.ip}" /><input type="hidden" id="af-mac" name="mac" value="${a.mac}" />
         <div class="ip-head" aria-hidden="true"><span>IP address</span><span>MAC address</span><span>Label</span><span></span></div><div class="ip-rows" id="ip-rows"></div>
@@ -7127,12 +7155,13 @@
           setHTML(r, html`<input class="input" placeholder="Local port" aria-label="Local port" value="${e ? e.name : ''}" />
             <input class="input" placeholder="Peer hostname" aria-label="Peer hostname" list="dl-hosts" value="${e ? e.peer : ''}" />
             <input class="input if-peer-if" placeholder="Peer port" aria-label="Peer port" value="${e ? e.peerInterface : ''}" />
+            <select class="select sm" aria-label="Connection type">${linkTypeOptions(e ? e.type : '')}</select>
             <button type="button" class="btn sm ghost icon" aria-label="Remove interface">${icon('x')}</button>`);
           $('button', r).addEventListener('click', () => r.remove());
           rowsEl.appendChild(r);
           return r;
         };
-        const readRows = () => C.normalizeInterfaces($$('.if-row', rowsEl).map((r) => { const i = $$('input', r); return { name: i[0].value, peer: i[1].value, peerInterface: i[2].value }; }));
+        const readRows = () => C.normalizeInterfaces($$('.if-row', rowsEl).map((r) => { const i = $$('input', r); return { name: i[0].value, peer: i[1].value, peerInterface: i[2].value, type: $('select', r).value }; }));
         (a.interfaces || []).forEach(addRow);
         $('#if-add', dlg).addEventListener('click', () => { $('input', addRow()).focus(); });
         $('#if-text', dlg).addEventListener('click', () => {
@@ -8988,42 +9017,61 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   }
 
   /* ---- Wire (port) editor between two assets ---- */
+  // the connection between two devices: one row per cable, each with its ports and its type
+  function linkTypeOptions(sel) {
+    return html`<option value="">Type…</option>${C.LINK_TYPES.map((t) => html`<option value="${t.key}" ${sel === t.key ? raw('selected') : ''}>${t.label}</option>`)}`;
+  }
   function openWireEditor(idA, idB) {
     const A = findAsset(idA), B = findAsset(idB);
     if (!A || !B) return;
     const li = C.linkInterfaces(A, B);
     // Pair each A-side port with its B-side port where they reference each other
-    const pairs = li.a.map((e) => ({ a: e.name, b: e.peerInterface }));
-    for (const e of li.b) if (!pairs.some((p) => p.b === e.name || (p.a && p.a === e.peerInterface))) pairs.push({ a: e.peerInterface, b: e.name });
-    const m = openModal({ title: 'Ports: ' + A.hostname + ' ↔ ' + B.hostname,
-      body: html`<p class="muted">Each row is one cable. Both devices are updated so their interface lists agree.</p>
-        <div class="if-row" style="grid-template-columns:1fr 1fr 30px;font-size:12px;font-weight:600;color:var(--text-3)"><span class="mono">${A.hostname}</span><span class="mono">${B.hostname}</span><span></span></div>
-        <div class="if-rows" id="w-rows"></div><button type="button" class="btn sm" id="w-add" style="margin-top:8px">${icon('plus')} Add link</button>`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Save ports</button>`,
+    const pairs = li.a.map((e) => ({ a: e.name, b: e.peerInterface, type: e.type || '' }));
+    for (const e of li.b) {
+      const p = pairs.find((x) => x.b === e.name || (x.a && x.a === e.peerInterface));
+      if (p) { if (!p.type && e.type) p.type = e.type; } else pairs.push({ a: e.peerInterface, b: e.name, type: e.type || '' });
+    }
+    // a cable whose ports are not known is recorded on the downstream device as "uplink"
+    const down = B.parentId === A.id ? 'b' : A.parentId === B.id ? 'a' : 'b';
+    const m = openModal({ title: 'Connection: ' + A.hostname + ' ↔ ' + B.hostname,
+      body: html`<p class="muted" style="margin-top:0">Each row is one cable. Ports are optional: a cable with only a type is recorded as <span class="mono">uplink</span> on ${down === 'a' ? A.hostname : B.hostname}. Both devices are updated so their interface lists agree.</p>
+        <div class="if-row wire" style="font-size:12px;font-weight:600;color:var(--text-3)"><span class="mono ellipsis">${A.hostname}</span><span class="mono ellipsis">${B.hostname}</span><span>Connection type</span><span></span></div>
+        <div class="if-rows" id="w-rows"></div><button type="button" class="btn sm" id="w-add" style="margin-top:8px">${icon('plus')} Add cable</button>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Save connection</button>`,
       setup: (dlg, close) => {
         const rows = $('#w-rows', dlg);
         const add = (p) => {
           const r = document.createElement('div');
-          r.className = 'if-row'; r.style.gridTemplateColumns = '1fr 1fr 30px';
-          setHTML(r, html`<input class="input" placeholder="Port on ${A.hostname}" aria-label="Port on ${A.hostname}" value="${p ? p.a : ''}" /><input class="input" placeholder="Port on ${B.hostname}" aria-label="Port on ${B.hostname}" value="${p ? p.b : ''}" /><button type="button" class="btn sm ghost icon" aria-label="Remove link">${icon('x')}</button>`);
+          r.className = 'if-row wire';
+          setHTML(r, html`<input class="input" placeholder="Port" aria-label="Port on ${A.hostname}" value="${p ? p.a : ''}" /><input class="input" placeholder="Port" aria-label="Port on ${B.hostname}" value="${p ? p.b : ''}" />
+            <select class="select sm" aria-label="Connection type">${linkTypeOptions(p ? p.type : '')}</select>
+            <button type="button" class="btn sm ghost icon" aria-label="Remove cable">${icon('x')}</button>`);
           $('button', r).addEventListener('click', () => r.remove());
           rows.appendChild(r);
           return r;
         };
         (pairs.length ? pairs : [null]).forEach(add);
         $('#w-add', dlg).addEventListener('click', () => $('input', add()).focus());
-        $('[data-ok]', dlg).addEventListener('click', () => close($$('.if-row', rows).map((r) => { const i = $$('input', r); return { a: i[0].value.trim(), b: i[1].value.trim() }; }).filter((p) => p.a || p.b)));
+        $('[data-ok]', dlg).addEventListener('click', () => close($$('.if-row', rows).map((r) => { const i = $$('input', r); return { a: i[0].value.trim(), b: i[1].value.trim(), type: $('select', r).value }; }).filter((p) => p.a || p.b || p.type)));
       }
     });
     m.done.then((list) => {
       if (!list) return;
-      commit('Ports between ' + A.hostname + ' and ' + B.hostname, () => {
+      commit('Connection between ' + A.hostname + ' and ' + B.hostname, () => {
         const hb = C.lower(B.hostname), ha = C.lower(A.hostname);
         const newA = C.clone(A), newB = C.clone(B);
-        newA.interfaces = newA.interfaces.filter((e) => C.lower(e.peer) !== hb).concat(list.filter((p) => p.a).map((p) => ({ name: p.a, peer: B.hostname, peerInterface: p.b })));
-        newB.interfaces = newB.interfaces.filter((e) => C.lower(e.peer) !== ha).concat(list.filter((p) => p.b).map((p) => ({ name: p.b, peer: A.hostname, peerInterface: p.a })));
+        newA.interfaces = (newA.interfaces || []).filter((e) => C.lower(e.peer) !== hb);
+        newB.interfaces = (newB.interfaces || []).filter((e) => C.lower(e.peer) !== ha);
+        const freeName = (dev) => { const used = new Set(dev.interfaces.map((e) => C.lower(e.name))); let n = 'uplink', k = 1; while (used.has(n)) n = 'uplink-' + ++k; return n; };
+        for (const p of list) {
+          if (!p.a && !p.b) { if (down === 'a') p.a = freeName(newA); else p.b = freeName(newB); }
+          const t = p.type ? { type: p.type } : {};
+          if (p.a) newA.interfaces.push(Object.assign({ name: p.a, peer: B.hostname, peerInterface: p.b }, t));
+          if (p.b) newB.interfaces.push(Object.assign({ name: p.b, peer: A.hostname, peerInterface: p.a }, t));
+        }
+        newA.interfaces = C.normalizeInterfaces(newA.interfaces); newB.interfaces = C.normalizeInterfaces(newB.interfaces);
         S.assets = S.assets.map((x) => (x.id === A.id ? newA : x.id === B.id ? newB : x));
-      }, { layout: false });
+      }); // the map is rebuilt: the cable's labels, colour and any port-only links follow the change
     });
   }
 
@@ -9986,7 +10034,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const hp = l.kind !== 'extra' && l.kind !== 'iface' && (G.podOf.get(l.b) || G.podOf.get(l.a));
         if (hp && (hp.host === l.a || hp.host === l.b)) { l.pod = hp; (hp.links = hp.links || []).push(l); }
       }
-      for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; }
+      for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; l.types = li.types; }
       // Redundant uplinks arriving at the same row each get their own lane, so two of them never run on one line
       const rows = new Map();
       for (const l of G.links) {
@@ -10085,6 +10133,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     G.netFrames = () => (G.nets || []).map((net) => netFrame(net, true)).filter(Boolean);
     G.drawNow = () => draw(performance.now()); // for tests: one frame, timed by the caller
     // for tests: every drawn cable, its shape and how many devices it runs through
+    // test hook: each drawn cable's path in map coordinates, and what the pointer would pick at a point
+    G.cablePaths = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { sig: l.sig, a: G.nodes.get(l.a).asset.hostname, b: G.nodes.get(l.b).asset.hostname, types: l.types || [], pts: g.type === 'p' ? g.pts : [pointAt(g, 0), pointAt(g, 0.5), pointAt(g, 1)], own: g.type === 'p' ? g.hit || g.pts : null }; });
+    G.hoverSig = () => (G.hoverLink ? G.hoverLink.sig : null);
     G.cableReport = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { a: l.a, b: l.b, kind: l.kind, type: g.type, routed: !!g.routed, through: g.type === 'p' ? throughNodes(g.pts, [l.a, l.b]) : 0, cross: !!(G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)) }; });
     function netFrame(net, target) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -10302,6 +10353,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       return treeGeom(l) || curveGeom(l);
     }
+    // connection types: colour (a --cat-N slot) and dash; plain copper keeps the normal cable look
+    const LINK_STYLE = {
+      copper: { c: null, w: 1.6 }, fiber: { c: 2, w: 2 }, dac: { c: 7, w: 2 }, wireless: { c: 1, w: 1.8, dash: [2, 5] },
+      stack: { c: 4, w: 3 }, vpn: { c: 8, w: 1.8, dash: [8, 4, 2, 4] }, wan: { c: 6, w: 2.2 }, serial: { c: 0, w: 1.4, dash: [2, 3] }
+    };
+    const linkStyle = (t) => (t && LINK_STYLE[t]) || null;
     function curveGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
       const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
@@ -10448,13 +10505,16 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const w = toWorld(sx, sy);
       const tol = 7 / G.view.k;
       let best = null, bestD = tol;
+      const onLine = []; // tree cables under the pointer: [link, distance, distance to its own leg]
+      const near = (pts) => { let d = Infinity; for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(w.x, w.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y)); return d; };
       for (const l of G.links) {
         if (inPod(l) || quiet(l)) continue;
         const g = linkGeom(l);
         if (g.type === 'p') {
-          // shared trunk and bus belong to no single cable: only a cable's own last leg picks it
-          const pts = g.hit || g.pts;
-          for (let i = 1; i < pts.length; i++) { const d = segDist(w.x, w.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y); if (d < bestD) { bestD = d; best = l; } }
+          // anywhere along the cable picks it; where siblings share a trunk or bus, the one whose own leg
+          // (the drop to its device) is nearest the pointer wins, so moving along a bus walks through them
+          const d = near(g.pts);
+          if (d < tol) onLine.push([l, d, g.hit ? near(g.hit) : d]);
           continue;
         }
         let prev = pointAt(g, 0);
@@ -10463,6 +10523,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           const d = segDist(w.x, w.y, prev.x, prev.y, pt.x, pt.y);
           if (d < bestD) { bestD = d; best = l; }
           prev = pt;
+        }
+      }
+      if (onLine.length) {
+        const top = Math.min(...onLine.map((x) => x[1]));
+        if (top < bestD) {
+          const slack = 1.5 / G.view.k;
+          best = onLine.filter((x) => x[1] <= top + slack).sort((x, y) => x[2] - y[2])[0][0];
         }
       }
       return best;
@@ -10673,14 +10740,25 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         c.beginPath();
         if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l));
         else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
-        c.lineWidth = (hover || onPath ? 2.6 : 1.6) / Math.min(1, G.view.k) * Math.min(1, G.view.k);
-        c.strokeStyle = hover || onPath ? col.accent : l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : l.kind === 'iface' ? col.text3 : col.border;
-        c.setLineDash(l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
+        const ls = linkStyle(l.types && l.types[0]);
+        // a tree cable shares its trunk and bus with its siblings: only its own drop shows its type
+        const ownLeg = ls && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
+        const typed = ls && !ownLeg;
+        c.lineWidth = (hover || onPath ? 2.6 : typed ? ls.w : 1.6);
+        c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cat[ls.c] : l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : l.kind === 'iface' ? col.text3 : col.border;
+        c.setLineDash(typed && ls.dash ? ls.dash : l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
         c.stroke();
+        if (ownLeg) {
+          c.beginPath(); tracePoly(c, ownLeg, 10, null);
+          c.lineWidth = ls.w; c.strokeStyle = ls.c != null ? col.cat[ls.c] : col.border; c.setLineDash(ls.dash || []);
+          c.stroke();
+        }
         c.setLineDash([]);
         // port labels near each end
-        if ((l.ifA.length || l.ifB.length) && !dim && (G.view.k > 0.85 || hover || onPath) && prefs.mapLabels) {
+        const typeTxt = (l.types || []).map((t) => (C.getLinkType(t) || {}).label).filter(Boolean).join(' + ');
+        if ((l.ifA.length || l.ifB.length || typeTxt) && !dim && (G.view.k > 0.85 || hover || onPath) && prefs.mapLabels) {
           c.font = '10px ' + mono;
+          const named = (list) => list.filter((e) => !/^uplink(-\d+)?$/i.test(e.name) || e.peerInterface); // "uplink" stands in for an unknown port
           const lab = (list, t) => {
             if (!list.length) return;
             const txt = list.length > 1 ? list[0].name + ' +' + (list.length - 1) : list[0].name;
@@ -10698,7 +10776,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             const name = (list) => (list.length ? list[0].name + (list.length > 1 ? ' +' + (list.length - 1) : '') : '');
             const own = g.routed ? g.pts.slice(1).reduce((best, p, i) => { const q = g.pts[i]; const len = Math.abs(p.x - q.x) + Math.abs(p.y - q.y); return len > best.len ? { len, seg: [q, p] } : best; }, { len: -1, seg: g.pts.slice(-2) }).seg : g.hit || g.pts.slice(-2);
             const mid = { x: (own[0].x + own[own.length - 1].x) / 2, y: (own[0].y + own[own.length - 1].y) / 2 };
-            const txt = [name(topIf) || '?', name(botIf) || '?'].join(' ↔ ');
+            const ports = named(topIf).length || named(botIf).length ? [name(topIf) || '?', name(botIf) || '?'].join(' ↔ ') : '';
+            const txt = [ports, typeTxt].filter(Boolean).join(' · ');
             const w = c.measureText(txt).width + 8;
             roundRect(c, mid.x - w / 2, mid.y - 8, w, 16, 4);
             c.fillStyle = col.surface; c.fill();
@@ -10707,8 +10786,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             c.textAlign = 'left'; c.textBaseline = 'alphabetic';
           } else {
             const aIsTop = g.type === 'c' ? G.nodes.get(l.a).y <= G.nodes.get(l.b).y : true;
-            lab(l.ifA, aIsTop ? 0.22 : 0.78);
-            lab(l.ifB, aIsTop ? 0.78 : 0.22);
+            lab(named(l.ifA), aIsTop ? 0.22 : 0.78);
+            lab(named(l.ifB), aIsTop ? 0.78 : 0.22);
+            if (typeTxt) lab([{ name: typeTxt }], 0.5);
           }
         }
         // traffic
@@ -10923,7 +11003,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (n !== G.hoverNode || l !== G.hoverLink) {
         G.hoverNode = n; G.hoverLink = l;
         canvas.classList.toggle('pointer', !!(n || l));
-        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? 'Edit ports: ' + G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname : '';
+        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname + ((l.types || []).length ? ' · ' + l.types.map((t) => C.getLinkType(t).label).join(' + ') : '') + ' · click to edit the connection' : '';
         G.dirty = true; kick();
       }
     });
@@ -11037,7 +11117,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'var(--cat-' + ls.c + ')' : 'var(--text-3)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 

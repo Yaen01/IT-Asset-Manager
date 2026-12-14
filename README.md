@@ -194,11 +194,38 @@ anything unrecognised can be matched by hand or added to notes during import.
 | Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
 | Network | `OT` | The network the device belongs to (one name). Empty: the network of the device it uplinks to. See *Networks* below |
 | Notes | | Free text |
-| Interfaces | `ge-0/0/1>FW-HQ-01:port2` | `port>peer-host:peer-port`, several separated by `;` |
+| Interfaces | `ge-0/0/1>FW-HQ-01:port2 [fiber]` | `port>peer-host:peer-port`, several separated by `;`; an optional connection type in brackets at the end (see below) |
 | Ports | `48` | Number of ports on a switch, router or firewall |
 | Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
+
+### Connection types
+
+The type of a cable goes in the **Interfaces** cell, in brackets after the entry.
+No new column is needed, and files without types read exactly as before:
+
+```csv
+Hostname,Primary Uplink,Interfaces
+SW-HQ-F1-01,SW-HQ-CORE-01,xe-0/1/0>SW-HQ-CORE-01:xe-0/0/1 [fiber]
+WAP-HQ-F1-01,SW-HQ-F1-01,eth0>SW-HQ-F1-01:ge-0/0/12 [copper]
+```
+
+| Type | Also accepted in brackets | On the map |
+| --- | --- | --- |
+| `copper` | ethernet, cat6, utp, rj45 | the normal cable line |
+| `fiber` | fibre, optical, sfp, smf, mmf, om4, os2 | orange |
+| `dac` | twinax, direct attach, aoc | purple |
+| `wireless` | wifi, wlan, radio, ptp, mesh | blue, dotted |
+| `stack` | stacking, ha, cluster, mlag, vpc | amber, thick |
+| `vpn` | tunnel, ipsec, gre, wireguard, sd-wan | magenta, dash-dot |
+| `wan` | isp, internet, mpls, circuit, lte, 5g | green |
+| `serial` | console, rs232, usb | grey, dotted |
+
+Anything else in brackets is left as part of the port name. On the map, click
+any cable to set its ports and type (ports are optional: a cable with only a
+type is recorded as `uplink` on the downstream device). The type is shown on
+the cable, in the legend and on the details panel's Connections tab.
 
 ### Networks (map frames)
 

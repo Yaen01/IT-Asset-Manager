@@ -3,7 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
-## 2.38.000 (2026-12-14)
+## 2.39.000 (2026-12-14)
+
+- **Connection types.** Each cable can be Copper, Fibre, DAC / twinax, Wireless, Stack / HA,
+  VPN / tunnel, WAN / ISP or Serial / console. The CSV columns do not change: the type is
+  written in brackets at the end of an entry in the existing Interfaces cell
+  (`xe-0/1/0>SW-CORE:xe-0/0/1 [fiber]`), common words are understood (`fibre`, `cat6`, `wifi`,
+  `ipsec`, `mpls`…), and files without types read exactly as before. In the JSON an interface
+  gains a `type` key only when one is set.
+- On the map each typed cable has its own colour and line style on its own leg (shared trunks
+  and buses stay neutral), a label with its type, and an entry in the legend. The details
+  panel's Connections tab and interface table show it, and the asset form's interface rows
+  have a type picker.
+- **Cables are clickable along their whole length again.** Before, a tree cable only
+  responded on its short last drop into the device; now any point on it highlights a cable,
+  and on a shared bus the one whose drop is nearest the pointer is picked, so moving along a
+  bus walks through the cables. Clicking opens the **Connection** editor: one row per cable
+  with both ports (optional) and its type. Saving redraws the map at once (port labels set
+  there used to appear only after the next re-layout).
+
 
 A density and noise pass over the whole interface: more on screen, less repeated ink.
 
