@@ -247,6 +247,17 @@ PLC-L1-01,SW-OT-CORE-01,
   switch and the PLC are in *OT*).
 - Give a device another network than its uplink's and its uplink is drawn as
   a cable between the two networks.
+- Cables between two networks are drawn as **one bundle** with a count
+  (*28 links*, with the type when they all share one), routed through the gaps
+  between frames, never across another network. Bundles leaving the same
+  network share a trunk that branches, so a hub (HQ with a cable to every branch)
+  fans out instead of criss-crossing. Hover a bundle for its networks, click it
+  to list its cables (click one to edit it); a selected device's own cables are
+  drawn one by one.
+- A **mesh of additional uplinks** (leaf-spine, dual-homed access switches)
+  is shown when you select or hover one of its devices, with a *+N* badge
+  meanwhile; a few extra uplinks are always drawn. *Display* lets you show them
+  always or only on selection.
 - With no networks set the map looks as it always has.
 - The inventory has a *Network* column and filter, bulk edit can set it, and
   search takes `network:OT`.
@@ -295,6 +306,10 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 - A teammate's save is picked up within seconds when you have no edits.
 - If the change log file is damaged, the app never overwrites it and warns
   you instead.
+- A data file with a bad entry still opens: entries that are not asset records
+  are skipped, an asset with no hostname is named after its asset tag, serial
+  or IP (or `UNNAMED-1`…), and a repeated id gets a suffix. The load message
+  lists every repair so nothing changes silently.
 - A `backups/` folder keeps one snapshot per file per day (30 days). It is
   git-ignored.
 

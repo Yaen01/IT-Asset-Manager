@@ -1632,7 +1632,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.39.000';
+  const VERSION = '2.40.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1843,11 +1843,12 @@
     const out = [];
     for (const e of list) {
       if (!e || typeof e !== 'object') continue;
-      const name = str(e.name).trim();
+      const clean = (v) => str(v).replace(/[;\r\n]+/g, ' ').trim(); // ";" and line breaks separate entries in the text form
+      const name = clean(e.name);
       if (!name) continue;
-      const peer = str(e.peer).trim();
+      const peer = clean(e.peer);
       const type = linkTypeKey(e.type);
-      const entry = { name, peer, peerInterface: peer ? str(e.peerInterface).trim() : '' };
+      const entry = { name, peer, peerInterface: peer ? clean(e.peerInterface) : '' };
       if (type) entry.type = type; // only written when set, so files without types are unchanged
       out.push(entry);
     }
@@ -1927,20 +1928,36 @@
     }
     if (Array.isArray(parsed)) parsed = { assets: parsed };
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.assets)) throw new Error('It has no "assets" list.');
-    const seen = new Set(), warnings = [], hosts = new Map();
+    // One damaged entry must not lock you out of the rest: repair what can be repaired, say so, and
+    // refuse only a list with nothing usable in it. A repaired file is written back on the next save.
+    const seen = new Set(), warnings = [], hosts = new Map(), kept = [];
     parsed.assets.forEach((a, i) => {
       const where = 'Asset #' + (i + 1);
-      if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error(where + ' is not an object.');
-      if (!str(a.hostname).trim()) throw new Error(where + ' has no "hostname".');
+      if (!a || typeof a !== 'object' || Array.isArray(a)) { warnings.push(where + ' in the file is not an asset record and was left out.'); return; }
+      if (!str(a.hostname).trim()) {
+        const base = str(a.assetTag || a.serial || a.ip).trim().split(/[;,\s]/)[0];
+        let name = base || 'UNNAMED-' + (i + 1), k = 2;
+        while (hosts.has(lower(name)) || parsed.assets.some((o) => o && o !== a && lower(o.hostname) === lower(name))) name = (base || 'UNNAMED-' + (i + 1)) + '-' + k++;
+        warnings.push(where + ' had no hostname; it is now called ' + name + '.');
+        a.hostname = name;
+      }
+      if (typeof a.hostname !== 'string') a.hostname = str(a.hostname);
       if (!str(a.id)) a.id = 'ast-' + Date.now().toString(36) + '-' + i;
       a.id = str(a.id);
-      const key = a.id.toLowerCase();
-      if (seen.has(key)) throw new Error(where + ' (' + a.hostname + ') repeats the id "' + a.id + '".');
-      seen.add(key);
+      if (seen.has(a.id.toLowerCase())) {
+        const old = a.id; let n = 2;
+        while (seen.has((old + '-' + n).toLowerCase())) n++;
+        a.id = old + '-' + n;
+        warnings.push(where + ' (' + str(a.hostname).trim() + ') repeated the id "' + old + '"; it now has the id "' + a.id + '".');
+      }
+      seen.add(a.id.toLowerCase());
       const h = lower(a.hostname);
       if (hosts.has(h)) warnings.push('Hostname "' + str(a.hostname).trim() + '" appears more than once.');
       hosts.set(h, true);
+      kept.push(a);
     });
+    if (parsed.assets.length && !kept.length) throw new Error('None of its ' + parsed.assets.length + ' entries is an asset record.');
+    parsed.assets = kept;
     const extra = {};
     for (const k of Object.keys(parsed)) if (!KNOWN_DOC_KEYS.includes(k)) extra[k] = parsed[k];
     return {
@@ -2759,6 +2776,7 @@
     if (text === null || text === undefined || text === '') return { assetFile: DATA_FILE, entries: [] };
     const log = JSON.parse(str(text).replace(/^﻿/, ''));
     if (!log || typeof log !== 'object' || !Array.isArray(log.entries)) return { assetFile: DATA_FILE, entries: [] };
+    log.entries = log.entries.filter((e) => e && typeof e === 'object' && !Array.isArray(e)); // damaged entries are skipped, not fatal
     return log;
   }
 
@@ -3404,9 +3422,9 @@
     for (const k of Array.from(affected)) if (!g.reach.has(k)) affected.delete(k);
     const get = (k) => g.idx.get(k);
     const byName = (x, y) => naturalCompare(x.hostname, y.hostname);
-    const down = Array.from(affected).filter((k) => !reach.has(k)).map(get).sort(byName);
-    const degraded = Array.from(affected).filter((k) => reach.has(k)).map(get).sort(byName);
-    const failedList = Array.from(failed).map(get).sort(byName);
+    const down = Array.from(affected).filter((k) => !reach.has(k)).map(get).filter(Boolean).sort(byName);
+    const degraded = Array.from(affected).filter((k) => reach.has(k)).map(get).filter(Boolean).sort(byName);
+    const failedList = Array.from(failed).map(get).filter(Boolean).sort(byName);
     const people = new Map();
     for (const a of failedList.concat(down)) {
       const who = str(a.assignedTo).trim();
@@ -3418,14 +3436,50 @@
     return { failed: failedList, down, degraded, people: Array.from(people.values()).sort((x, y) => naturalCompare(x.name, y.name)),
       sites, vms: down.filter((a) => getCategory(a.category).virtual).length };
   }
-  // Every device whose failure alone takes something down, worst first
+  // Every device whose failure alone takes something down, worst first.
+  // What goes down when D fails is exactly what D dominates (every path from the top passes through D),
+  // so one dominator tree (Cooper-Harvey-Kennedy) answers it for all devices at once: linear-ish, not a
+  // full walk of the network per device (20,000 assets went from ~30 s to well under a second).
   function singlePointsOfFailure(assets) {
     const g = uplinkGraph(assets);
+    const keys = Array.from(g.ups.keys());
+    const ROOT = '\u0000root';
+    const succ = (k) => (k === ROOT ? keys.filter((x) => !g.ups.get(x).size) : Array.from(g.downs.get(k) || []));
+    // reverse postorder from the virtual root (iterative DFS)
+    const order = [], num = new Map(), seen = new Set([ROOT]), stack = [[ROOT, succ(ROOT), 0]];
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      if (top[2] < top[1].length) { const n = top[1][top[2]++]; if (!seen.has(n)) { seen.add(n); stack.push([n, succ(n), 0]); } }
+      else { stack.pop(); num.set(top[0], order.length); order.push(top[0]); }
+    }
+    const rpo = order.slice().reverse();
+    const preds = (k) => { const p = []; const u = g.ups.get(k); if (!u.size) p.push(ROOT); for (const x of u) if (num.has(x)) p.push(x); return p; };
+    const idom = new Map([[ROOT, ROOT]]);
+    const meet = (a, b) => { while (a !== b) { while (num.get(a) < num.get(b)) a = idom.get(a); while (num.get(b) < num.get(a)) b = idom.get(b); } return a; };
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const k of rpo) {
+        if (k === ROOT) continue;
+        let d = null;
+        for (const p of preds(k)) if (idom.has(p)) d = d === null ? p : meet(p, d);
+        if (d !== null && idom.get(k) !== d) { idom.set(k, d); changed = true; }
+      }
+    }
+    // dominator-tree children, then each device's dominated set (its subtree)
+    const kids = new Map();
+    for (const [k, d] of idom) if (k !== ROOT) { if (!kids.has(d)) kids.set(d, []); kids.get(d).push(k); }
+    const under = (k) => { const out = [], st = (kids.get(k) || []).slice(); while (st.length) { const x = st.pop(); out.push(x); for (const c of kids.get(x) || []) st.push(c); } return out; };
+    const walk = (k) => { const s = new Set(), st = [k]; while (st.length) { const x = st.pop(); for (const d of g.downs.get(x) || []) if (d !== k && !s.has(d) && num.has(d)) { s.add(d); st.push(d); } } return s; };
     const out = [];
     for (const a of assets) {
-      if (!(g.downs.get(lower(a.id)) || new Set()).size) continue;
-      const r = outageImpact(assets, [a.id], g);
-      if (r.down.length) out.push({ asset: a, down: r.down.length, degraded: r.degraded.length, people: r.people.length, vms: r.vms });
+      const k = lower(a.id);
+      if (!num.has(k) || !(kids.get(k) || []).length) continue;
+      const down = under(k).map((x) => g.idx.get(x)).filter(Boolean);
+      if (!down.length) continue;
+      const affected = walk(k);
+      const people = new Set();
+      for (const x of [a].concat(down)) { const who = lower(x.assignedTo); if (who) people.add(who); }
+      out.push({ asset: a, down: down.length, degraded: affected.size - down.length, people: people.size, vms: down.filter((x) => getCategory(x.category).virtual).length });
     }
     return out.sort((x, y) => y.down - x.down || y.people - x.people || naturalCompare(x.asset.hostname, y.asset.hostname));
   }
@@ -4808,6 +4862,9 @@
     return d;
   }
 
+  // Lookup tables keyed by values that come from files: without a prototype, "constructor", "__proto__" or
+  // "toString" in a type, status or report field is simply unknown instead of finding Object's built-ins.
+  for (const t of [FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, CLASSIFICATION_LEVELS, FIELD_BY_KEY, HANDOVER_KINDS, REPORTS, SERVICE_TYPES, CAL_KINDS, LICENSE_LABELS, DEFAULT_RACK_HEIGHT, TYPICAL_POWER_W]) Object.setPrototypeOf(t, null);
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
@@ -4937,6 +4994,7 @@
     power: 'M13 2L3 14h9l-1 8 10-12h-9z',
     other: 'M12 2l9 5v10l-9 5-9-5V7zM12 22V12M21 7l-9 5-9-5'
   };
+  Object.setPrototypeOf(ICONS, null); // keyed by asset types from files: "constructor" must not find Object's
   const typeIconName = (cat) => (cat === 'printer' ? 'printer_t' : ICONS[cat] ? cat : 'other');
 
   /* ---------------------------------------------------------------------
@@ -9200,7 +9258,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const plan = plans[mode];
     commit('Import ' + file.name + ' (' + mode + ')', () => {
       S.assets = plan.assets;
-      if (mode === 'replace' && fileClass && C.CLASSIFICATION_LEVELS.hasOwnProperty(fileClass)) { S.doc.classification = fileClass; applyClassification(); }
+      if (mode === 'replace' && fileClass && Object.prototype.hasOwnProperty.call(C.CLASSIFICATION_LEVELS, fileClass)) { S.doc.classification = fileClass; applyClassification(); }
       inv.selection.clear();
     }, { context: 'Import (' + mode + '): ' + file.name, snap: true, toast: 'Imported ' + file.name + ': ' + plan.added + ' new, ' + plan.updated + ' updated' + (plan.removed ? ', ' + plan.removed + ' removed' : '') + '. Save to keep it.' });
     Map_.fitSoon();
@@ -9296,7 +9354,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       <p class="faint" style="font-size:12px;text-align:center;margin-top:10px">${plural(entries.length, 'entry', 'entries')}${entries.length !== S.log.entries.length ? ' of ' + S.log.entries.length : ''} · the log keeps the newest ${fmtNum(C.LOG_CAP)}</p>`);
   }
 
-  const ACTION_TONE = { add: 'tone-good', update: 'tone-accent', delete: 'tone-critical', classification: 'tone-info' };
+  const ACTION_TONE = Object.assign(Object.create(null), { add: 'tone-good', update: 'tone-accent', delete: 'tone-critical', classification: 'tone-info' });
   function logEntryRow(e) {
     const d = C.describeLogEntry(e);
     const exists = e.id && findAsset(e.id);
@@ -9596,11 +9654,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     }
     const G = {
       nodes: new Map(), links: [], zones: [], view: { x: 0, y: 0, k: 1 },
-      selected: null, hoverNode: null, hoverLink: null, path: null, query: '', matches: null,
+      selected: null, hoverNode: null, hoverLink: null, hoverBundle: null, path: null, query: '', matches: null,
       filter: 'all', dirty: true, raf: 0, visible: false, w: 0, h: 0, dpr: 1, fitted: false,
       drag: null, pointers: new Map(), pinch: null, longPress: 0, packets: 0, colors: null, built: false
     };
-    const icons = {};
+    const icons = Object.create(null);
     const path2d = (name) => icons[name] || (icons[name] = new Path2D(ICONS[name] || ICONS.other));
 
     function readColors() {
@@ -9805,7 +9863,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const ips = g.keys.map((k) => C.ipList(byId.get(k).ip)[0]).filter((x) => x && C.isValidIPv4(x));
         const label = g.name || 'No network tag', sub = [commonCidr(ips), plural(g.keys.length, 'device')].filter(Boolean).join(' · ');
         const font = getComputedStyle(document.body).fontFamily;
-        ctx.font = '600 12px ' + font; let w = ctx.measureText(g.name ? label : 'No network').width;
+        // a long name is cut short in the title, so it must not widen the frame (a 3,000-character name made a
+        // frame thousands of pixels wide, zoomed the whole map out and slowed cable routing to seconds)
+        ctx.font = '600 12px ' + font; let w = Math.min(240, ctx.measureText(g.name ? label : 'No network').width);
         ctx.font = '12px ' + font; w += ctx.measureText(' · ' + sub).width;
         return { label, sub, minW: Math.ceil(w + 30 + 16) };
       }
@@ -10035,6 +10095,37 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (hp && (hp.host === l.a || hp.host === l.b)) { l.pod = hp; (hp.links = hp.links || []).push(l); }
       }
       for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; l.types = li.types; }
+      // Several cables between the same two networks are drawn as one bundle with a count (the cables of a
+      // selected or hovered device are still drawn one by one). Many crossing cables between frames are the
+      // main source of a tangled map when the Network field does not follow the uplink tree.
+      {
+        const extra = G.links.filter((l) => (l.kind === 'extra' || l.kind === 'iface') && !l.pod).length;
+        G.manyExtras = extra > 12 && extra > 0.15 * (G.links.length - extra);
+      }
+      G.bundles = [];
+      if (mode !== 'location' && G.netOf && G.netOf.size) {
+        const byPair = new Map();
+        for (const l of G.links) {
+          l.bundle = null;
+          if (l.pod) continue;
+          const na = G.netOf.get(l.a), nb = G.netOf.get(l.b);
+          if (na === undefined || nb === undefined || na === nb) continue;
+          const key = Math.min(na, nb) + '|' + Math.max(na, nb);
+          if (!byPair.has(key)) byPair.set(key, { a: Math.min(na, nb), b: Math.max(na, nb), links: [] });
+          byPair.get(key).links.push(l);
+        }
+        // a network wired to many others (a hub site, a core) fans out: even its single cables take the shared trunks
+        const peers = new Map();
+        for (const b of byPair.values()) for (const n of [b.a, b.b]) peers.set(n, (peers.get(n) || 0) + 1);
+        for (const b of byPair.values()) {
+          if (b.links.length < BUNDLE_MIN && !(peers.get(b.a) >= 3 || peers.get(b.b) >= 3)) continue;
+          const t = b.links.map((l) => (l.types || [])[0] || '');
+          b.type = t.every((x) => x && x === t[0]) ? t[0] : '';
+          b.sig = 'bundle:' + b.a + '|' + b.b;
+          for (const l of b.links) l.bundle = b;
+          G.bundles.push(b);
+        }
+      } else for (const l of G.links) l.bundle = null;
       // Redundant uplinks arriving at the same row each get their own lane, so two of them never run on one line
       const rows = new Map();
       for (const l of G.links) {
@@ -10163,8 +10254,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const BUS = 26, LANE = 16, OFF = 18;
     // Every connection is drawn. Optionally (Display menu) redundant uplinks and port links are tucked away
     // behind a "+N links" badge until one of their ends is selected or hovered.
-    const quiet = (l) => (l.kind === 'extra' || l.kind === 'iface') && prefs.mapExtrasOnSelect && !(G.path && G.path.links.has(l.sig))
-      && l.a !== G.selected && l.b !== G.selected && !(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
+    const BUNDLE_MIN = 2;
+    const focused = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected || !!(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
+    // Additional uplinks and port links: drawn always, only for the selected device, or (the default) decided by
+    // the map: a mesh (leaf-spine, dual-homed access, a VPN to every branch) is shown on selection, a few are drawn.
+    const extrasOnSelect = () => prefs.mapExtrasOnSelect === true || (prefs.mapExtrasOnSelect !== 'always' && !!G.manyExtras);
+    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !focused(l);
+    const quiet = (l) => quietExtra(l) || (!!l.bundle && !focused(l));
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
     // VM frames, so a cable never runs through a device. Routes are cached until a device moves.
@@ -10195,7 +10291,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (G.moving) return NO_ROUTES;
       // checked once per frame: building the key walks every device, and this is asked once per cable
       if (routeCache.frame === G.frame && routeCache.frame !== undefined) return routeCache.map;
-      const drawn = G.links.filter((l) => !inPod(l) && !quiet(l));
+      // bundled cables are never routed: shown one by one (on selection) they keep their simple tree shape, so
+      // selecting a device does not re-route the whole map
+      const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && !l.bundle);
       let key = drawn.length + '|';
       for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
       if (key === routeCache.key) { routeCache.frame = G.frame; return routeCache.map; }
@@ -10345,6 +10443,124 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       G.routeMs = performance.now() - t0;
       return map;
+    }
+    // Bundles are routed on a coarse grid in which every network frame is an obstacle: they find the gaps
+    // between frames, leave and enter on whichever side suits, and bundles leaving the same network share
+    // their way out (a trunk that branches) while bundles of different networks keep apart.
+    let bundleCache = { key: null, map: new Map() };
+    function bundleGeoms() {
+      const frames = (G.nets || []).map((n) => netFrame(n));
+      const bundles = G.bundles || [];
+      if (!bundles.length) return bundleCache.map.size ? (bundleCache = { key: null, map: new Map() }).map : bundleCache.map;
+      // while things move, a direct line; the route is worked out once they stop
+      const settledKey = G.moving ? null : bundles.map((b) => b.sig).join() + '|' + frames.map((f) => f ? Math.round(f.x) + ',' + Math.round(f.y) + ',' + Math.round(f.w) + ',' + Math.round(f.h) : '-').join(';');
+      if (settledKey && bundleCache.key === settledKey) return bundleCache.map;
+      const map = new Map();
+      const centre = (f) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
+      if (!settledKey) {
+        for (const b of bundles) { const A = frames[b.a], B = frames[b.b]; if (A && B) { const p = centre(A), q = centre(B); map.set(b, [p, q]); } }
+        return map;
+      }
+      let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
+      for (const f of frames) if (f) { X0 = Math.min(X0, f.x); Y0 = Math.min(Y0, f.y); X1 = Math.max(X1, f.x + f.w); Y1 = Math.max(Y1, f.y + f.h); }
+      X0 -= 120; Y0 -= 120; X1 += 120; Y1 += 120;
+      const CELL = Math.max(16, Math.ceil(Math.sqrt((X1 - X0) * (Y1 - Y0) / 160000)));
+      const W = Math.ceil((X1 - X0) / CELL) + 1, H = Math.ceil((Y1 - Y0) / CELL) + 1;
+      const owner = new Int16Array(W * H).fill(-1); // frame index covering the cell
+      const near = new Uint8Array(W * H); // cell next to a frame: allowed, but a little dearer (keeps a margin)
+      frames.forEach((f, k) => {
+        if (!f) return;
+        const i0 = Math.floor((f.x - X0) / CELL), i1 = Math.floor((f.x + f.w - X0) / CELL), j0 = Math.floor((f.y - Y0) / CELL), j1 = Math.floor((f.y + f.h - Y0) / CELL);
+        for (let j = Math.max(0, j0 - 1); j <= Math.min(H - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(W - 1, i1 + 1); i++) {
+          if (i >= i0 && i <= i1 && j >= j0 && j <= j1) owner[j * W + i] = k; else near[j * W + i] = 1;
+        }
+      });
+      const used = new Map(); // cell -> Set of source frames whose bundles pass there
+      const cx = (i) => X0 + i * CELL + CELL / 2, cy = (j) => Y0 + j * CELL + CELL / 2;
+      const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+      const cost = new Float64Array(W * H * 4), from = new Int32Array(W * H * 4), seen = new Uint8Array(W * H * 4);
+      // biggest bundles first: they get the straightest way
+      const order = bundles.slice().sort((x, y) => y.links.length - x.links.length);
+      for (const b of order) {
+        const A = frames[b.a], B = frames[b.b];
+        if (!A || !B) continue;
+        // the source is the frame higher up (a bundle reads top-down, like the uplinks it carries)
+        const [ia, ib] = centre(A).y <= centre(B).y ? [b.a, b.b] : [b.b, b.a];
+        const FA = frames[ia], FB = frames[ib];
+        seen.fill(0);
+        const heap = [];
+        const push = (f, st) => { heap.push([f, st]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+        const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+        const gb = { i0: Math.floor((FB.x - X0) / CELL), i1: Math.floor((FB.x + FB.w - X0) / CELL), j0: Math.floor((FB.y - Y0) / CELL), j1: Math.floor((FB.y + FB.h - Y0) / CELL) };
+        const h = (i, j) => Math.max(0, gb.i0 - i, i - gb.i1) + Math.max(0, gb.j0 - j, j - gb.j1);
+        // start: every cell of the source frame (moving inside it is free, so it leaves on its best side)
+        const ai0 = Math.floor((FA.x - X0) / CELL), ai1 = Math.floor((FA.x + FA.w - X0) / CELL), aj0 = Math.floor((FA.y - Y0) / CELL), aj1 = Math.floor((FA.y + FA.h - Y0) / CELL);
+        const midI = Math.round((ai0 + ai1) / 2), midJ = Math.round((aj0 + aj1) / 2);
+        for (let j = aj0; j <= aj1; j++) for (let i = ai0; i <= ai1; i++) if (i === ai0 || i === ai1 || j === aj0 || j === aj1) for (let d = 0; d < 4; d++) {
+          const st = (j * W + i) * 4 + d;
+          // a small preference for leaving from the middle of an edge
+          const c0 = 0.02 * (Math.abs(i - midI) + Math.abs(j - midJ));
+          cost[st] = c0; from[st] = -1; seen[st] = 1; push(c0 + h(i, j), st);
+        }
+        let found = -1, pops = 0;
+        while (heap.length && pops++ < 400000) {
+          const [f, st] = pop();
+          const d = st & 3, cell = st >> 2, i = cell % W, j = (cell - i) / W;
+          if (f - h(i, j) > cost[st] + 1e-9) continue;
+          if (owner[cell] === ib) { found = st; break; }
+          for (let nd = 0; nd < 4; nd++) {
+            if (nd === (d + 2) % 4) continue;
+            const ni = i + DX[nd], nj = j + DY[nd];
+            if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+            const nc = nj * W + ni, o = owner[nc];
+            if (o !== -1 && o !== ib && o !== ia) continue; // through another network: never
+            if (o === ia && owner[cell] !== ia) continue; // no going back into the source
+            const u = used.get(nc);
+            let step = o === ia ? 0.01 : 1;
+            if (near[nc] && o === -1) step += 0.6;
+            if (u) step += u.has(ia) ? -0.55 : 2.5; // ride a trunk of the same source; keep apart from others
+            if (nd !== d && owner[cell] !== ia) step += 4; // corners cost: fewer bends
+            const nst = nc * 4 + nd, c = cost[st] + step;
+            if (!seen[nst] || c < cost[nst] - 1e-9) { seen[nst] = 1; cost[nst] = c; from[nst] = st; push(c + h(ni, nj), nst); }
+          }
+        }
+        if (found < 0) { map.set(b, [centre(A), centre(B)]); continue; }
+        // walk back, keeping only the cells outside the two frames, then cut to the corners
+        const cells = [];
+        for (let st = found; st !== -1; st = from[st]) cells.push(st);
+        cells.reverse();
+        const out = cells.filter((st) => owner[st >> 2] === -1);
+        if (!out.length) { map.set(b, [centre(A), centre(B)]); continue; }
+        for (const st of out) { const c = st >> 2; if (!used.has(c)) used.set(c, new Set()); used.get(c).add(ia); }
+        const pt = (st) => { const c = st >> 2, i = c % W; return { x: cx(i), y: cy((c - i) / W) }; };
+        const first = pt(out[0]), last = pt(out[out.length - 1]);
+        // the ends sit on the frame edges, straight out from the first and last cell
+        const onEdge = (p, F) => {
+          const dl = Math.abs(p.x - F.x), dr = Math.abs(p.x - (F.x + F.w)), dt = Math.abs(p.y - F.y), db = Math.abs(p.y - (F.y + F.h));
+          const m = Math.min(dl, dr, dt, db);
+          return m === dt ? { x: p.x, y: F.y } : m === db ? { x: p.x, y: F.y + F.h } : m === dl ? { x: F.x, y: p.y } : { x: F.x + F.w, y: p.y };
+        };
+        const pts = [onEdge(first, FA)];
+        for (const st of out) {
+          const q = pt(st), n = pts.length;
+          if (n >= 2 && ((pts[n - 1].x === q.x && pts[n - 2].x === q.x) || (pts[n - 1].y === q.y && pts[n - 2].y === q.y))) pts[n - 1] = q; else pts.push(q);
+        }
+        const end = onEdge(last, FB);
+        const n = pts.length;
+        if (n >= 2 && ((pts[n - 1].x === end.x && pts[n - 2].x === end.x) || (pts[n - 1].y === end.y && pts[n - 2].y === end.y))) pts[n - 1] = end; else pts.push(end);
+        // the edge points line up with their neighbours, so the ends meet the frames square
+        if (pts.length >= 2) { if (pts[0].y === FA.y || pts[0].y === FA.y + FA.h) pts[0].x = pts[1].x; else pts[0].y = pts[1].y; }
+        if (pts.length >= 2) { const z = pts.length - 1; if (pts[z].y === FB.y || pts[z].y === FB.y + FB.h) pts[z].x = pts[z - 1].x; else pts[z].y = pts[z - 1].y; }
+        map.set(b, pts);
+      }
+      bundleCache = { key: settledKey, map };
+      return map;
+    }
+    function bundleAt(sx, sy) {
+      const w = toWorld(sx, sy), tol = 9 / G.view.k;
+      let best = null, bestD = tol;
+      for (const [b, pts] of bundleGeoms()) for (let i = 1; i < pts.length; i++) { const d = segDist(w.x, w.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y); if (d < bestD) { bestD = d; best = b; } }
+      return best;
     }
     function linkGeom(l) {
       if (S.doc.layoutMode !== 'location') {
@@ -10800,6 +11016,64 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
       }
       c.globalAlpha = 1;
+      // bundles of cables between two networks: one thick line with a count
+      const bgeoms = bundleGeoms();
+      const bstyle = new Map();
+      for (const [b, pts] of bgeoms) {
+        const hover = G.hoverBundle === b;
+        const involved = b.links.some((l) => focused(l));
+        const dim = (G.path || G.matches) && !involved && !hover;
+        const ls = linkStyle(b.type);
+        const wpx = (b.links.length === 1 ? Math.max(1.6, (ls && ls.w) || 1.6) : Math.min(7, 2.5 + Math.log2(b.links.length))) * Math.max(1, 0.55 / G.view.k);
+        const stroke = hover ? col.accent : ls && ls.c != null ? col.cat[ls.c] : col.text3;
+        bstyle.set(b, { hover, dim });
+        c.globalAlpha = dim ? 0.15 : hover ? 1 : 0.75;
+        c.beginPath(); tracePoly(c, pts, 14 * Math.max(1, 0.55 / G.view.k), null);
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        c.lineWidth = (hover ? wpx + 1.5 : wpx);
+        c.strokeStyle = stroke;
+        c.setLineDash(ls && ls.dash ? ls.dash.map((d) => d * 1.6) : []);
+        c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+        for (const q of [pts[0], pts[pts.length - 1]]) { c.beginPath(); c.arc(q.x, q.y, wpx * 0.9, 0, Math.PI * 2); c.fillStyle = stroke; c.fill(); }
+      }
+      // the counts, after all the lines (so no line crosses a label): each on a stretch that is the bundle's own
+      // (not a trunk it shares), nearer its destination, clear of frames and of the other counts
+      const bundleLabels = [];
+      const frameRects = (G.nets || []).map((n) => netFrame(n)).filter(Boolean);
+      const shared = (b, x, y) => { for (const [o, pts] of bgeoms) { if (o === b) continue; for (let i = 1; i < pts.length; i++) if (segDist(x, y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y) < 3) return true; } return false; };
+      for (const [b, pts] of bgeoms) {
+        if (b.links.length === 1) continue; // a single cable needs no count
+        const { hover, dim } = bstyle.get(b);
+        const u = Math.max(1, 1 / G.view.k);
+        let txt = b.links.length + ' links' + (b.type ? ' · ' + C.getLinkType(b.type).label : '');
+        c.font = '600 ' + 11 * u + 'px ' + font;
+        let tw = c.measureText(txt).width + 14 * u;
+        const th = 18 * u;
+        const spots = [];
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], q = pts[i], len = Math.abs(q.x - a.x) + Math.abs(q.y - a.y);
+          for (const t of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+            const x = a.x + (q.x - a.x) * t, y = a.y + (q.y - a.y) * t;
+            spots.push({ x, y, score: len * (0.6 + i / pts.length) - Math.abs(t - 0.5) * len * 0.5 - (shared(b, x, y) ? 1e6 : 0) });
+          }
+        }
+        spots.sort((x, y) => y.score - x.score);
+        const clear = (m) => !bundleLabels.some((r) => Math.abs(r.x - m.x) < (r.w + tw) / 2 + 4 * u && Math.abs(r.y - m.y) < th + 4 * u)
+          && !frameRects.some((f) => m.x + tw / 2 > f.x && m.x - tw / 2 < f.x + f.w && m.y + th / 2 > f.y && m.y - th / 2 < f.y + f.h);
+        let mid = spots.find(clear);
+        if (!mid) { // a narrow gap: just the count, in a small badge
+          txt = String(b.links.length); tw = Math.max(th, c.measureText(txt).width + 10 * u);
+          mid = spots.find(clear) || spots.find((m) => !bundleLabels.some((r) => Math.abs(r.x - m.x) < (r.w + tw) / 2 + 4 * u && Math.abs(r.y - m.y) < th + 4 * u));
+        }
+        if (!mid) continue; // no room for the count here: the tooltip still has it
+        bundleLabels.push({ x: mid.x, y: mid.y, w: tw });
+        c.globalAlpha = dim ? 0.3 : 1;
+        roundRect(c, mid.x - tw / 2, mid.y - th / 2, tw, th, 9 * u);
+        c.fillStyle = col.surface; c.fill(); c.lineWidth = 1.2 * u; c.strokeStyle = hover ? col.accent : col.border; c.stroke();
+        c.fillStyle = hover ? col.accent : col.text2; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, mid.x, mid.y + 0.5 * u);
+        c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      }
+      c.globalAlpha = 1;
       // junction dots on buses and spines, and a small cap where each cable meets a device
       c.globalAlpha = G.path || G.matches ? 0.35 : 1;
       c.fillStyle = col.border;
@@ -10818,7 +11092,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const changed = changedSet();
       const podHost = new Map((G.hostPods || []).map((hp) => [hp.host, hp]));
       const hiddenOf = new Map();
-      for (const l of G.links) if (quiet(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
+      for (const l of G.links) if (quietExtra(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
       const far = k < 0.3; // zoomed far out: the text would be unreadable, draw the boxes only
       for (const n of G.nodes.values()) {
         const a = n.asset, W = n.w, x = n.x - W / 2, y = n.y - NODE_H / 2;
@@ -10904,18 +11178,24 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
       }
       // zoomed out, the frame titles are too small to read: a label of constant on-screen size marks each network
-      if (S.doc.layoutMode !== 'location' && G.view.k < 0.55) for (const net of G.nets || []) {
+      const taken = []; // labels already drawn, in screen pixels: a label that would overlap one is left out
+      const order = S.doc.layoutMode !== 'location' && G.view.k < 0.55 ? (G.nets || []).slice().sort((x, y) => y.keys.length - x.keys.length) : [];
+      for (const net of order) {
         const f = netFrame(net); if (!f) continue;
+        if (f.w * G.view.k < 36 || f.h * G.view.k < 20) continue; // too small on screen to carry a label
         const none = net.label === 'No network tag';
         const tint = none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
         const u = 1 / G.view.k; // one screen pixel
         c.globalAlpha = net.keys.every(dimmed) ? 0.4 : 1;
         c.font = '600 ' + 13 * u + 'px ' + font;
-        const name = fitText(c, none ? 'No network' : net.label, Math.max(40 * u, f.w - 30 * u));
+        const name = fitText(c, none ? 'No network' : net.label, Math.max(40 * u, Math.min(220 * u, f.w - 30 * u)));
         const nw = c.measureText(name).width;
         c.font = 11 * u + 'px ' + font;
         const count = net.keys.length + '', cw = c.measureText(count).width;
         const w = nw + cw + 26 * u, h = 24 * u, x = f.x + 8 * u, y = f.y + 8 * u;
+        const sx = G.view.x + x * G.view.k, sy = G.view.y + y * G.view.k, sw = Math.min(w, f.w - 16 * u) * G.view.k, sh = 24;
+        if (taken.some((r) => sx < r.x + r.w + 4 && r.x < sx + sw + 4 && sy < r.y + r.h + 4 && r.y < sy + sh + 4)) continue;
+        taken.push({ x: sx, y: sy, w: sw, h: sh });
         roundRect(c, x, y, Math.min(w, f.w - 16 * u), h, 12 * u);
         c.fillStyle = col.surface; c.fill(); c.strokeStyle = tint; c.lineWidth = 1.5 * u; c.stroke();
         c.fillStyle = col.text; c.font = '600 ' + 13 * u + 'px ' + font; c.textBaseline = 'middle';
@@ -11000,10 +11280,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // hover
       const n = nodeAt(p.x, p.y);
       const l = n ? null : linkAt(p.x, p.y);
-      if (n !== G.hoverNode || l !== G.hoverLink) {
-        G.hoverNode = n; G.hoverLink = l;
-        canvas.classList.toggle('pointer', !!(n || l));
-        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname + ((l.types || []).length ? ' · ' + l.types.map((t) => C.getLinkType(t).label).join(' + ') : '') + ' · click to edit the connection' : '';
+      const bl = n || l ? null : bundleAt(p.x, p.y);
+      if (n !== G.hoverNode || l !== G.hoverLink || bl !== G.hoverBundle) {
+        G.hoverNode = n; G.hoverLink = l; G.hoverBundle = bl;
+        canvas.classList.toggle('pointer', !!(n || l || bl));
+        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname + ((l.types || []).length ? ' · ' + l.types.map((t) => C.getLinkType(t).label).join(' + ') : '') + ' · click to edit the connection' : bl ? bundleTitle(bl) + (bl.links.length === 1 ? ' · click to set its ports and type' : ' · click to list them') : '';
         G.dirty = true; kick();
       }
     });
@@ -11032,11 +11313,28 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (n) { select(n.asset.id); openDrawer(n.asset.id); return; }
       const l = linkAt(p.x, p.y);
       if (l) { openWireEditor(G.nodes.get(l.a).asset.id, G.nodes.get(l.b).asset.id); return; }
+      const bl = bundleAt(p.x, p.y);
+      if (bl) { if (bl.links.length === 1) openWireEditor(G.nodes.get(bl.links[0].a).asset.id, G.nodes.get(bl.links[0].b).asset.id); else openBundleList(bl); return; }
       if (G.selected) { select(null); }
     }
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
-    canvas.addEventListener('pointerleave', () => { if (G.hoverNode || G.hoverLink) { G.hoverNode = G.hoverLink = null; G.dirty = true; kick(); } });
+    canvas.addEventListener('pointerleave', () => { if (G.hoverNode || G.hoverLink || G.hoverBundle) { G.hoverNode = G.hoverLink = G.hoverBundle = null; G.dirty = true; kick(); } });
+    const netName = (i) => { const n = (G.nets || [])[i]; return !n ? '?' : n.label === 'No network tag' ? 'No network' : n.label; };
+    const bundleTitle = (b) => b.links.length === 1 ? G.nodes.get(b.links[0].a).asset.hostname + ' ↔ ' + G.nodes.get(b.links[0].b).asset.hostname + ' (' + netName(b.a) + ' – ' + netName(b.b) + ')' + (b.type ? ' · ' + C.getLinkType(b.type).label : '') : b.links.length + ' links between ' + netName(b.a) + ' and ' + netName(b.b) + (b.type ? ' · ' + C.getLinkType(b.type).label : '');
+    function openBundleList(b) {
+      const host = (k) => G.nodes.get(k).asset;
+      const rows = b.links.map((l) => ({ l, A: host(l.a), B: host(l.b) })).sort((x, y) => C.naturalCompare(x.A.hostname + x.B.hostname, y.A.hostname + y.B.hostname));
+      const m = openModal({ title: bundleTitle(b),
+        body: html`<p class="muted" style="margin-top:0">Shown as one bundle on the map. Select a device to see its own cables; click a row to edit that connection.</p>
+          <div class="conn-list">${rows.map((r) => html`<button type="button" class="conn" data-a="${r.A.id}" data-b="${r.B.id}"><span class="mono" style="font-weight:600">${r.A.hostname}</span><span class="faint">↔</span><span class="mono" style="font-weight:600">${r.B.hostname}</span><span class="ifs">${(r.l.types || []).map((t) => C.getLinkType(t).label).join(' + ')}</span></button>`)}</div>`,
+        foot: html`<button type="button" class="btn" data-close>Close</button>`,
+        setup: (dlg, close) => { dlg.addEventListener('click', (e) => { const r = e.target.closest('[data-a][data-b]'); if (!r) return; close(); openWireEditor(r.getAttribute('data-a'), r.getAttribute('data-b')); }); }
+      });
+      return m;
+    }
+    G.netFrameAt = (i) => G.nets && G.nets[i] ? netFrame(G.nets[i]) : null;
+    G.bundleInfo = () => (G.bundles || []).map((b) => ({ a: netName(b.a), b: netName(b.b), ai: b.a, bi: b.b, n: b.links.length, pts: (bundleGeoms().get(b) || []).map((q) => ({ x: q.x, y: q.y })) }));
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const p = local(e);
@@ -11079,7 +11377,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       });
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
-        { checkbox: true, label: 'Only for the selected device (+N badge otherwise)', checked: !!prefs.mapExtrasOnSelect, onToggle: (on) => { prefs.mapExtrasOnSelect = on; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
+        { checkbox: true, label: 'Only for the selected device (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));
@@ -11117,7 +11415,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'var(--cat-' + ls.c + ')' : 'var(--text-3)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'var(--cat-' + ls.c + ')' : 'var(--text-3)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 

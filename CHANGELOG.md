@@ -3,6 +3,40 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.40.000 (2026-12-14)
+
+A stress-and-polish release: the map stays readable whatever the network looks like, and the
+app was put through fuzzing, a 3,000-step random "monkey" run, hostile data and 20,000-asset
+estates. Everything found was fixed.
+
+- **No more spaghetti between networks.** Cables between two networks are drawn as one bundle
+  with a count (*31 links*, plus the type when they share one). Bundles are routed on a grid
+  through the gaps between frames, never across another network; bundles leaving the same
+  network share one trunk that branches, and the busiest get the straightest path. A hub
+  network (HQ wired to twelve branches) fans out the same way, so its single cables no longer
+  cross: the WAN test map went from 12 crossings to none. Counts sit on the part of the bundle
+  that is its own, clear of frames and of each other, shrinking to a badge in narrow gaps.
+  Hover a bundle for its networks; click to list its cables, and click one to edit it. A
+  selected or hovered device's cables are drawn one by one.
+- **Meshes wait for a selection.** When extra uplinks form a mesh (leaf-spine fabrics,
+  dual-homed access switches, more than 12 and over 15% of the cables), they show when you
+  select or hover one of their devices, with a *+N* badge meanwhile; the legend says so.
+  *Display* still lets you show them always.
+- Zoomed-out network names no longer pile up: the biggest networks are labelled first, a
+  label that would cover another is left out, tiny frames get none, and long names are cut.
+  A network named with thousands of characters no longer stretches the map.
+- **A damaged data file still opens.** Instead of refusing the whole file over one bad
+  entry, the loader skips entries that are not asset records, names an asset without a
+  hostname after its asset tag, serial or IP (or `UNNAMED-n`), and gives a repeated id a
+  suffix, listing every repair in the load message.
+- **Single points of failure are found in a fraction of a second.** The analysis uses a
+  dominator tree: 20,000 assets take about 0.2 s instead of 32 s, with identical results.
+- Data that happens to use JavaScript's built-in names (a category, status or network called
+  `constructor`, `__proto__`, `toString`…) no longer breaks search, the map or the reports.
+- *If it fails…* no longer stops on an uplink that names a missing asset.
+- A port name containing `;` or a line break no longer corrupts the CSV Interfaces cell
+  (they become spaces).
+
 ## 2.39.000 (2026-12-14)
 
 - **Connection types.** Each cable can be Copper, Fibre, DAC / twinax, Wireless, Stack / HA,
