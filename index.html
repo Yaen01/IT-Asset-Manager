@@ -243,6 +243,12 @@
     }
     .nav-item:hover { background: var(--hover); color: var(--text); }
     .nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
+    .nav-more { display: none; }
+    @media (max-width: 600px) {
+      .nav-item[data-secondary] { display: none; }
+      .nav-more { display: flex; }
+      #nav-more-badge { position: absolute; min-width: 0; width: 8px; height: 8px; padding: 0; right: calc(50% - 16px); top: 3px; background: var(--warn); border: 2px solid var(--surface); box-sizing: content-box; }
+    }
     .nav-item[aria-current="page"] svg { color: var(--accent-strong); }
     .nav-item .count { margin-left: auto; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
     .nav-item .dot-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
@@ -598,6 +604,7 @@
     .value-link { background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
     .value-link:not(:disabled):hover { background: var(--hover); }
     .link-btn { background: none; border: 0; padding: 0; color: var(--accent-strong); font: inherit; cursor: pointer; text-decoration: underline; }
+    @media (pointer: coarse), (max-width: 600px) { .link-btn { min-height: 30px; padding: 0 4px; } }
     .list-rows { display: flex; flex-direction: column; }
     .list-row {
       display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border);
@@ -963,6 +970,8 @@
       .nav { flex-direction: row; flex: 1; justify-content: space-around; }
       .nav-item { flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 4px; justify-content: center; align-items: center; }
       .nav-item .dot-badge { position: absolute; top: 0; right: 8px; }
+      .nav { min-width: 0; }
+      .nav-item { min-width: 0; }
       .main { grid-row: 1; }
       .topbar { padding: 0 10px; gap: 6px; }
       .search-trigger { min-width: 0; margin-left: 4px; flex: 0 0 auto; width: 40px; padding: 0; justify-content: center; }
@@ -996,7 +1005,7 @@
       .map-toolbar { gap: 6px; padding: 8px 10px; }
       .map-toolbar .select { flex: 1 1 140px; min-width: 0; }
       .map-toolbar .grow { display: none; }
-      .map-toolbar .btn .lbl { display: none; }
+      .map-toolbar .btn .btn-text { display: none; }
       .map-legend { padding: 4px; gap: 6px 12px; }
       .map-legend > span { display: none; }
       .map-legend.open { padding: 8px 12px; max-height: 50%; overflow: auto; }
@@ -1064,12 +1073,13 @@
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
         <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
-        <button type="button" class="nav-item" data-route="racks" title="Rack elevations (G then R)"><svg class="i i-lg" data-icon="rack"></svg><span class="nav-text">Racks</span></button>
-        <button type="button" class="nav-item" data-route="subnets" title="Subnets and IP addresses (G then N)"><svg class="i i-lg" data-icon="subnet"></svg><span class="nav-text">Subnets</span></button>
-        <button type="button" class="nav-item" data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
-        <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
-        <button type="button" class="nav-item" data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
-        <button type="button" class="nav-item" data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
+        <button type="button" class="nav-item" data-secondary data-route="racks" title="Rack elevations (G then R)"><svg class="i i-lg" data-icon="rack"></svg><span class="nav-text">Racks</span></button>
+        <button type="button" class="nav-item" data-secondary data-route="subnets" title="Subnets and IP addresses (G then N)"><svg class="i i-lg" data-icon="subnet"></svg><span class="nav-text">Subnets</span></button>
+        <button type="button" class="nav-item" data-secondary data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
+        <button type="button" class="nav-item" data-secondary data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
+        <button type="button" class="nav-item" data-secondary data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
+        <button type="button" class="nav-item" data-secondary data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
+        <button type="button" class="nav-item nav-more" id="nav-more" aria-haspopup="menu" title="More views"><svg class="i i-lg" data-icon="more"></svg><span class="nav-text">More</span><span class="dot-badge" id="nav-more-badge" hidden></span></button>
       </div>
       <div class="sidebar-foot">
         <button type="button" class="nav-item" id="btn-collapse" title="Collapse sidebar"><svg class="i i-lg" data-icon="sidebar"></svg><span class="nav-text">Collapse</span></button>
@@ -1568,7 +1578,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.21.000';
+  const VERSION = '2.22.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2783,6 +2793,19 @@
       }));
     }
     return rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  // A ready-to-fill CSV: every importable column (custom fields included) and example rows that import cleanly
+  function csvTemplate() {
+    const ex = [
+      { hostname: 'FW-HQ-01', assetTag: 'IT-0001', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', tags: ['network', 'edge'], notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
+      { hostname: 'SW-HQ-CORE-01', assetTag: 'IT-0002', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', tags: ['network'], interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
+      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', tags: ['compute'] },
+      { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', tags: ['app'] },
+      { hostname: 'LT-HQ-101', assetTag: 'IT-0101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', tags: ['endpoint'] }
+    ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o)));
+    for (const a of ex) { const p = ex.find((x) => x.hostname === a.parentId); a.parentId = p ? p.id : ''; }
+    return exportCsv(ex);
   }
 
   function mapCategoryLabel(label) {
@@ -4256,7 +4279,7 @@
     duplicateGroups, mergePlan, mergeAssets,
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
-    REPORTS, buildReport, reportCsv,
+    REPORTS, buildReport, reportCsv, csvTemplate,
     RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
@@ -5199,6 +5222,23 @@
      Popup menus
      --------------------------------------------------------------------- */
   let menuOpener = null;
+  // Phones show five destinations; the rest live under "More" (badges roll up onto it)
+  function syncNavMore() {
+    const more = $('#nav-more');
+    if (!more) return;
+    const sec = $$('.nav-item[data-secondary]');
+    const cur = sec.some((n) => n.getAttribute('data-route') === S.route);
+    if (cur !== more.hasAttribute('aria-current')) { if (cur) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current'); }
+    const off = !sec.some((n) => { const b = $('.dot-badge', n); return b && !b.hidden; });
+    const mb = $('#nav-more-badge');
+    if (mb.hidden !== off) mb.hidden = off; // only on change: the observer below watches this attribute too
+  }
+  function navMoreMenu() {
+    openMenu($('#nav-more'), $$('.nav-item[data-secondary]').map((n) => {
+      const b = $('.dot-badge', n);
+      return { label: $('.nav-text', n).textContent + (b && !b.hidden && b.textContent.trim() ? ' (' + b.textContent.trim() + ')' : ''), icon: $('svg', n).getAttribute('data-icon'), fn: () => go(n.getAttribute('data-route')) };
+    }));
+  }
   function openMenu(anchor, items) {
     const pop = $('#menu-pop');
     setHTML(pop, html`${items.map((it, i) => it === '-' ? html`<div class="msep" role="separator"></div>`
@@ -5261,6 +5301,7 @@
     for (const n of $$('.nav-item[data-route]')) {
       if (n.getAttribute('data-route') === route) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
     }
+    syncNavMore();
     $('#view-title').textContent = ROUTES[route];
     document.title = ROUTES[route] + ' · IT Asset Manager';
     if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);
@@ -5500,6 +5541,7 @@
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
       { title: 'Import a network scan…', sub: 'nmap XML, ARP table or DHCP leases: find new and missing devices', icon: 'scan', fn: () => discoveryImport() },
       { title: 'Import CSV or JSON…', sub: 'Merge or replace from a spreadsheet or backup', icon: 'upload', fn: () => startImport() },
+      { title: 'Download a CSV import template', sub: 'Every column the import understands, with example rows', icon: 'download', fn: () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); } },
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
       { title: 'Export change log (CSV)', icon: 'download', fn: exportLogCsv },
@@ -6157,6 +6199,7 @@
       '-',
       { label: 'JSON backup (full file)', icon: 'file', fn: exportJson },
       { label: 'Change log (CSV)', icon: 'activity', fn: exportLogCsv },
+      { label: 'CSV import template', icon: 'file', fn: () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); } },
       { label: 'Calendar of dates (.ics)…', icon: 'calendar', fn: () => exportCalendar() },
       '-',
       { label: 'Reports…', icon: 'file', fn: () => reportsDialog() },
@@ -8486,7 +8529,7 @@
             <div><div class="k">Change log</div><div class="v">${S.log.error ? 'Unavailable' : fmtNum(S.log.entries.length)}<small>${S.log.error || 'entries, newest 5,000 kept'}</small></div></div>
             <div><div class="k">File format</div><div class="v">Schema ${schema}<small>${schema < C.SCHEMA_VERSION ? 'Upgraded to ' + C.SCHEMA_VERSION + ' on next save' : 'Current'}</small></div></div>
           </div>
-          ${row('Import', 'Add or replace assets from a CSV spreadsheet or a JSON file. You get a preview first.', html`<button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button>`)}
+          ${row('Import', 'Add or replace assets from a CSV spreadsheet or a JSON file. You get a preview first.', html`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="csv-template">${icon('download')} CSV template</button><button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button></div>`)}
           ${row('Export', 'Download the inventory as a JSON backup or a CSV spreadsheet, or the change log as CSV.', html`<button type="button" class="btn sm" data-act="export-json">${icon('download')} JSON</button><button type="button" class="btn sm" data-act="export-csv-all">${icon('download')} CSV</button><button type="button" class="btn sm" data-act="export-log">${icon('download')} Log</button>`)}
           ${S.source === 'folder' && Files.canBackups() ? row('Daily backups', 'The first save each day keeps a copy in backups/ for 30 days. Restoring loads it as unsaved changes.', html`<button type="button" class="btn sm" data-act="restore-backup">${icon('history')} Restore…</button>`) : ''}
           ${row('Open another file', 'Work on an it-assets.json without connecting a folder.', html`<button type="button" class="btn sm" data-act="open-file">${icon('file')} Open file…</button>`)}
@@ -8816,7 +8859,9 @@
       kick();
     }
     let fitTimer = 0;
-    function fitSoon() { G.fitted = false; clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (G.visible) fit(null, 1.2); }, 30); }
+    function fitSoon() { G.fitted = false; clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (G.visible) fit(null, 1.2, phoneMinK()); }, 30); }
+    // Phones: never zoom out past readable node labels; the view starts at the top and you pan
+    const phoneMinK = () => (G.w && G.w < 600 ? 0.6 : 0);
     function zoomAt(sx, sy, factor) {
       G.userMoved = true;
       const k = Math.max(0.05, Math.min(3, G.view.k * factor));
@@ -9268,10 +9313,10 @@
           <option value="mine">Show: ours (default owner)</option><option value="external">Show: other owners</option></select>
         <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" /></div>
         <span class="grow"></span>
-        <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu" aria-label="Display options">${icon('layers')} <span class="lbl">Display</span></button>
-        <button type="button" class="btn sm" id="map-reset" title="Clear all manual positions" aria-label="Re-layout">${icon('refresh')} <span class="lbl">Re-layout</span></button>
-        <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG" aria-label="Download PNG">${icon('image')} <span class="lbl">PNG</span></button>
-        <button type="button" class="btn sm" id="map-full" aria-pressed="false" title="Full screen (Esc to leave)" aria-label="Full screen">${icon('maximize')} <span class="lbl">Full screen</span></button>`);
+        <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu" aria-label="Display options">${icon('layers')} <span class="btn-text">Display</span></button>
+        <button type="button" class="btn sm" id="map-reset" title="Clear all manual positions" aria-label="Re-layout">${icon('refresh')} <span class="btn-text">Re-layout</span></button>
+        <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG" aria-label="Download PNG">${icon('image')} <span class="btn-text">PNG</span></button>
+        <button type="button" class="btn sm" id="map-full" aria-pressed="false" title="Full screen (Esc to leave)" aria-label="Full screen">${icon('maximize')} <span class="btn-text">Full screen</span></button>`);
       $('#map-layout').value = S.doc.layoutMode;
       $('#map-filter').value = G.filter;
       $('#map-layout').addEventListener('change', (e) => {
@@ -9329,7 +9374,7 @@
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
-    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted || !G.userMoved) fit(null, 1.2); kick(); } }).observe(wrap);
+    new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted || !G.userMoved) fit(null, 1.2, phoneMinK()); kick(); } }).observe(wrap);
     $('#map-zoom-in').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 1.25));
     $('#map-zoom-out').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 0.8));
     $('#map-fit').addEventListener('click', () => fit());
@@ -9399,6 +9444,7 @@
       openAssetForm(null, { preset: Object.assign({ location: audit.scope.location || '', lastAudited: C.todayISO() }, looksHost ? { hostname: code } : { assetTag: code }) });
     },
     'import': startImport,
+    'csv-template': () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); },
     'kpi': (el) => {
       const q = el.getAttribute('data-q') || '';
       if (q === '#licenses') { lic.filter = 'attention'; go('licenses'); return; }
@@ -9573,6 +9619,8 @@
 
   for (const slot of $$('[data-mascot]')) slot.outerHTML = String(MASCOT(+slot.dataset.mascot));
   for (const n of $$('.nav-item[data-route]')) n.addEventListener('click', () => go(n.getAttribute('data-route')));
+  $('#nav-more').addEventListener('click', navMoreMenu);
+  new MutationObserver(syncNavMore).observe($('#nav'), { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   $('.brand .mascot').addEventListener('click', () => {
     cheer();
     const lines = ['Beep boop. All systems nominal.', 'Have you tried turning it off and on again?', 'Ctrl+K finds anything.', 'Remember to save (Ctrl+S)!', 'It\u2019s always DNS.'];

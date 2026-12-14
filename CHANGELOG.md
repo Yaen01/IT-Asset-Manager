@@ -3,6 +3,24 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.22.000 (2026-12-14)
+
+- **Fixed: white buttons on the network map in dark mode.** The labels of
+  Display, Re-layout, PNG and Full screen shared a class name with the
+  printable QR labels and picked up their white background.
+- **Fixed: the app was zoomed out on phones.** With ten views the bottom
+  navigation was wider than a phone screen, so the browser shrank the whole
+  app when it was opened on a phone. Phones now show Dashboard, Inventory,
+  Map, People and **More** (Racks, Subnets, Licences, Audit, Activity,
+  Settings); badges from the views under More show as a dot on it.
+- The network map on a phone opens at a readable zoom from the top instead of
+  shrinking the whole diagram to fit.
+- "View rack" and other text links are larger tap targets on touch screens.
+- **CSV import template**: download it from Settings → Data & files, the
+  Export menu or the command palette. It has every column the import
+  understands (custom fields included) and example rows that import cleanly;
+  `templates/asset-import-template.csv` holds the same file.
+
 ## 2.21.000 (2026-12-13)
 
 - **Reports** (Export menu, command palette, or *Register* on the dashboard's

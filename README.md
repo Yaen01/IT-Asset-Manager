@@ -106,6 +106,36 @@ plus any custom fields your team defines (stored as `x_…` keys). Unknown field
 file are kept as they are. Licences are stored in the same file under
 `licenses`.
 
+## CSV import format
+
+Download a ready-made template from **Settings → Data & files → CSV template**
+(also in the Export menu and the command palette), or start from
+[`templates/asset-import-template.csv`](templates/asset-import-template.csv).
+One row per asset; only **Hostname** is required. Column names are matched
+loosely (`IP`, `Serial`, `Make` work too) and anything unrecognised can be
+matched by hand or added to notes during import.
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| Hostname | `SW-HQ-CORE-01` | Required, unique |
+| Asset Tag, Serial Number | `IT-0002`, `JN1234567` | |
+| Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
+| Status | `Online` | Online, Warning, Maintenance, Offline |
+| Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
+| IP Address, MAC Address | `10.0.0.2`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas; `DHCP` allowed |
+| VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
+| Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
+| Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
+| Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
+| Owner, Assigned To, Due Back | `IT Department`, `Jane Doe`, `2027-06-30` | |
+| Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
+| Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
+| Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
+| Tags | `network, edge` | Comma-separated (quote the cell) |
+| Notes | | Free text |
+| Interfaces | `ge-0/0/1>FW-HQ-01:port2` | `port>peer-host:peer-port`, several separated by `;` |
+| *Custom fields* | | One column per field, named by its label |
+
 ## Saving and teamwork
 
 - Edits stay in the page until you save (**Ctrl+S**; **Ctrl+Shift+S** adds a
@@ -145,7 +175,7 @@ checks.
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
 | / | Search the inventory |
-| G then D / I / M / P / R / N / L / U / A / S | Go to a view |
+| G then D / I / M / P / R / N / L / U / A / S | Go to a view (on phones the last six are under **More**) |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |
