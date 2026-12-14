@@ -3,6 +3,21 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.42.000 (2026-12-14)
+
+- **Asset tags are gone, everywhere** (a format change made on request). The *Asset Tag*
+  column is no longer in the CSV template, exports or the import, and the field is gone from
+  the asset form, details panel, inventory columns, search (`assettag:`), duplicate and health
+  checks, reports, handover and disposal forms, the people view and the demo data. The CSV
+  and the README now have 37 columns; every other column keeps its name and order.
+- Printed labels: the QR code holds the hostname (or a link that opens the asset); the
+  *Asset tag* line and the "no asset tag" note are gone. The Scan and Audit screens look a
+  code up by serial, hostname, label link or MAC, and an unknown code becomes the serial of a
+  new asset.
+- **Nothing is lost from older files.** A CSV that still has an *Asset Tag* column imports
+  normally, each value kept in the notes as `Asset Tag: IT-0001`; a JSON data file with asset
+  tags does the same when it is opened (and the key is dropped on the next save).
+
 ## 2.41.000 (2026-12-14)
 
 - **The import speaks the template's language.** *Columns recognised*, the *Match the columns*

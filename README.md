@@ -96,7 +96,7 @@ The first save asks for your name; it signs your log entries.
   end-of-support dates with 60-day warnings, licence keys and contract numbers,
   CSV export. Asset details list each asset's licences.
 - **Audit** – a stocktake mode: choose a site or room, scan labels with a
-  barcode scanner or the camera (or type asset tags, serials, hostnames, MACs), and
+  barcode scanner or the camera (or type serials, hostnames, MACs), and
   see what is missing, what turned up in the wrong room and what is not in
   the inventory. Finishing stamps *Last audited*, can move misplaced assets
   and add a dated note to missing ones, all as one undoable change, with a CSV report. Audit
@@ -105,8 +105,8 @@ The first save asks for your name; it signs your log entries.
   camera, a USB / Bluetooth scanner or a typed code and opens that asset,
   with check-in / check-out and *mark audited* right there.
 - **Labels** – print QR asset labels for any selection on a label printer
-  (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
-  scanner and the Audit camera read it.
+  (2 × 1 in) or Letter/A4 label sheets. The code holds the hostname (or a link
+  that opens the asset), so any scanner and the Audit camera read it.
 - **Disposal** – dispose of one asset (asset menu) or many (*Dispose* in the
   selection bar): date, method (recycled, sold, donated, returned, destroyed,
   lost or stolen), data wipe and certificate number are recorded on each
@@ -142,14 +142,14 @@ The first save asks for your name; it signs your log entries.
 - **Custom fields** – define your own fields (text, number, date, choice,
   link) for the whole team; they work in the form, details, bulk edit,
   columns, CSV and search (`costcentre:IT-100`, `ponumber:>1000`).
-- **Duplicates** – find assets that share a serial, MAC or asset tag and
+- **Duplicates** – find assets that share a serial or MAC and
   merge them field by field; connections, licence seats and service history
   move to the record you keep.
 - **Ownership** – set a default owner and every asset owned by someone else is
   marked on the map (dashed, hatched, lock chip with the owner's name), flagged
   in the inventory and details panel, and searchable with `is:external`.
 
-Fields per asset: hostname, asset tag, type, status, lifecycle, IP addresses (each with an optional label), MAC,
+Fields per asset: hostname, type, status, lifecycle, IP addresses (each with an optional label), MAC,
 VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, network, notes and service history,
@@ -164,11 +164,14 @@ Download a ready-made template from **Settings → Data & files → CSV template
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
 One row per asset; only **Hostname** is required.
 
-**The format is frozen for compatibility** (and so is the structure of the JSON data files). The 31 original columns, from
-*Hostname* to *Interfaces*, keep their order and meaning. The one change, in
-2.34, replaced *Tags* with *Network* in the same place: a file that still
-has a *Tags* column imports with `net:NAME` as the network and any other
-tags added to the notes. Newer columns (*Ports*,
+**The format is frozen for compatibility** (and so is the structure of the JSON data files). The original columns, from
+*Hostname* to *Interfaces*, keep their order and meaning. Two changes were
+made on request: in 2.34 *Tags* was replaced by *Network* in the same place
+(a file that still has a *Tags* column imports with `net:NAME` as the network
+and any other tags added to the notes), and in 2.42 *Asset Tag* was removed
+(a file that still has an *Asset Tag* column imports normally, and each value
+is kept in the notes as `Asset Tag: IT-0001`; a JSON file with asset tags
+does the same when it is opened). Newer columns (*Ports*,
 *Power (W)*, the disposal columns) come after them and are optional; leave
 them out and nothing changes.
 
@@ -182,7 +185,7 @@ columns, added to notes, or left out.
 | Column | Example | Notes |
 | --- | --- | --- |
 | Hostname | `SW-HQ-CORE-01` | Required, unique |
-| Asset Tag, Serial Number | `IT-0002`, `JN1234567` | |
+| Serial Number | `JN1234567` | |
 | Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
 | Status | `Online` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
@@ -311,8 +314,7 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 - If the change log file is damaged, the app never overwrites it and warns
   you instead.
 - A data file with a bad entry still opens: entries that are not asset records
-  are skipped, an asset with no hostname is named after its asset tag, serial
-  or IP (or `UNNAMED-1`…), and a repeated id gets a suffix. The load message
+  are skipped, an asset with no hostname is named after its serial or IP (or `UNNAMED-1`…), and a repeated id gets a suffix. The load message
   lists every repair so nothing changes silently.
 - A `backups/` folder keeps one snapshot per file per day (30 days). It is
   git-ignored.

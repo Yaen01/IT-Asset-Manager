@@ -593,7 +593,6 @@
     .lbl-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1pt; line-height: 1.15; }
     .lbl-host { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; }
     .lbl-host.wrap { white-space: normal; word-break: break-all; }
-    .lbl-tag { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 8pt; font-weight: 600; }
     .lbl-small { font-size: 6pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .lbl-owner { margin-top: 1pt; border-top: 0.5pt solid #000; padding-top: 1pt; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     #print-labels { display: none; }
@@ -1632,7 +1631,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.41.000';
+  const VERSION = '2.42.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1718,7 +1717,6 @@
     { key: 'specs',             label: 'Specs / resources',     group: 'hardware',  legacy: true, csv: 'Hardware / Virtual Resources Specs', aliases: ['hardware / virtual resources specs', 'specs', 'resources', 'hardware'] },
     { key: 'owner',             label: 'Owner / unit',          group: 'location',  legacy: true, csv: 'Owner', aliases: ['owner / unit', 'owner', 'unit', 'department'] },
     { key: 'notes',             label: 'Notes',                 group: 'notes',     legacy: true, csv: 'Notes', aliases: ['notes', 'comments', 'description'] },
-    { key: 'assetTag',          label: 'Asset tag',             group: 'identity',  csv: 'Asset Tag', aliases: ['asset tag', 'tag number', 'asset #', 'asset number', 'property tag'], mono: true },
     { key: 'serial',            label: 'Serial number',         group: 'identity',  csv: 'Serial Number', aliases: ['serial number', 'serial', 's/n', 'sn', 'service tag'], mono: true },
     { key: 'lifecycle',         label: 'Lifecycle',             group: 'identity',  csv: 'Lifecycle', aliases: ['lifecycle', 'lifecycle stage', 'stage'] },
     { key: 'manufacturer',      label: 'Manufacturer',          group: 'hardware',  csv: 'Manufacturer', aliases: ['manufacturer', 'make', 'brand'] },
@@ -1754,7 +1752,7 @@
   const DATE_KEYS = FIELDS.filter((f) => f.type === 'date').map((f) => f.key);
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
-    'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
+    'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'serial', 'lifecycle', 'manufacturer', 'model',
     'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'network',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
@@ -1896,6 +1894,12 @@
       delete a.tags;
     }
     a.network = a.network.trim();
+    // Asset tags were removed in 2.42: a tag in an older file is kept as a line in the notes, never lost
+    if ('assetTag' in a) {
+      const tag = str(a.assetTag).trim();
+      if (tag) { const line = 'Asset Tag: ' + tag; if (!a.notes.includes(line)) a.notes = [a.notes, line].filter(Boolean).join('\n'); }
+      delete a.assetTag;
+    }
     for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
     if (a.disposalMethod) a.disposalMethod = parseChoice(DISPOSAL_METHODS, a.disposalMethod) || a.disposalMethod;
@@ -1935,7 +1939,7 @@
       const where = 'Asset #' + (i + 1);
       if (!a || typeof a !== 'object' || Array.isArray(a)) { warnings.push(where + ' in the file is not an asset record and was left out.'); return; }
       if (!str(a.hostname).trim()) {
-        const base = str(a.assetTag || a.serial || a.ip).trim().split(/[;,\s]/)[0];
+        const base = str(a.serial || a.ip).trim().split(/[;,\s]/)[0];
         let name = base || 'UNNAMED-' + (i + 1), k = 2;
         while (hosts.has(lower(name)) || parsed.assets.some((o) => o && o !== a && lower(o.hostname) === lower(name))) name = (base || 'UNNAMED-' + (i + 1)) + '-' + k++;
         warnings.push(where + ' had no hostname; it is now called ' + name + '.');
@@ -2331,7 +2335,6 @@
       if (hit) warnings.push({ field: 'mac', message: 'MAC address ' + macList(hit.mac).find((m) => mine.includes(m)).toUpperCase() + ' is also used by ' + hit.hostname + '.' });
     }
     dupe('serial', 'Serial number');
-    dupe('assetTag', 'Asset tag');
     if (isValidDate(asset.purchaseDate) && isValidDate(asset.warrantyExpires) && asset.warrantyExpires < asset.purchaseDate) {
       warnings.push({ field: 'warrantyExpires', message: 'Warranty ends before the purchase date.' });
     }
@@ -2470,7 +2473,6 @@
     }
     for (const a of assets) if (ipOutsideSubnet(a)) add('warning', 'ip-outside-subnet', a.hostname + ' has ' + a.ip + ', outside its subnet ' + declaredSubnet(a).cidr, [a.id]);
     dupes('serial', (a) => (a.serial && !isPlaceholderId(a.serial) ? [lower(a.serial.trim())] : []));
-    dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
     for (const a of assets) {
       if (a.ip && !isValidIpField(a.ip)) add('info', 'bad-ip', a.hostname + ': IP "' + a.ip + '" is not a valid address', [a.id]);
       if (a.mac && !isValidMacField(a.mac)) add('info', 'bad-mac', a.hostname + ': MAC "' + a.mac + '" is not valid', [a.id]);
@@ -2511,7 +2513,7 @@
     loc: 'location', location: 'location', rack: 'location', site: 'site',
     owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
-    serial: 'serial', sn: 'serial', network: 'network', net: 'network', assettag: 'assetTag', asset: 'assetTag',
+    serial: 'serial', sn: 'serial', network: 'network', net: 'network',
     vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', ports: 'portCount', uplink: 'uplink', parent: 'uplink',
     iface: 'interfaces', interface: 'interfaces', family: 'family'
   };
@@ -2538,7 +2540,7 @@
   }
 
   function assetHaystack(a, idx) {
-    return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.assetTag, a.serial,
+    return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.serial,
       a.manufacturer, a.model, a.assignedTo, a.vendor,
       getCategory(a.category).label, a.category, getStatus(a.status).label, getLifecycle(effectiveLifecycle(a)).label,
       a.network, encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' '), CUSTOM.map((d) => str(a[d.key])).join(' ')].join('\u0001').toLowerCase();
@@ -2991,7 +2993,7 @@
 
   // The CSV format is frozen for compatibility: these 31 columns stay exactly as they are, in this order.
   // A new field may only be added as an optional column at the end (CSV_ADDED_KEYS), never in between.
-  const CSV_LEGACY_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
+  const CSV_LEGACY_KEYS = ['hostname', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
     'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
   const CSV_ADDED_KEYS = ['portCount', 'powerW', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
@@ -3024,11 +3026,11 @@
   // A ready-to-fill CSV: every importable column (custom fields included) and example rows that import cleanly
   function csvTemplate() {
     const ex = [
-      { hostname: 'FW-HQ-01', assetTag: 'IT-0001', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', network: 'HQ', notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
-      { hostname: 'SW-HQ-CORE-01', assetTag: 'IT-0002', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', network: 'HQ', interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
-      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', network: 'HQ' },
+      { hostname: 'FW-HQ-01', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', network: 'HQ', notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
+      { hostname: 'SW-HQ-CORE-01', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', network: 'HQ', interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
+      { hostname: 'SRV-HQ-01', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', network: 'HQ' },
       { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', network: 'HQ' },
-      { hostname: 'LT-HQ-101', assetTag: 'IT-0101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', network: 'HQ' }
+      { hostname: 'LT-HQ-101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', network: 'HQ' }
     ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o)));
     for (const a of ex) { const p = ex.find((x) => x.hostname === a.parentId); a.parentId = p ? p.id : ''; }
     return exportCsv(ex);
@@ -3133,6 +3135,8 @@
     const header = headerRow.map((h) => lower(str(h).trim()));
     const out = header.map(() => '');
     const used = new Set(), fuzzy = [];
+    // Asset tags were removed in 2.42: an Asset Tag column in an older file goes to the notes ("Asset Tag: IT-0001")
+    header.forEach((h, i) => { if (['asset tag', 'asset tags', 'assettag', 'asset tag number', 'tag number', 'property tag'].includes(h)) { out[i] = 'notes+'; used.add(i); } });
     for (const f of FIELDS) {
       if (!f.aliases) continue;
       const i = header.findIndex((h, j) => !used.has(j) && (h === lower(f.csv) || f.aliases.includes(h)));
@@ -3302,7 +3306,7 @@
       seq++;
       const a = normalizeAsset(Object.assign({
         id: 'ast-' + slugify(hostname), hostname, category, status: 'online',
-        serial: 'DEMO' + String(100000 + seq * 7919).slice(-6), assetTag: 'IT-' + String(1000 + seq),
+        serial: 'DEMO' + String(100000 + seq * 7919).slice(-6),
         notes: 'Fictional demo asset.',
         lastAudited: seq % 5 === 0 ? '' : d(-((seq * 53) % 480)) // a mix of recent, overdue and never audited
       }, o));
@@ -3318,7 +3322,7 @@
     const f2 = mk('SW-HQ-F2-01', 'switch', { ip: '10.1.12.1', parentId: core.id, vlan: 'VLAN 120 / 10.1.12.0/24', location: 'HQ Floor 2 Closet', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 21.4R3', owner: 'Network Team', status: 'warning', purchaseDate: d(-1200), warrantyExpires: d(160), notes: 'Fictional demo asset. Port 12 is flapping.' });
     const hv = mk('HV-HQ-01', 'physical_server', { ip: '10.1.20.11', parentId: core.id, vlan: 'VLAN 200 / 10.1.20.0/24', location: 'HQ Server Room Rack B', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0U2', specs: '2x Xeon Gold | 512 GB', owner: 'Network Team', vendor: 'Dell Direct', purchaseDate: d(-500), purchaseCost: '14800', warrantyExpires: d(595) });
     [['VM-DC-01', 'Windows Server 2022', '4 vCPU | 16 GB', 'Domain controller'], ['VM-FILE-01', 'Windows Server 2022', '8 vCPU | 32 GB', 'File server'], ['VM-WEB-01', 'Ubuntu 24.04 LTS', '4 vCPU | 8 GB', 'Intranet web server']]
-      .forEach((v, i) => mk(v[0], 'virtual_server', { ip: '10.1.20.' + (101 + i), parentId: hv.id, vlan: 'VLAN 200 / 10.1.20.0/24', location: 'HQ Server Room Rack B', os: v[1], specs: v[2], owner: 'Network Team', serial: '', assetTag: '', notes: 'Fictional demo asset. ' + v[3] + '.' }));
+      .forEach((v, i) => mk(v[0], 'virtual_server', { ip: '10.1.20.' + (101 + i), parentId: hv.id, vlan: 'VLAN 200 / 10.1.20.0/24', location: 'HQ Server Room Rack B', os: v[1], specs: v[2], owner: 'Network Team', serial: '', notes: 'Fictional demo asset. ' + v[3] + '.' }));
     mk('NAS-HQ-01', 'storage', { ip: '10.1.21.9', parentId: core.id, vlan: 'VLAN 210 / 10.1.21.0/24', location: 'HQ Server Room Rack B', manufacturer: 'Synology', model: 'RS2423+', os: 'DSM 7.2', specs: '12x 8 TB', owner: 'Network Team', status: 'maintenance', purchaseDate: d(-1300), purchaseCost: '5200', warrantyExpires: d(25), notes: 'Fictional demo asset. Disk replacement scheduled.' });
     mk('UPS-HQ-01', 'power', { ip: '10.1.0.50', parentId: core.id, location: 'HQ Server Room Rack A', manufacturer: 'APC', model: 'Smart-UPS SRT 3kVA', owner: 'Network Team', purchaseDate: d(-1900), purchaseCost: '2300', warrantyExpires: d(-35), eolDate: d(-20), notes: 'Fictional demo asset. Past end of life and out of warranty; replacement due.' });
     mk('WAP-HQ-F1-01', 'access_point', { ip: '10.1.11.21', parentId: f1.id, location: 'HQ Floor 1 Open Office', manufacturer: 'Juniper Mist', model: 'AP45', owner: 'Network Team', purchaseDate: d(-400), warrantyExpires: d(700) });
@@ -3377,7 +3381,7 @@
     const k = HANDOVER_KINDS[kind] ? kind : 'issue';
     const def = HANDOVER_KINDS[k];
     const list = (assets || []).slice().sort((x, y) => naturalCompare(x.hostname, y.hostname));
-    const rows = list.map((a, i) => ({ n: i + 1, id: a.id, hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial), type: getCategory(a.category).label,
+    const rows = list.map((a, i) => ({ n: i + 1, id: a.id, hostname: a.hostname, serial: str(a.serial), type: getCategory(a.category).label,
       model: [a.manufacturer, a.model].filter(Boolean).join(' '), dueBack: k === 'return' ? '' : str(a.dueBack) }));
     const dues = rows.map((r) => r.dueBack).filter(isValidDate).sort();
     return {
@@ -3523,7 +3527,7 @@
     const col = (key, label, type) => out.columns.push({ key, label, type: type || 'text' });
     const typeOf = (a) => getCategory(a.category).label;
     if (kind === 'register') {
-      ['hostname:Hostname', 'assetTag:Asset tag', 'type:Type', 'site:Site'].forEach((x) => col(...x.split(':')));
+      ['hostname:Hostname', 'type:Type', 'site:Site'].forEach((x) => col(...x.split(':')));
       col('purchaseDate', 'Purchased', 'date'); col('cost', 'Cost', 'money'); col('replace', 'Replacement', 'date');
       col('depreciation', 'Depreciation', 'money'); col('book', 'Book value', 'money');
       let unpriced = 0;
@@ -3536,7 +3540,7 @@
         const bv = bookValue(a, at);
         const book = bv === null ? cost : bv;
         const due = replacementDue(a);
-        out.rows.push({ id: a.id, hostname: a.hostname, assetTag: str(a.assetTag), type: typeOf(a), site: deriveSite(a, idx), purchaseDate: str(a.purchaseDate),
+        out.rows.push({ id: a.id, hostname: a.hostname, type: typeOf(a), site: deriveSite(a, idx), purchaseDate: str(a.purchaseDate),
           cost, replace: due ? due.date : '', depreciation: money2(cost - book), book });
       }
       out.rows.sort((x, y) => naturalCompare(x.site, y.site) || naturalCompare(x.hostname, y.hostname));
@@ -3561,12 +3565,12 @@
       out.totals = { date: plural0(out.rows.length, 'date'), what: passed ? passed + ' already passed' : '' };
       out.subtitle = 'Up to ' + until + (site ? ' · ' + site : '');
     } else if (kind === 'assignments') {
-      ['person:Person', 'hostname:Hostname', 'assetTag:Asset tag', 'type:Type', 'model:Model', 'site:Site', 'dueBack:Due back:date', 'state:Return'].forEach((x) => col(...x.split(':')));
+      ['person:Person', 'hostname:Hostname', 'type:Type', 'model:Model', 'site:Site', 'dueBack:Due back:date', 'state:Return'].forEach((x) => col(...x.split(':')));
       for (const a of assets) {
         const who = str(a.assignedTo).trim();
         if (!who || !isActive(a) || !inSite(a)) continue;
         const d = daysUntil(a.dueBack, at);
-        out.rows.push({ id: a.id, person: who, hostname: a.hostname, assetTag: str(a.assetTag), type: typeOf(a), model: [a.manufacturer, a.model].filter(Boolean).join(' '),
+        out.rows.push({ id: a.id, person: who, hostname: a.hostname, type: typeOf(a), model: [a.manufacturer, a.model].filter(Boolean).join(' '),
           site: deriveSite(a, idx), dueBack: str(a.dueBack), state: d === null ? '' : d < 0 ? 'Overdue ' + plural0(-d, 'day') : d === 0 ? 'Due today' : 'In ' + plural0(d, 'day') });
       }
       out.rows.sort((x, y) => naturalCompare(x.person, y.person) || naturalCompare(x.hostname, y.hostname));
@@ -3617,7 +3621,7 @@
       out.subtitle = site || 'All sites';
       if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
     } else if (kind === 'disposals') {
-      ['date:Disposed on:date', 'hostname:Asset', 'assetTag:Asset tag', 'serial:Serial', 'type:Type', 'method:Method', 'wipe:Data wipe', 'ref:Certificate', 'book:Book value:money', 'proceeds:Proceeds:money', 'gain:Gain / loss:money'].forEach((x) => col(...x.split(':')));
+      ['date:Disposed on:date', 'hostname:Asset', 'serial:Serial', 'type:Type', 'method:Method', 'wipe:Data wipe', 'ref:Certificate', 'book:Book value:money', 'proceeds:Proceeds:money', 'gain:Gain / loss:money'].forEach((x) => col(...x.split(':')));
       let noWipe = 0;
       for (const a of assets) {
         if (effectiveLifecycle(a) !== 'disposed' || !inSite(a)) continue;
@@ -3626,7 +3630,7 @@
         const pr = parseMoney(a.disposalProceeds);
         const proceeds = pr === null || Number.isNaN(pr) ? 0 : pr;
         if (needsWipe(a)) noWipe++;
-        out.rows.push({ id: a.id, date: str(a.disposedOn), hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial), type: typeOf(a), method: a.disposalMethod ? choiceLabel(DISPOSAL_METHODS, a.disposalMethod) : '',
+        out.rows.push({ id: a.id, date: str(a.disposedOn), hostname: a.hostname, serial: str(a.serial), type: typeOf(a), method: a.disposalMethod ? choiceLabel(DISPOSAL_METHODS, a.disposalMethod) : '',
           wipe: holdsData(a) ? (a.dataWipe ? choiceLabel(DATA_WIPES, a.dataWipe) : 'Not recorded') : '', ref: str(a.disposalRef), book: bv === null ? '' : bv, proceeds, gain: money2(proceeds - (bv || 0)) });
       }
       out.rows.sort((x, y) => (y.date || '').localeCompare(x.date || '') || naturalCompare(x.hostname, y.hostname));
@@ -3867,7 +3871,7 @@
     return {
       title: 'Certificate of asset disposal', org: str(info.org), by: str(info.by), date,
       reference: str(info.reference).trim() || 'DSP-' + date.replace(/-/g, '') + '-' + String(assets.length).padStart(2, '0'),
-      method: choiceLabel(DISPOSAL_METHODS, info.method), rows: assets.map((a, i) => ({ n: i + 1, hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial),
+      method: choiceLabel(DISPOSAL_METHODS, info.method), rows: assets.map((a, i) => ({ n: i + 1, hostname: a.hostname, serial: str(a.serial),
         type: getCategory(a.category).label, model: [a.manufacturer, a.model].filter(Boolean).join(' '), wipe: holdsData(a) ? choiceLabel(DATA_WIPES, a.dataWipe) || 'Not recorded' : 'No data storage' })),
       statement: 'The assets listed were taken out of service and disposed of as stated. Where a device held data, the data was removed or destroyed as recorded against it.'
     };
@@ -4187,7 +4191,7 @@
     const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
     const union = (x, y) => { const a = find(x), b = find(y); if (a !== b) parent.set(b, a); };
     for (const a of assets) parent.set(lower(a.id), lower(a.id));
-    const keys = [['serial', (a) => [lower(str(a.serial).trim())]], ['MAC', (a) => (a.mac ? macList(a.mac) : [])], ['asset tag', (a) => [lower(str(a.assetTag).trim())]]];
+    const keys = [['serial', (a) => [lower(str(a.serial).trim())]], ['MAC', (a) => (a.mac ? macList(a.mac) : [])]];
     for (const [label, fn] of keys) {
       const seen = new Map();
       for (const a of assets) {
@@ -4195,7 +4199,7 @@
           if (!k || isPlaceholderId(k)) continue;
           if (seen.has(k) && seen.get(k) !== lower(a.id)) {
             union(seen.get(k), lower(a.id));
-            const r = reasons.get(k + '|' + label) || { label, value: label === 'MAC' ? (normalizeMac(k) || k) : str(label === 'serial' ? a.serial : a.assetTag).trim(), ids: new Set([seen.get(k)]) };
+            const r = reasons.get(k + '|' + label) || { label, value: label === 'MAC' ? (normalizeMac(k) || k) : str(a.serial).trim(), ids: new Set([seen.get(k)]) };
             r.ids.add(lower(a.id)); reasons.set(k + '|' + label, r);
           } else if (!seen.has(k)) seen.set(k, lower(a.id));
         }
@@ -4222,7 +4226,7 @@
       const a = keep[k], b = drop[k];
       if (isBlank(b)) continue;
       if (isBlank(a)) { filled.push(k); continue; }
-      const same = typeof a === 'string' && typeof b === 'string' ? (k === 'mac' ? macList(a).join() === macList(b).join() : k === 'serial' || k === 'assetTag' ? lower(a.trim()) === lower(b.trim()) : a.trim() === b.trim()) : JSON.stringify(a) === JSON.stringify(b);
+      const same = typeof a === 'string' && typeof b === 'string' ? (k === 'mac' ? macList(a).join() === macList(b).join() : k === 'serial' ? lower(a.trim()) === lower(b.trim()) : a.trim() === b.trim()) : JSON.stringify(a) === JSON.stringify(b);
       if (!same) conflicts.push(k);
     }
     return { conflicts, filled };
@@ -4368,7 +4372,7 @@
       if (!isActive(a)) continue;
       const where = [a.location, getCategory(a.category).label].filter(Boolean).join(' · ');
       const who = str(a.assignedTo).trim();
-      const desc = (extra) => [a.hostname + (a.assetTag ? ' (' + a.assetTag + ')' : ''), where, [a.manufacturer, a.model].filter(Boolean).join(' '), extra].filter(Boolean).join('\n');
+      const desc = (extra) => [a.hostname, where, [a.manufacturer, a.model].filter(Boolean).join(' '), extra].filter(Boolean).join('\n');
       const url = o.link ? o.link(a) : '';
       if (kinds.has('warranty')) push('warranty', a.id, a.warrantyExpires, 'Warranty ends: ' + a.hostname, desc(a.vendor ? 'Vendor: ' + a.vendor : ''), url);
       if (kinds.has('eol')) push('eol', a.id, a.eolDate, 'End of life: ' + a.hostname, desc(''), url);
@@ -4625,7 +4629,7 @@
     const c = auditCode(code);
     if (!c) return null;
     const norm = (x) => lower(x).replace(/\s+/g, '');
-    for (const key of ['assetTag', 'serial', 'hostname', 'id']) {
+    for (const key of ['serial', 'hostname', 'id']) {
       const hit = assets.find((a) => norm(a[key]) === c);
       if (hit) return { asset: hit, by: key };
     }
@@ -4682,9 +4686,9 @@
   }
 
   function auditReportCsv(summary, scopeLabel, idx) {
-    const head = ['Result', 'Hostname', 'Asset Tag', 'Serial Number', 'Asset Type', 'Recorded Location', 'Audit Scope', 'Scanned Code'];
+    const head = ['Result', 'Hostname', 'Serial Number', 'Asset Type', 'Recorded Location', 'Audit Scope', 'Scanned Code'];
     const rows = [head];
-    const row = (result, a, code) => rows.push([result, a ? a.hostname : '', a ? a.assetTag : '', a ? a.serial : '',
+    const row = (result, a, code) => rows.push([result, a ? a.hostname : '', a ? a.serial : '',
       a ? getCategory(a.category).label : '', a ? a.location : '', scopeLabel, code || '']);
     for (const a of summary.found) row('Found', a);
     for (const a of summary.misplaced) row('Found elsewhere', a);
@@ -6151,7 +6155,7 @@
       { title: 'Go to Inventory', icon: 'list', hint: 'G I', fn: () => go('inventory') },
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
       { title: 'Add a custom field…', sub: 'Cost centre, PO number, contract…', icon: 'plus', fn: () => customFieldDialog() },
-      { title: 'Find duplicate assets…', sub: 'Same serial, MAC or asset tag; merge them', icon: 'merge', fn: duplicatesDialog },
+      { title: 'Find duplicate assets…', sub: 'Same serial or MAC; merge them', icon: 'merge', fn: duplicatesDialog },
       { title: 'Go to Racks', sub: 'Rack elevations: what sits in which unit', icon: 'rack', hint: 'G R', fn: () => go('racks') },
       { title: 'Go to Subnets', sub: 'IP address usage, free addresses, conflicts', icon: 'subnet', hint: 'G N', fn: () => go('subnets') },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
@@ -6394,7 +6398,7 @@
           <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${lifeNote}${lifeExtra ? '; ' + lifeExtra : ''}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span><span class="grow"></span><button type="button" class="btn sm ghost" data-act="reports" data-kind="register">${icon('file')} Register</button></div><div class="card-body">${valueCard}</div></div>
         <div class="card span-7" id="card-health"><div class="card-head"><h2 class="card-title">Data health</h2><span class="card-sub">${plural(iss.length, 'issue')}</span>
-          ${iss.some((i) => /^duplicate-(serial|mac|asset-tag)$/.test(i.code)) ? html`<button type="button" class="btn sm ghost" data-act="find-duplicates">${icon('merge')} Merge duplicates</button>` : ''}
+          ${iss.some((i) => /^duplicate-(serial|mac)$/.test(i.code)) ? html`<button type="button" class="btn sm ghost" data-act="find-duplicates">${icon('merge')} Merge duplicates</button>` : ''}
           ${iss.length > 8 ? html`<button type="button" class="btn sm ghost" data-act="all-issues">Show all</button>` : ''}</div>
           <div class="card-body list-rows">${healthRows.length ? healthRows : html`<div class="empty"><strong>All clear</strong>No loops, broken references, duplicates, or bad addresses.</div>`}</div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Recent activity</h2><button type="button" class="btn sm ghost" data-act="goto" data-route="activity">Open log</button></div>
@@ -6409,12 +6413,12 @@
   }
   function exportPlanCsv() {
     const now = Date.now();
-    const rows = [['Hostname', 'Asset Tag', 'Asset Type', 'Location', 'Purchase Date', 'Purchase Cost', 'Replace By', 'Based On', 'Book Value']];
+    const rows = [['Hostname', 'Asset Type', 'Location', 'Purchase Date', 'Purchase Cost', 'Replace By', 'Based On', 'Book Value']];
     const list = S.assets.filter((a) => C.isActive(a) && !C.getCategory(a.category).virtual)
       .map((a) => ({ a, r: C.replacementDue(a) })).sort((x, y) => C.str(x.r ? x.r.date : '9999').localeCompare(C.str(y.r ? y.r.date : '9999')));
     for (const { a, r } of list) {
       const bv = C.bookValue(a, now);
-      rows.push([a.hostname, a.assetTag, C.getCategory(a.category).label, a.location, a.purchaseDate, a.purchaseCost, r ? r.date : '', r ? (r.source === 'eol' ? 'End of life date' : 'Purchase + ' + r.life + ' years') : 'No dates', bv === null ? '' : bv.toFixed(2)]);
+      rows.push([a.hostname, C.getCategory(a.category).label, a.location, a.purchaseDate, a.purchaseCost, r ? r.date : '', r ? (r.source === 'eol' ? 'End of life date' : 'Purchase + ' + r.life + ' years') : 'No dates', bv === null ? '' : bv.toFixed(2)]);
     }
     downloadText('replacement-plan-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
@@ -6440,7 +6444,7 @@
     if (!i) return;
     if (i.licenseId) { go('licenses'); openLicenseForm(i.licenseId); return; }
     if (i.ids.length === 1) { openDrawer(i.ids[0]); return; }
-    if (/^duplicate-(serial|mac|asset-tag)$/.test(i.code)) { if (i.ids.length === 2) mergeDialog(i.ids, { reasons: [i.message.split(':')[0].replace(/^Duplicate/, 'same')], after: duplicatesDialog }); else duplicatesDialog(); return; }
+    if (/^duplicate-(serial|mac)$/.test(i.code)) { if (i.ids.length === 2) mergeDialog(i.ids, { reasons: [i.message.split(':')[0].replace(/^Duplicate/, 'same')], after: duplicatesDialog }); else duplicatesDialog(); return; }
     inv.ids = new Set(i.ids.map(C.lower));
     inv.idsLabel = i.message.length > 50 ? i.message.slice(0, 48) + '…' : i.message;
     inv.page = 0;
@@ -6498,7 +6502,6 @@
     model: { label: 'Make / model', sort: (a) => (a.manufacturer + ' ' + a.model).trim(), cell: (a) => [a.manufacturer, a.model].filter(Boolean).join(' ') || a.specs },
     os: { label: 'OS / firmware', cell: (a) => { const o = memoized('outdated', () => C.outdatedMap(S.assets)).get(C.lower(a.id)); return o ? html`${a.os} <span class="badge tone-warning" title="${'Newer in use: ' + o.newest}">behind</span>` : a.os; } },
     serial: { label: 'Serial', cell: (a) => html`<span class="mono">${a.serial}</span>` },
-    assetTag: { label: 'Asset tag', cell: (a) => html`<span class="mono">${a.assetTag}</span>` },
     vendor: { label: 'Vendor' },
     purchaseDate: { label: 'Purchased', cell: (a) => fmtDate(a.purchaseDate) },
     purchaseCost: { label: 'Cost', sort: (a) => C.parseMoney(a.purchaseCost) || 0, cell: (a) => { const v = C.parseMoney(a.purchaseCost); return v === null || Number.isNaN(v) ? a.purchaseCost : html`<span class="num">${fmtMoney(v)}</span>`; } },
@@ -6756,7 +6759,7 @@
     const head = html`<thead><tr><th class="sel"><input type="checkbox" class="check" data-act="select-page" aria-label="Select all on this page" ${allOnPage ? raw('checked') : ''} /></th>
       ${sortHead('hostname', 'Hostname')}${cols.map((k) => sortHead(k, COLUMNS[k].label))}</tr></thead>`;
     const body = pageRows.map((a) => {
-      const sub = [a.assetTag, a.serial && !a.assetTag ? 'S/N ' + a.serial : ''].filter(Boolean).join(' · ');
+      const sub = a.serial ? 'S/N ' + a.serial : '';
       return html`<tr data-id="${a.id}" class="${inv.selection.has(a.id) ? 'selected' : ''} ${inv.focusId === a.id ? 'focused' : ''} ${changed.has(C.lower(a.id)) ? 'changed' : ''}">
         <td class="sel"><input type="checkbox" class="check" data-act="select-row" aria-label="Select ${a.hostname}" ${inv.selection.has(a.id) ? raw('checked') : ''} /></td>
         <td class="host-cell"><span class="host">${a.hostname}</span>${isExternal(a) ? html`<span class="ext-lock" title="${'Owned by ' + a.owner + ', not ' + defaultOwner()}">${icon('lock')}</span>` : ''}${sub ? html`<span class="sub">${sub}</span>` : ''}</td>
@@ -6960,7 +6963,7 @@
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
-    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['network', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
+    const groups = [['Identity', ['serial', 'category', 'status', 'lifecycle']], ['Network', ['network', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
@@ -7094,7 +7097,7 @@
     return Array.from(set).sort(C.naturalCompare).slice(0, limit || 300);
   }
   const FORM_LAYOUT = [
-    ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1]]],
+    ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['serial', 1]]],
     ['Network', [['network', 1], ['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
@@ -7110,7 +7113,7 @@
   }
   const PLACEHOLDERS = { portCount: 'e.g. 48 (switches, routers, firewalls)', disposalRef: 'e.g. certificate of destruction no.', disposalProceeds: 'Amount received, if sold', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
-    os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk', assetTag: 'e.g. IT-1042',
+    os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
     notes: 'Circuit IDs, maintenance windows, contacts, LAG members…' };
 
@@ -7125,7 +7128,7 @@
       a = C.clone(src);
       a.id = '';
       a.hostname = src.hostname + '-COPY';
-      for (const k of ['ip', 'mac', 'serial', 'assetTag', 'createdAt', 'updatedAt', 'posX', 'posY', 'lastAudited']) a[k] = '';
+      for (const k of ['ip', 'mac', 'serial', 'createdAt', 'updatedAt', 'posX', 'posY', 'lastAudited']) a[k] = '';
       delete a.posX; delete a.posY;
       a.interfaces = [];
     } else {
@@ -7420,7 +7423,7 @@
     setHTML(el, html`<div class="audit-start">
       <div class="card"><div class="card-head"><h2 class="card-title row" style="gap:7px">${icon('scan')} Start an audit</h2></div>
         <div class="card-body">
-          <p class="muted" style="margin-top:0">Pick the room you are about to walk. Scan each label with a barcode scanner${canScanCamera() ? ' or the camera' : ''}, or type the asset tag, serial, hostname or MAC. You will see what is missing, what turned up somewhere unexpected and what is not in the inventory at all. Nothing changes until you apply the result.</p>
+          <p class="muted" style="margin-top:0">Pick the room you are about to walk. Scan each label with a barcode scanner${canScanCamera() ? ' or the camera' : ''}, or type the serial, hostname or MAC. You will see what is missing, what turned up somewhere unexpected and what is not in the inventory at all. Nothing changes until you apply the result.</p>
           <div class="form-grid">
             <div class="field"><label for="au-site">Site</label><select class="select" id="au-site" data-au="site">
               <option value="">All sites</option>${sites.map((s) => html`<option value="${s}" ${s === auditUI.site ? raw('selected') : ''}>${s || 'No site'} (${bySite.get(s).total})</option>`)}</select></div>
@@ -7472,7 +7475,7 @@
     return html`<div class="list-row au-row">
       <span class="type-icon" style="color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
       <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}" title="Open details"><span class="main-text mono ellipsis">${a.hostname}</span>
-        <span class="sub-text ellipsis">${[a.assetTag, a.serial && 'S/N ' + a.serial, a.location || 'No location'].filter(Boolean).join(' · ')}</span></button>
+        <span class="sub-text ellipsis">${[a.serial && 'S/N ' + a.serial, a.location || 'No location'].filter(Boolean).join(' · ')}</span></button>
       ${actions}</div>`;
   }
 
@@ -7719,12 +7722,11 @@
     a4_21:    { label: 'A4 sheet, 21 labels', sub: '3 × 7, 63.5 × 38.1 mm (L7160-type sheets)', page: 'A4', w: '63.5mm', h: '38.1mm', wPt: 180, hPt: 108, cols: 3, rows: 7, gap: '2.5mm', pad: '15.15mm 7.25mm', perPage: 21 }
   };
   const appLink = (a) => location.href.split('#')[0] + '#asset=' + encodeURIComponent(a.id);
-  const labelCode = (a, mode) => (mode === 'link' ? appLink(a) : C.str(a.assetTag).trim() || a.hostname);
+  const labelCode = (a, mode) => (mode === 'link' ? appLink(a) : a.hostname);
   function labelHTML(a, o) {
     const q = C.qrMatrix(labelCode(a, o.qr), 'M');
     const qz = 2, n = q.size + qz * 2;
     const lines = [];
-    if (o.showTag && a.assetTag) lines.push(html`<div class="lbl-tag">${a.assetTag}</div>`);
     if (o.showSerial && a.serial) lines.push(html`<div class="lbl-small">S/N ${a.serial}</div>`);
     if (o.owner) lines.push(html`<div class="lbl-small lbl-owner">${o.owner}</div>`);
     const host = C.str(a.hostname);
@@ -7748,9 +7750,9 @@
   function printLabels(ids) {
     const list = (ids || []).map(findAsset).filter(Boolean).sort((x, y) => C.naturalCompare(x.hostname, y.hostname));
     if (!list.length) { toast('Choose assets to label first: select rows in the inventory.'); return; }
-    const st = Object.assign({ layout: 'roll', qr: 'tag', showTag: true, showSerial: true, owner: defaultOwner() ? 'Property of ' + defaultOwner() : '' }, prefs.labels || {});
+    const st = Object.assign({ layout: 'roll', qr: 'host', showSerial: true, owner: defaultOwner() ? 'Property of ' + defaultOwner() : '' }, prefs.labels || {});
     if (!LABEL_LAYOUTS[st.layout]) st.layout = 'roll';
-    const noTag = list.filter((a) => !C.str(a.assetTag).trim()).length;
+    if (st.qr !== 'link') st.qr = 'host'; // older settings said 'tag' (asset tags were removed)
     const canLink = /^https?:$/.test(location.protocol);
     const opts = () => Object.assign({}, st, { layout: LABEL_LAYOUTS[st.layout] });
     const m = openModal({ title: 'Print ' + plural(list.length, 'label'), size: 'wide',
@@ -7760,13 +7762,11 @@
             <label class="radio-card"><input type="radio" name="layout" value="${k}" ${st.layout === k ? raw('checked') : ''} /><span><b>${L.label}</b><span>${L.sub}</span></span></label>`)}</div></div>
           <div class="field" id="lbl-skip-field"><label for="lbl-skip">Skip labels already used on the first sheet</label><input class="input" id="lbl-skip" type="number" min="0" max="29" value="0" style="width:90px" /></div>
           <div class="field"><label for="lbl-qr">QR code holds</label><select class="select" id="lbl-qr">
-            <option value="tag" ${st.qr === 'tag' ? raw('selected') : ''}>Asset tag, or hostname if there is none</option>
+            <option value="host" ${st.qr === 'host' ? raw('selected') : ''}>Hostname</option>
             <option value="link" ${st.qr === 'link' ? raw('selected') : ''} ${canLink ? '' : raw('disabled')}>Link that opens the asset${canLink ? '' : ' (needs a hosted copy)'}</option></select></div>
           <div class="row" style="gap:18px;flex-wrap:wrap">
-            <label class="switch"><input type="checkbox" id="lbl-tag" ${st.showTag ? raw('checked') : ''} /> Asset tag</label>
             <label class="switch"><input type="checkbox" id="lbl-serial" ${st.showSerial ? raw('checked') : ''} /> Serial number</label></div>
           <div class="field"><label for="lbl-owner">Bottom line</label><input class="input" id="lbl-owner" maxlength="40" value="${st.owner}" placeholder="e.g. Property of Network Team · helpdesk x4100" /></div>
-          ${noTag ? html`<p class="faint" style="font-size:12.5px;margin:0">${plural(noTag, 'asset has', 'assets have')} no asset tag, so ${noTag === 1 ? 'its' : 'their'} QR code holds the hostname.</p>` : ''}
         </div>
         <div><span class="field-label">Preview</span><div class="lbl-preview" id="lbl-preview"></div>
           <p class="faint" style="font-size:12px;margin:8px 0 0">${list[0].hostname}${list.length > 1 ? ' and ' + (list.length - 1) + ' more' : ''}. In the print dialog choose actual size (100%) and no headers or footers.</p></div>
@@ -7775,7 +7775,7 @@
       setup: (dlg, close) => {
         const read = () => {
           st.layout = ($('input[name=layout]:checked', dlg) || {}).value || 'roll';
-          st.qr = $('#lbl-qr', dlg).value; st.showTag = $('#lbl-tag', dlg).checked; st.showSerial = $('#lbl-serial', dlg).checked;
+          st.qr = $('#lbl-qr', dlg).value; st.showSerial = $('#lbl-serial', dlg).checked;
           st.owner = $('#lbl-owner', dlg).value.trim();
           st.skip = Math.max(0, Math.floor(Number($('#lbl-skip', dlg).value) || 0));
           $('#lbl-skip-field', dlg).hidden = LABEL_LAYOUTS[st.layout].perPage === 1;
@@ -7790,7 +7790,7 @@
     });
     m.done.then((go) => {
       if (!go) return;
-      prefs.labels = { layout: st.layout, qr: st.qr, showTag: st.showTag, showSerial: st.showSerial, owner: st.owner };
+      prefs.labels = { layout: st.layout, qr: st.qr, showSerial: st.showSerial, owner: st.owner };
       savePrefs();
       const o = opts();
       let root = $('#print-labels');
@@ -7956,7 +7956,7 @@
     const overdue = all.reduce((n, p) => n + p.overdue, 0);
     const soon = all.reduce((n, p) => n + p.dueSoon, 0);
     const q = C.lower(ppl.q.trim());
-    const shown = all.filter((p) => (!q || C.lower(p.name).includes(q) || p.assets.some((a) => C.lower(a.hostname).includes(q) || C.lower(a.assetTag).includes(q)))
+    const shown = all.filter((p) => (!q || C.lower(p.name).includes(q) || p.assets.some((a) => C.lower(a.hostname).includes(q) || C.lower(a.serial).includes(q)))
       && (ppl.filter === 'all' || (ppl.filter === 'overdue' ? p.overdue : p.dueSoon || p.overdue)));
     const inStock = S.assets.filter((a) => C.effectiveLifecycle(a) === 'in_stock' && !C.str(a.assignedTo).trim()).length;
     if (!$('#ppl-search', el)) {
@@ -7984,18 +7984,18 @@
         <button type="button" class="btn sm ghost icon" data-act="ppl-list" data-name="${p.name}" title="Show in the inventory" aria-label="Show ${p.name}'s assets in the inventory">${icon('list')}</button></div>
       <div class="person-assets">${p.assets.map((a) => html`<div class="person-asset">
         <span class="type-icon" style="width:26px;height:26px;color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
-        <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}"><span class="main-text mono ellipsis">${a.hostname}</span><span class="sub-text ellipsis">${[C.getCategory(a.category).label, a.model, a.assetTag].filter(Boolean).join(' · ')}</span></button>
+        <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}"><span class="main-text mono ellipsis">${a.hostname}</span><span class="sub-text ellipsis">${[C.getCategory(a.category).label, a.model].filter(Boolean).join(' · ')}</span></button>
         ${dueBadge(a)}
         <button type="button" class="btn ghost sm" data-act="checkin" data-id="${a.id}">Check in</button></div>`)}</div></div>`;
     setHTML($('#ppl-list', el), shown.length ? html`<div class="people-grid">${shown.map(card)}</div>`
       : html`<div class="card"><div class="empty">${all.length ? 'Nobody matches.' : html`${icon('users')}<br><strong>No assets are checked out.</strong><br>Open an asset and choose <b>Check out</b>, or select several in the inventory.`}</div></div>`);
   }
   function exportPeopleCsv() {
-    const rows = [['Assigned To', 'Hostname', 'Asset Tag', 'Serial Number', 'Asset Type', 'Model', 'Due Back', 'Overdue']];
+    const rows = [['Assigned To', 'Hostname', 'Serial Number', 'Asset Type', 'Model', 'Due Back', 'Overdue']];
     const now = Date.now();
     for (const p of C.peopleSummary(S.assets, now)) for (const a of p.assets) {
       const d = C.daysUntil(a.dueBack, now);
-      rows.push([p.name, a.hostname, a.assetTag, a.serial, C.getCategory(a.category).label, a.model, a.dueBack, d !== null && d < 0 ? 'yes' : '']);
+      rows.push([p.name, a.hostname, a.serial, C.getCategory(a.category).label, a.model, a.dueBack, d !== null && d < 0 ? 'yes' : '']);
     }
     downloadText('assigned-assets-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
@@ -8152,7 +8152,7 @@
       body: html`<div class="stack" style="gap:12px">
         ${cam ? html`<div class="sc-video" id="sc-video" hidden><video playsinline muted aria-label="Camera preview"></video></div>
           <button type="button" class="btn" id="sc-cam" aria-pressed="false">${icon('scan')} Use the camera</button>` : ''}
-        <div id="sc-form" class="row" style="gap:8px"><input class="input mono" id="sc-code" aria-label="Asset tag, serial, hostname, MAC or label link" placeholder="Scan or type a tag, serial, hostname or MAC" style="flex:1;min-width:0" />
+        <div id="sc-form" class="row" style="gap:8px"><input class="input mono" id="sc-code" aria-label="Serial, hostname, MAC or label link" placeholder="Scan or type a serial, hostname or MAC" style="flex:1;min-width:0" />
           <button type="button" class="btn primary" id="sc-find">Find</button></div>
         <label class="switch"><input type="checkbox" id="sc-audit" ${scanUI.audit ? raw('checked') : ''} /> <span>Mark each asset found as audited today</span></label>
         <div id="sc-result" aria-live="polite"></div>
@@ -8168,7 +8168,7 @@
             auditBeep('problem');
             return;
           }
-          const a = hit.asset, by = { assetTag: 'asset tag', serial: 'serial number', hostname: 'hostname', id: 'label link', mac: 'MAC address', ip: 'IP address' }[hit.by] || hit.by;
+          const a = hit.asset, by = { serial: 'serial number', hostname: 'hostname', id: 'label link', mac: 'MAC address', ip: 'IP address' }[hit.by] || hit.by;
           let note = '';
           if (scanUI.audit && a.lastAudited !== C.todayISO()) {
             commit(a.hostname + ' audited (scan)', () => { const x = findAsset(a.id); x.lastAudited = C.todayISO(); }, { toast: false, layout: false, context: 'Scan' });
@@ -8178,7 +8178,7 @@
           setHTML(res, html`<div class="sc-card"><div class="row" style="gap:10px;align-items:flex-start">
               <span class="type-icon" style="width:34px;height:34px;color:${familyColor(x.category)}">${icon(typeIconName(x.category))}</span>
               <div style="min-width:0;flex:1"><div class="mono" style="font-weight:700">${x.hostname}</div>
-                <div class="faint" style="font-size:12.5px">${[C.getCategory(x.category).label, [x.manufacturer, x.model].filter(Boolean).join(' '), x.assetTag].filter(Boolean).join(' · ')}</div>
+                <div class="faint" style="font-size:12.5px">${[C.getCategory(x.category).label, [x.manufacturer, x.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</div>
                 <div style="font-size:12.5px;margin-top:3px"><span class="badge tone-${st.tone}">${st.label}</span> ${x.location ? html`<span class="faint">${x.location}</span>` : ''}${held ? html` · with <b>${held}</b>` : ''}</div>
                 <div class="faint" style="font-size:12px;margin-top:3px">Found by ${by}.${note ? ' ' + note : ''}</div></div></div>
             <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
@@ -8197,7 +8197,7 @@
           const o = e.target.closest('[data-sc-open]');
           if (o) { const id = o.getAttribute('data-sc-open'); close(); setTimeout(() => openDrawer(id), 50); return; }
           const add = e.target.closest('[data-sc-add]');
-          if (add) { const code = add.getAttribute('data-sc-add'); close(); setTimeout(() => openAssetForm(null, { preset: { assetTag: code } }), 50); return; }
+          if (add) { const code = add.getAttribute('data-sc-add'); close(); setTimeout(() => openAssetForm(null, { preset: { serial: code } }), 50); return; }
           const d = e.target.closest('[data-sc-do]');
           if (d) {
             const id = d.getAttribute('data-id'), what = d.getAttribute('data-sc-do');
@@ -8298,8 +8298,8 @@
       + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
       + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(f.date) + '<br>Method ' + esc(f.method) + '</div></div>'
       + '<p>' + esc(f.statement) + '</p>'
-      + '<table><thead><tr><th>#</th><th>Asset</th><th>Asset tag</th><th>Serial number</th><th>Type and model</th><th>Data</th></tr></thead><tbody>'
-      + f.rows.map((r) => '<tr><td>' + r.n + '</td><td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.assetTag) + '</td><td class="mono">' + esc(r.serial) + '</td><td>' + esc([r.type, r.model].filter(Boolean).join(' · ')) + '</td><td>' + esc(r.wipe) + '</td></tr>').join('')
+      + '<table><thead><tr><th>#</th><th>Asset</th><th>Serial number</th><th>Type and model</th><th>Data</th></tr></thead><tbody>'
+      + f.rows.map((r) => '<tr><td>' + r.n + '</td><td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.serial) + '</td><td>' + esc([r.type, r.model].filter(Boolean).join(' · ')) + '</td><td>' + esc(r.wipe) + '</td></tr>').join('')
       + '</tbody></table><div class="sigs">' + sig('Released by (IT)', f.by && f.by !== 'Unknown' ? f.by : '') + sig('Received by (disposal company)', '') + '</div>'
       + (banner ? '<div class="cls" style="margin-top:18px">' + esc(banner) + '</div>' : '') + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
@@ -8324,8 +8324,8 @@
       + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
       + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(fmtDate(f.date)) + (f.returnBy ? '<br>Return by <b>' + esc(fmtDate(f.returnBy)) + '</b>' : '') + '</div></div>'
       + '<p class="lead">' + esc(f.lead) + ' <b>' + esc(f.person) + '</b>:</p>'
-      + '<table><thead><tr><th>#</th><th>Asset</th><th>Asset tag</th><th>Serial number</th><th>Type and model</th>' + (due ? '<th>Due back</th>' : '') + '<th>Condition / accessories</th></tr></thead><tbody>'
-      + f.rows.map((r) => '<tr>' + cell(r.n) + '<td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.assetTag) + '</td><td class="mono">' + esc(r.serial) + '</td>' + cell([r.type, r.model].filter(Boolean).join(' · ')) + (due ? cell(r.dueBack ? fmtDate(r.dueBack) : '') : '') + '<td class="c"></td></tr>').join('')
+      + '<table><thead><tr><th>#</th><th>Asset</th><th>Serial number</th><th>Type and model</th>' + (due ? '<th>Due back</th>' : '') + '<th>Condition / accessories</th></tr></thead><tbody>'
+      + f.rows.map((r) => '<tr>' + cell(r.n) + '<td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.serial) + '</td>' + cell([r.type, r.model].filter(Boolean).join(' · ')) + (due ? cell(r.dueBack ? fmtDate(r.dueBack) : '') : '') + '<td class="c"></td></tr>').join('')
       + '</tbody></table>'
       + (f.terms ? '<div class="terms">' + esc(f.terms) + '</div>' : '')
       + '<div class="sigs">' + sig(f.sign[0], f.person) + sig(f.sign[1], f.by && f.by !== 'Unknown' ? f.by : '') + '</div>'
@@ -8574,7 +8574,7 @@
     for (let u = L.size; u >= 1; u--) {
       const p = L.placed.find((x) => x.top === u), inside = L.placed.some((x) => u < x.top && u >= x.bottom);
       if (inside) continue;
-      rowsHtml.push(p ? '<tr style="height:' + (p.height * 18) + 'px"><td class="u">' + u + (p.height > 1 ? '–' + p.bottom : '') + '</td><td class="d"><b>' + esc(p.asset.hostname) + '</b> ' + esc([p.asset.manufacturer, p.asset.model].filter(Boolean).join(' ')) + (p.asset.assetTag ? ' · ' + esc(p.asset.assetTag) : '') + '</td></tr>' : '<tr><td class="u">' + u + '</td><td></td></tr>');
+      rowsHtml.push(p ? '<tr style="height:' + (p.height * 18) + 'px"><td class="u">' + u + (p.height > 1 ? '–' + p.bottom : '') + '</td><td class="d"><b>' + esc(p.asset.hostname) + '</b> ' + esc([p.asset.manufacturer, p.asset.model].filter(Boolean).join(' ')) + '</td></tr>' : '<tr><td class="u">' + u + '</td><td></td></tr>');
     }
     w.document.write('<!DOCTYPE html><html><head><title>' + esc(L.location) + '</title><style>body{font:12px system-ui,sans-serif;margin:24px}h1{font-size:16px}table{border-collapse:collapse;width:420px}td{border:1px solid #999;height:18px;padding:0 6px}td.u{width:44px;text-align:right;color:#555;font-variant-numeric:tabular-nums}td.d{background:#eef2f8}</style></head><body><h1>' + esc(L.location) + ' — ' + L.size + 'U, ' + L.usedUnits + 'U used</h1><table>' + rowsHtml.join('') + '</table>' + (L.unplaced.length ? '<p>Not placed: ' + L.unplaced.map((a) => esc(a.hostname)).join(', ') + '</p>' : '') + '<p style="color:#777">Printed ' + new Date().toLocaleString() + '</p></body></html>');
     w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
@@ -8847,12 +8847,12 @@
   function duplicatesDialog() {
     const groups = memoized('dupgroups', () => C.duplicateGroups(S.assets));
     const m = openModal({ title: 'Possible duplicates', size: 'wide',
-      body: groups.length ? html`<p class="faint" style="margin:0 0 12px;font-size:13px">Assets that share a serial number, MAC address or asset tag are probably the same device recorded twice (often after an import). Review each group and merge the records into one.</p>
+      body: groups.length ? html`<p class="faint" style="margin:0 0 12px;font-size:13px">Assets that share a serial number or MAC address are probably the same device recorded twice (often after an import). Review each group and merge the records into one.</p>
         <div class="list-rows dup-list">${groups.map((g, i) => html`<div class="list-row" style="cursor:default">
           <span class="grow" style="min-width:0"><span class="mono" style="font-weight:600">${g.ids.map((id) => (findAsset(id) || {}).hostname).join(' · ')}</span>
             <span class="faint" style="display:block;font-size:12.5px">${g.reasons.join(', ')}</span></span>
           <button type="button" class="btn sm" data-review="${i}">${icon('merge')} Review${g.ids.length > 2 ? ' (' + g.ids.length + ')' : ''}</button></div>`)}</div>`
-        : html`<div class="empty">${icon('check')}<br><strong>No duplicates found.</strong><br>No two assets share a serial number, MAC address or asset tag.</div>`,
+        : html`<div class="empty">${icon('check')}<br><strong>No duplicates found.</strong><br>No two assets share a serial number or MAC address.</div>`,
       foot: html`<button type="button" class="btn" data-close>Close</button>`,
       setup: (dlg, close) => dlg.addEventListener('click', (e) => { const b = e.target.closest('[data-review]'); if (b) close({ group: groups[Number(b.getAttribute('data-review'))] }); })
     });
@@ -8884,7 +8884,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             ${opts.reasons && opts.reasons.length ? html`<p class="faint" style="margin:0 0 10px;font-size:13px">Matched on ${opts.reasons.join(', ')}.</p>` : ''}
             <fieldset class="mg-keep" style="border:0;padding:0;margin:0 0 14px"><legend class="section-title">Keep which record?</legend>
               <div class="mg-cards">${pair.map((a, i) => html`<label class="mg-card ${i === keepIdx ? 'on' : ''}"><input type="radio" name="mg-keep" value="${i}" ${i === keepIdx ? raw('checked') : ''} />
-                <span><span class="mono" style="font-weight:650">${a.hostname}</span><span class="faint" style="display:block;font-size:12px">${[C.getCategory(a.category).label, a.assetTag, a.serial, a.location].filter(Boolean).join(' · ')}</span>
+                <span><span class="mono" style="font-weight:650">${a.hostname}</span><span class="faint" style="display:block;font-size:12px">${[C.getCategory(a.category).label, a.serial, a.location].filter(Boolean).join(' · ')}</span>
                 <span class="faint" style="display:block;font-size:12px">${i === keepIdx ? 'Kept' : 'Removed after merging'}${a.createdAt ? ' · added ' + fmtDate(a.createdAt.slice(0, 10)) : ''}</span></span></label>`)}</div></fieldset>
             ${plan.conflicts.length ? html`<div class="section-title">Different values: choose for each field</div>
               <div class="mg-table" role="table" aria-label="Conflicting fields">${plan.conflicts.map((k) => html`<div class="mg-row" role="row">
@@ -11498,7 +11498,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const code = el.hasAttribute('data-code') ? el.getAttribute('data-code') : (audit.unknown[Number(el.getAttribute('data-i'))] || {}).code;
       if (!code) return;
       const looksHost = /^[A-Za-z][A-Za-z0-9-]*-[A-Za-z0-9-]+$/.test(code) && /[A-Za-z]{2,}/.test(code);
-      openAssetForm(null, { preset: Object.assign({ location: audit.scope.location || '', lastAudited: C.todayISO() }, looksHost ? { hostname: code } : { assetTag: code }) });
+      openAssetForm(null, { preset: Object.assign({ location: audit.scope.location || '', lastAudited: C.todayISO() }, looksHost ? { hostname: code } : { serial: code }) });
     },
     'import': startImport,
     'csv-template': () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); },
