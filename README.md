@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -86,13 +86,8 @@ The first save asks for your name; it signs your log entries.
   lease list with the inventory: mark devices as seen, fill in missing
   IP/MAC addresses, add unknown devices and find ones that went quiet
   (`seen:stale`).
-- **People** – who holds what: check assets out to a person (with an optional
-  due-back date) and check them in again, overdue returns first, and
-  "Check in all" when someone leaves. Print a **handover form** to sign when
-  assets go out, a **return receipt** when they come back, or a list of what
-  someone holds.
 - **Licences** – software licences and subscriptions: seats assigned to
-  assets or people (over-assignment flagged), annual spend, renewal and
+  assets (over-assignment flagged), annual spend, renewal and
   end-of-support dates with 60-day warnings, licence keys and contract numbers,
   CSV export. Asset details list each asset's licences.
 - **Audit** – a stocktake mode: choose a site or room, scan labels with a
@@ -103,32 +98,24 @@ The first save asks for your name; it signs your log entries.
   coverage per site shows what is overdue.
 - **Scan** – the scan button in the top bar reads an asset label with the
   camera, a USB / Bluetooth scanner or a typed code and opens that asset,
-  with check-in / check-out and *mark audited* right there.
+  with *mark audited* right there.
 - **Labels** – print QR asset labels for any selection on a label printer
   (2 × 1 in) or Letter/A4 label sheets. The code holds the hostname (or a link
   that opens the asset), so any scanner and the Audit camera read it.
-- **Disposal** – dispose of one asset (asset menu) or many (*Dispose* in the
-  selection bar): date, method (recycled, sold, donated, returned, destroyed,
-  lost or stolen), data wipe and certificate number are recorded on each
-  asset; holders are checked in, rack units and licence seats freed; prints
-  a disposal certificate to sign. A disposed device that held data with no
-  wipe recorded is flagged, and the *Disposal register* report shows book
-  value at disposal, proceeds and gain or loss.
 - **Outage impact** – pick devices (asset menu, *If this fails…* on the
   Connections tab, *If it fails…* on the map, or the palette) to see what
-  goes down, what only loses its redundant uplink, which people and VMs are
-  affected; show it on the map or list it in the inventory. The *Single
+  goes down, what only loses its redundant uplink, and which VMs go
+  with it; show it on the map or list it in the inventory. The *Single
   points of failure* report ranks every device by what its failure takes
   down.
 - **Reports** – fixed asset register with depreciation on any date,
-  expiring warranties / end of life / renewals, assignments, licence
+  expiring warranties / end of life / renewals, licence
   compliance, counts by site and type, spend by year and vendor, rack space and
-  power, port capacity, firmware versions,
-  disposals, and single
+  power, port capacity, firmware versions, and single
   points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,
-  due-back dates and licence renewals as an .ics file with reminders
+  and licence renewals as an .ics file with reminders
   (Export menu, dashboard or Licences page).
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
@@ -151,7 +138,7 @@ The first save asks for your name; it signs your log entries.
 
 Fields per asset: hostname, type, status, lifecycle, IP addresses (each with an optional label), MAC,
 VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
-make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
+make, model, serial, OS, owner, vendor, cost, purchase date,
 warranty end, end of life, last audited, network, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
 file are kept as they are. Licences are stored in the same file under
@@ -168,12 +155,14 @@ One row per asset; only **Hostname** is required.
 *Hostname* to *Interfaces*, keep their order and meaning. Two changes were
 made on request: in 2.34 *Tags* was replaced by *Network* in the same place
 (a file that still has a *Tags* column imports with `net:NAME` as the network
-and any other tags added to the notes), and in 2.42 *Asset Tag* was removed
-(a file that still has an *Asset Tag* column imports normally, and each value
-is kept in the notes as `Asset Tag: IT-0001`; a JSON file with asset tags
-does the same when it is opened). Newer columns (*Ports*,
-*Power (W)*, the disposal columns) come after them and are optional; leave
-them out and nothing changes.
+and any other tags added to the notes), in 2.42 *Asset Tag* was removed, and in 2.43 *Assigned To*, *Due Back* and
+the disposal columns (*Disposed On*, *Disposal Method*, *Data Wipe*,
+*Disposal Reference*, *Disposal Proceeds*) were removed. A file that still
+has any of these columns imports normally, and each value is kept in the
+notes as `Header: value` (`Assigned To: J. Chen`); a JSON file with these
+fields does the same when it is opened. The newer columns *Ports* and
+*Power (W)* come after the original ones and are optional; leave them out
+and nothing changes.
 
 The columns below are exactly the ones the import understands and the
 template carries, nothing more and nothing less, and the import screens
@@ -195,7 +184,7 @@ columns, added to notes, or left out.
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
 | Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
-| Owner, Assigned To, Due Back | `IT Department`, `Jane Doe`, `2027-06-30` | |
+| Owner | `IT Department` | |
 | Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
 | Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
 | Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
@@ -204,7 +193,6 @@ columns, added to notes, or left out.
 | Interfaces | `ge-0/0/1>FW-HQ-01:port2 [fiber]` | `port>peer-host:peer-port`, several separated by `;`; an optional connection type in brackets at the end (see below) |
 | Ports | `48` | Number of ports on a switch, router or firewall |
 | Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
-| Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
 
 ### Connection types

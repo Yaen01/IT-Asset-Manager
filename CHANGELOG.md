@@ -3,6 +3,27 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.43.000 (2026-12-14)
+
+- **Assignment and disposal are gone, fields and features** (a format change made on request).
+  Removed: *Assigned To*, *Due Back*, *Disposed On*, *Disposal Method*, *Data Wipe*,
+  *Disposal Reference* and *Disposal Proceeds*, from the CSV template, exports and import, the
+  asset form, details panel, inventory columns and bulk edit. The CSV and the README now have
+  30 columns; every other column keeps its name and order.
+- Features removed with them: the **People** page, **check-out / check-in** (details panel,
+  selection bar and Scan), **handover forms** and return receipts, due-back dates and the
+  overdue badge, the **Dispose** dialog and disposal certificates, the *Assignments* and
+  *Disposal register* reports, the overdue-loan and missing-data-wipe health checks, due-back
+  calendar events, the `due:`, `user:` / `assigned:` and `is:assigned` / `is:unassigned`
+  searches and the *Overdue returns* view, licence seats assigned to people, and the
+  *People affected* counts in *If it fails…* and the single-points-of-failure report.
+- *Disposed* stays as a Lifecycle value. On phones, **Audit** takes the bottom-bar place the
+  People page had.
+- **Nothing is lost from older files.** A CSV that still has any of these columns imports
+  normally, each value kept in the notes as `Header: value` (`Assigned To: J. Chen`); a JSON
+  data file does the same when it is opened, and a licence's people move to its notes
+  (`Assigned people: …`). The keys are dropped on the next save.
+
 ## 2.42.000 (2026-12-14)
 
 - **Asset tags are gone, everywhere** (a format change made on request). The *Asset Tag*

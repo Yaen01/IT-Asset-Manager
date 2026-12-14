@@ -425,7 +425,7 @@
     .au-opt input { margin-top: 1px; }
     .au-opt input:disabled + span { opacity: 0.5; }
     .nav-item .au-badge { background: var(--accent-soft); color: var(--text); }
-    .nav-item #nav-overdue, .nav-item #nav-lic { background: #c62828; color: #fff; } /* fixed red: white digits at 5.6:1 in both themes */
+    .nav-item #nav-lic { background: #c62828; color: #fff; } /* fixed red: white digits at 5.6:1 in both themes */
     @media (max-width: 640px) { .audit-site { grid-template-columns: 1fr auto; } .audit-site .meter { grid-column: 1 / -1; grid-row: 2; } .audit-site .num { display: none; } }
 
 
@@ -568,16 +568,13 @@
     .chips .chip svg { width: 12px; height: 12px; margin-right: 3px; }
     .chip-link { cursor: pointer; font-family: var(--mono, ui-monospace, monospace); }
     .chip-link:hover { border-color: var(--accent); color: var(--text); }
-    /* ---------- People ---------- */
+    /* ---------- Card lists (licences, audit) ---------- */
     .people-wrap { display: grid; gap: 14px; }
     .people-wrap .stat-pills { margin: 0; }
     .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; align-items: start; }
     .person-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
     .person-head .avatar { width: 34px; height: 34px; font-size: 13px; }
     .person-name { font-weight: 650; font-size: 14.5px; }
-    .person-assets { padding: 4px 14px 8px; }
-    .person-asset { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
-    .person-asset:last-child { border-bottom: 0; }
     .chip-btn { cursor: pointer; border: 1px solid var(--border-strong); font: inherit; font-size: 12px; height: 28px; padding: 0 10px; }
     .chip-btn:hover { background: var(--hover); }
     @media (max-width: 520px) { .people-grid { grid-template-columns: 1fr; } }
@@ -1124,11 +1121,10 @@
         <button type="button" class="nav-item" data-route="dashboard" title="Dashboard (G then D)"><svg class="i i-lg" data-icon="dashboard"></svg><span class="nav-text">Dashboard</span></button>
         <button type="button" class="nav-item" data-route="inventory" title="Inventory (G then I)"><svg class="i i-lg" data-icon="list"></svg><span class="nav-text">Inventory</span><span class="count" id="nav-count"></span></button>
         <button type="button" class="nav-item" data-route="map" title="Network map (G then M)"><svg class="i i-lg" data-icon="map"></svg><span class="nav-text">Map</span></button>
-        <button type="button" class="nav-item" data-route="people" title="People: who has what (G then P)"><svg class="i i-lg" data-icon="users"></svg><span class="nav-text">People</span><span class="dot-badge" id="nav-overdue" hidden></span></button>
         <button type="button" class="nav-item" data-secondary data-route="racks" title="Rack elevations (G then R)"><svg class="i i-lg" data-icon="rack"></svg><span class="nav-text">Racks</span></button>
         <button type="button" class="nav-item" data-secondary data-route="subnets" title="Subnets and IP addresses (G then N)"><svg class="i i-lg" data-icon="subnet"></svg><span class="nav-text">Subnets</span></button>
         <button type="button" class="nav-item" data-secondary data-route="licenses" title="Licences and subscriptions (G then L)"><svg class="i i-lg" data-icon="key"></svg><span class="nav-text">Licences</span><span class="dot-badge" id="nav-lic" hidden></span></button>
-        <button type="button" class="nav-item" data-secondary data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
+        <button type="button" class="nav-item" data-route="audit" title="Audit / stocktake (G then U)"><svg class="i i-lg" data-icon="scan"></svg><span class="nav-text">Audit</span><span class="dot-badge au-badge" id="nav-audit" hidden></span></button>
         <button type="button" class="nav-item" data-secondary data-route="activity" title="Activity log (G then A)"><svg class="i i-lg" data-icon="activity"></svg><span class="nav-text">Activity</span><span class="dot-badge" id="nav-pending" hidden></span></button>
         <button type="button" class="nav-item" data-secondary data-route="settings" title="Settings (G then S)"><svg class="i i-lg" data-icon="settings"></svg><span class="nav-text">Settings</span></button>
         <button type="button" class="nav-item nav-more" id="nav-more" aria-haspopup="menu" title="More views"><svg class="i i-lg" data-icon="more"></svg><span class="nav-text">More</span><span class="dot-badge" id="nav-more-badge" hidden></span></button>
@@ -1176,7 +1172,6 @@
             </div>
           </div>
         </section>
-        <section class="view" id="view-people" aria-labelledby="view-title"></section>
         <section class="view" id="view-racks" aria-labelledby="view-title"></section>
         <section class="view" id="view-subnets" aria-labelledby="view-title"></section>
         <section class="view" id="view-licenses" aria-labelledby="view-title"></section>
@@ -1631,7 +1626,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.42.000';
+  const VERSION = '2.43.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1721,21 +1716,14 @@
     { key: 'lifecycle',         label: 'Lifecycle',             group: 'identity',  csv: 'Lifecycle', aliases: ['lifecycle', 'lifecycle stage', 'stage'] },
     { key: 'manufacturer',      label: 'Manufacturer',          group: 'hardware',  csv: 'Manufacturer', aliases: ['manufacturer', 'make', 'brand'] },
     { key: 'model',             label: 'Model',                 group: 'hardware',  csv: 'Model', aliases: ['model', 'model number'] },
-    { key: 'assignedTo',        label: 'Assigned to',           group: 'location',  csv: 'Assigned To', aliases: ['assigned to', 'assignee', 'user', 'custodian'] },
     { key: 'rackUnit',          label: 'Rack position (U)',     group: 'location',  csv: 'Rack U', aliases: ['rack u', 'rack unit', 'u position', 'rack position', 'position (u)', 'ru'] },
     { key: 'rackHeight',        label: 'Height (U)',            group: 'location',  csv: 'Rack Height', aliases: ['rack height', 'height (u)', 'u height', 'height u'] },
     { key: 'powerW',            label: 'Power (W)',             group: 'hardware',  csv: 'Power (W)', aliases: ['power (w)', 'power', 'power draw', 'watts', 'wattage', 'power w', 'capacity (w)', 'load (w)'] },
-    { key: 'dueBack',           label: 'Due back',              group: 'location',  csv: 'Due Back', aliases: ['due back', 'due date', 'return date', 'loan due'], type: 'date' },
     { key: 'vendor',            label: 'Vendor',                group: 'lifecycle', csv: 'Vendor', aliases: ['vendor', 'supplier', 'reseller'] },
     { key: 'purchaseDate',      label: 'Purchase date',         group: 'lifecycle', csv: 'Purchase Date', aliases: ['purchase date', 'purchased', 'acquired'], type: 'date' },
     { key: 'purchaseCost',      label: 'Purchase cost',         group: 'lifecycle', csv: 'Purchase Cost', aliases: ['purchase cost', 'cost', 'price'], type: 'money' },
     { key: 'warrantyExpires',   label: 'Warranty expires',      group: 'lifecycle', csv: 'Warranty Expires', aliases: ['warranty expires', 'warranty expiration', 'warranty end', 'warranty'], type: 'date' },
     { key: 'eolDate',           label: 'End of life',           group: 'lifecycle', csv: 'End of Life', aliases: ['end of life', 'eol', 'eol date', 'end of support'], type: 'date' },
-    { key: 'disposedOn',        label: 'Disposed on',           group: 'lifecycle', csv: 'Disposed On', aliases: ['disposed on', 'disposal date', 'date disposed', 'disposed'], type: 'date' },
-    { key: 'disposalMethod',    label: 'Disposal method',       group: 'lifecycle', csv: 'Disposal Method', aliases: ['disposal method', 'disposed how', 'disposal'] },
-    { key: 'dataWipe',          label: 'Data wipe',             group: 'lifecycle', csv: 'Data Wipe', aliases: ['data wipe', 'data sanitisation', 'data sanitization', 'wipe', 'data destruction'] },
-    { key: 'disposalRef',       label: 'Disposal certificate',  group: 'lifecycle', csv: 'Disposal Reference', aliases: ['disposal reference', 'disposal certificate', 'certificate', 'destruction certificate', 'cod'] },
-    { key: 'disposalProceeds',  label: 'Disposal proceeds',     group: 'lifecycle', csv: 'Disposal Proceeds', aliases: ['disposal proceeds', 'sale price', 'sold for', 'proceeds'], type: 'money' },
     { key: 'lastAudited',       label: 'Last audited',          group: 'lifecycle', csv: 'Last Audited', aliases: ['last audited', 'audited', 'last verified'], type: 'date' },
     { key: 'portCount',         label: 'Ports',                 group: 'network',   csv: 'Ports', aliases: ['ports', 'port count', 'number of ports', 'switch ports', 'total ports'] },
     { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
@@ -1753,7 +1741,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'network',
+    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -1881,6 +1869,8 @@
   /* ---------------------------------------------------------------------
      Data file: parse, normalize, serialize
      --------------------------------------------------------------------- */
+  const RETIRED_FIELDS = [['assetTag', 'Asset Tag'], ['assignedTo', 'Assigned To'], ['dueBack', 'Due Back'], ['disposedOn', 'Disposed On'],
+    ['disposalMethod', 'Disposal Method'], ['dataWipe', 'Data Wipe'], ['disposalRef', 'Disposal Reference'], ['disposalProceeds', 'Disposal Proceeds']];
   function normalizeAsset(raw) {
     const a = clone(raw) || {};
     for (const k of TEXT_KEYS) a[k] = str(a[k]);
@@ -1894,16 +1884,16 @@
       delete a.tags;
     }
     a.network = a.network.trim();
-    // Asset tags were removed in 2.42: a tag in an older file is kept as a line in the notes, never lost
-    if ('assetTag' in a) {
-      const tag = str(a.assetTag).trim();
-      if (tag) { const line = 'Asset Tag: ' + tag; if (!a.notes.includes(line)) a.notes = [a.notes, line].filter(Boolean).join('\n'); }
-      delete a.assetTag;
+    // Fields removed on request (asset tags in 2.42; assignment and disposal in 2.43): a value in an older file
+    // is kept as a line in the notes ("Assigned To: J. Chen"), never lost, and the key is dropped
+    for (const [k, label] of RETIRED_FIELDS) {
+      if (!(k in a)) continue;
+      const v = str(a[k]).trim();
+      if (v) { const line = label + ': ' + v; if (!a.notes.includes(line)) a.notes = [a.notes, line].filter(Boolean).join('\n'); }
+      delete a[k];
     }
     for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
-    if (a.disposalMethod) a.disposalMethod = parseChoice(DISPOSAL_METHODS, a.disposalMethod) || a.disposalMethod;
-    if (a.dataWipe) a.dataWipe = parseChoice(DATA_WIPES, a.dataWipe) || a.dataWipe;
     for (const k of ['posX', 'posY']) {
       if (a[k] === undefined) continue;
       const n = Number(a[k]);
@@ -2307,9 +2297,6 @@
     for (const k of DATE_KEYS) {
       if (asset[k] && !isValidDate(asset[k])) errors.push({ field: k, message: FIELD_BY_KEY[k].label + ' must be a date (YYYY-MM-DD).' });
     }
-    if (asset.disposalProceeds && Number.isNaN(parseMoney(asset.disposalProceeds))) errors.push({ field: 'disposalProceeds', message: 'Disposal proceeds must be a number.' });
-    if (str(asset.disposalMethod).trim() && !DISPOSAL_METHODS.some((m) => m.key === asset.disposalMethod)) errors.push({ field: 'disposalMethod', message: 'Disposal method is one of: ' + DISPOSAL_METHODS.map((m) => m.label).join(', ') + '.' });
-    if (str(asset.dataWipe).trim() && !DATA_WIPES.some((m) => m.key === asset.dataWipe)) errors.push({ field: 'dataWipe', message: 'Data wipe is one of: ' + DATA_WIPES.map((m) => m.label).join(', ') + '.' });
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !isValidMacField(asset.mac)) warnings.push({ field: 'mac', message: macEntries(asset.mac).length > 1 ? 'One of these does not look like a MAC address.' : 'This does not look like a MAC address.' });
@@ -2381,7 +2368,7 @@
     const active = assets.filter(isActive);
     const warranty = { expired: 0, soon: 0, ok: 0, none: 0 };
     const upcoming = [];
-    let cost = 0, costed = 0, eolPassed = 0, unassigned = 0;
+    let cost = 0, costed = 0, eolPassed = 0;
     for (const a of active) {
       const w = warrantyState(a, now);
       warranty[w.state]++;
@@ -2389,7 +2376,6 @@
       const e = daysUntil(a.eolDate, now);
       if (e !== null && e < 0) eolPassed++;
       if (e !== null && e >= 0 && e <= WARRANTY_SOON_DAYS) upcoming.push({ asset: a, days: e, kind: 'eol' });
-      if (getCategory(a.category).family === 'endpoint' && !str(a.assignedTo).trim()) unassigned++;
     }
     for (const a of assets) {
       const c = parseMoney(a.purchaseCost);
@@ -2420,7 +2406,7 @@
       bySite: countBy(assets, (a) => deriveSite(a, idx)),
       online: byStatus.get('online') || 0,
       warranty, upcoming, warrantyByMonth: months,
-      eolPassed, unassigned,
+      eolPassed,
       cost, costed
     };
   }
@@ -2465,7 +2451,6 @@
       const ver = (os) => str(os).trim().slice(g.product.length).trim();
       if (behind.length) add('info', 'firmware-drift', behind.length + ' ' + nouns + ' on older ' + g.product + ' than ' + ver(g.newest) + ', the newest in use: ' + behind.map((a) => a.hostname + ' (' + ver(a.os) + ')').join(', '), behind.map((a) => a.id));
     }
-    for (const a of assets) if (needsWipe(a)) add('warning', 'no-wipe', a.hostname + ' was disposed of with no data wipe recorded', [a.id]);
     for (const loc of rackLocations(assets)) {
       const pw = rackPower(assets, loc);
       if (pw.state === 'over') add('critical', 'rack-power', loc + ' draws ' + pw.draw + ' W, more than its ' + pw.capacity + ' W of UPS / PDU capacity (' + pw.pct + '%)', pw.devices.map((d) => d.asset.id));
@@ -2493,8 +2478,6 @@
         const e = daysUntil(a.eolDate, now);
         if (e !== null && e < 0) add('warning', 'eol', a.hostname + ': past end of life (' + a.eolDate + ')', [a.id]);
       }
-      const due = str(a.assignedTo).trim() ? daysUntil(a.dueBack, now) : null;
-      if (due !== null && due < 0) add('warning', 'overdue', a.hostname + ': ' + a.assignedTo + ' was due to return it ' + a.dueBack, [a.id]);
     }
     const rank = { critical: 0, warning: 1, info: 2 };
     issues.sort((x, y) => rank[x.severity] - rank[y.severity]);
@@ -2511,7 +2494,7 @@
     type: 'category', cat: 'category', category: 'category',
     status: 'status', life: 'lifecycle', lifecycle: 'lifecycle', stage: 'lifecycle',
     loc: 'location', location: 'location', rack: 'location', site: 'site',
-    owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
+    owner: 'owner', unit: 'owner',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
     serial: 'serial', sn: 'serial', network: 'network', net: 'network',
     vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', ports: 'portCount', uplink: 'uplink', parent: 'uplink',
@@ -2541,7 +2524,7 @@
 
   function assetHaystack(a, idx) {
     return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.serial,
-      a.manufacturer, a.model, a.assignedTo, a.vendor,
+      a.manufacturer, a.model, a.vendor,
       getCategory(a.category).label, a.category, getStatus(a.status).label, getLifecycle(effectiveLifecycle(a)).label,
       a.network, encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' '), CUSTOM.map((d) => str(a[d.key])).join(' ')].join('\u0001').toLowerCase();
   }
@@ -2579,8 +2562,6 @@
       if (v === 'virtual') return !!getCategory(a.category).virtual;
       if (v === 'active') return isActive(a);
       if (v === 'orphan') return !a.parentId && !ctx.idx.kids(a.id).length;
-      if (v === 'unassigned') return !str(a.assignedTo).trim();
-      if (v === 'assigned' || v === 'checkedout' || v === 'out') return !!str(a.assignedTo).trim();
       if (v === 'outdated' || v === 'behind' || v === 'drift') { if (!ctx.outdated) ctx.outdated = outdatedMap(Array.from(ctx.idx.byId.values())); return ctx.outdated.has(lower(a.id)); }
       if (v === 'multihomed' || v === 'multiip') return ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).length > 1;
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
@@ -2622,17 +2603,6 @@
       const d = daysUntil(r.date, ctx.now);
       if (v === 'overdue' || v === 'due' || v === 'passed') return d < 0;
       if (/^\d{4}$/.test(v)) return r.date.slice(0, 4) === v;
-      const m = /^([<>])=?(\d+)$/.exec(v);
-      if (m) return m[1] === '<' ? d <= +m[2] : d > +m[2];
-      return false;
-    }
-    if (t.field === 'due') {
-      const d = str(a.assignedTo).trim() ? daysUntil(a.dueBack, ctx.now) : null;
-      if (v === 'none') return !!str(a.assignedTo).trim() && d === null;
-      if (d === null) return false;
-      if (v === 'overdue' || v === 'late' || v === 'passed') return d < 0;
-      if (v === 'soon' || v === 'week') return d >= 0 && d <= 7;
-      if (v === 'today') return d === 0;
       const m = /^([<>])=?(\d+)$/.exec(v);
       if (m) return m[1] === '<' ? d <= +m[2] : d > +m[2];
       return false;
@@ -2994,9 +2964,9 @@
   // The CSV format is frozen for compatibility: these 31 columns stay exactly as they are, in this order.
   // A new field may only be added as an optional column at the end (CSV_ADDED_KEYS), never in between.
   const CSV_LEGACY_KEYS = ['hostname', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
-    'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
+    'parentId', 'additionalUplinks', 'location', 'owner', 'manufacturer', 'model', 'os', 'specs',
     'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
-  const CSV_ADDED_KEYS = ['portCount', 'powerW', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
+  const CSV_ADDED_KEYS = ['portCount', 'powerW'];
   const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
   // The name of a field's CSV column, exactly as the template and the README write it (a custom field's column is its label)
   const csvColumnName = (key) => (FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].csv || FIELD_BY_KEY[key].label : key);
@@ -3030,7 +3000,7 @@
       { hostname: 'SW-HQ-CORE-01', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', network: 'HQ', interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
       { hostname: 'SRV-HQ-01', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', network: 'HQ' },
       { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', network: 'HQ' },
-      { hostname: 'LT-HQ-101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', network: 'HQ' }
+      { hostname: 'LT-HQ-101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', network: 'HQ' }
     ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o)));
     for (const a of ex) { const p = ex.find((x) => x.hostname === a.parentId); a.parentId = p ? p.id : ''; }
     return exportCsv(ex);
@@ -3135,8 +3105,14 @@
     const header = headerRow.map((h) => lower(str(h).trim()));
     const out = header.map(() => '');
     const used = new Set(), fuzzy = [];
-    // Asset tags were removed in 2.42: an Asset Tag column in an older file goes to the notes ("Asset Tag: IT-0001")
-    header.forEach((h, i) => { if (['asset tag', 'asset tags', 'assettag', 'asset tag number', 'tag number', 'property tag'].includes(h)) { out[i] = 'notes+'; used.add(i); } });
+    // Columns removed on request (Asset Tag in 2.42; assignment and disposal in 2.43): in an older file they go to the
+    // notes as "Header: value" ("Assigned To: J. Chen"), so nothing is lost and nothing else picks them up
+    const RETIRED_COLUMNS = ['asset tag', 'asset tags', 'assettag', 'asset tag number', 'tag number', 'property tag',
+      'assigned to', 'assignee', 'custodian', 'due back', 'due date', 'return date', 'loan due',
+      'disposed on', 'disposal date', 'date disposed', 'disposed', 'disposal method', 'disposed how', 'disposal',
+      'data wipe', 'data sanitisation', 'data sanitization', 'wipe', 'data destruction',
+      'disposal reference', 'disposal certificate', 'destruction certificate', 'disposal proceeds', 'proceeds'];
+    header.forEach((h, i) => { if (RETIRED_COLUMNS.includes(h)) { out[i] = 'notes+'; used.add(i); } });
     for (const f of FIELDS) {
       if (!f.aliases) continue;
       const i = header.findIndex((h, j) => !used.has(j) && (h === lower(f.csv) || f.aliases.includes(h)));
@@ -3202,7 +3178,6 @@
             if (t.rest.length) tagNote = 'Tags: ' + t.rest.join(', '); // added after the Notes column is read
           } else a.network = v;
         }
-        else if (k === 'disposalMethod' || k === 'dataWipe') a[k] = parseChoice(k === 'dataWipe' ? DATA_WIPES : DISPOSAL_METHODS, v) || v;
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') { const m = normalizeMacField(v); a.mac = m === null ? v : m; }
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
@@ -3326,9 +3301,9 @@
     mk('NAS-HQ-01', 'storage', { ip: '10.1.21.9', parentId: core.id, vlan: 'VLAN 210 / 10.1.21.0/24', location: 'HQ Server Room Rack B', manufacturer: 'Synology', model: 'RS2423+', os: 'DSM 7.2', specs: '12x 8 TB', owner: 'Network Team', status: 'maintenance', purchaseDate: d(-1300), purchaseCost: '5200', warrantyExpires: d(25), notes: 'Fictional demo asset. Disk replacement scheduled.' });
     mk('UPS-HQ-01', 'power', { ip: '10.1.0.50', parentId: core.id, location: 'HQ Server Room Rack A', manufacturer: 'APC', model: 'Smart-UPS SRT 3kVA', owner: 'Network Team', purchaseDate: d(-1900), purchaseCost: '2300', warrantyExpires: d(-35), eolDate: d(-20), notes: 'Fictional demo asset. Past end of life and out of warranty; replacement due.' });
     mk('WAP-HQ-F1-01', 'access_point', { ip: '10.1.11.21', parentId: f1.id, location: 'HQ Floor 1 Open Office', manufacturer: 'Juniper Mist', model: 'AP45', owner: 'Network Team', purchaseDate: d(-400), warrantyExpires: d(700) });
-    mk('LT-HQ-101', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'A. Rivera', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
-    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
-    mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
+    mk('LT-HQ-101', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
+    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
+    mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
     // Hosts with more than one address (labelled)
     for (const [h, extra] of [['HV-HQ-01', ' (Management), 10.1.20.211 (iDRAC)'], ['NAS-HQ-01', ' (Data), 10.1.40.9 (Storage)'], ['FW-HQ-EDGE-01', ' (Inside), 203.0.113.10 (Outside)']]) { const a = A.find((x) => x.hostname === h); if (a && a.ip) a.ip = a.ip + extra; }
@@ -3348,7 +3323,7 @@
       { date: d(-90), type: 'repair', summary: 'Fuser replaced', cost: '175.50', by: 'PrintCare Ltd' }]);
     svc('LT-HQ-101', [{ date: d(-30), type: 'repair', summary: 'Keyboard replaced under warranty', cost: '0', by: 'Lenovo', ticket: 'RMA-9921', downtime: '2 days' }]);
     const licenses = normalizeLicenses([
-      { id: 'lic-m365', name: 'Microsoft 365 E3', vendor: 'Microsoft', kind: 'subscription', seats: '3', cost: '1296', billing: 'year', renews: d(40), people: ['A. Rivera', 'J. Chen', 'Reception'], licenseKey: 'Agreement 7781-DEMO', notes: 'Fictional demo licence.' },
+      { id: 'lic-m365', name: 'Microsoft 365 E3', vendor: 'Microsoft', kind: 'subscription', seats: '3', cost: '1296', billing: 'year', renews: d(40), assets: ['ast-lt-hq-101', 'ast-lt-hq-102', 'ast-ws-hq-201'], licenseKey: 'Agreement 7781-DEMO', notes: 'Fictional demo licence.' },
       { id: 'lic-winsrv', name: 'Windows Server 2022 Datacenter', vendor: 'Microsoft', kind: 'perpetual', seats: '2', cost: '6155', billing: 'once', assets: ['ast-hv-hq-01', 'ast-vm-dc-01', 'ast-vm-file-01'], notes: 'Fictional demo licence. Over-assigned: one host licence too few.' },
       { id: 'lic-fortiguard', name: 'FortiGuard UTP bundle', vendor: 'Fortinet', kind: 'subscription', seats: '1', cost: '2400', billing: 'year', renews: d(-12), assets: ['ast-fw-hq-edge-01'], notes: 'Fictional demo licence. Lapsed: renew it.' },
       { id: 'lic-veeam', name: 'Veeam Data Platform', vendor: 'Veeam', kind: 'subscription', seats: '10', cost: '95', billing: 'month', renews: d(210), assets: ['ast-vm-dc-01', 'ast-vm-file-01', 'ast-vm-web-01'], notes: 'Fictional demo licence.' }
@@ -3365,35 +3340,6 @@
     for (const [h, c] of [['FW-HQ-EDGE-01', 'Fortinet FortiCare 24x7 #FC-DEMO-1182'], ['HV-HQ-01', 'Dell ProSupport Plus #DPS-DEMO-5520'], ['NAS-HQ-01', 'Synology Extended Warranty #SYN-DEMO-07']]) { const a = A.find((x) => x.hostname === h); if (a) a.x_support_contract = c; }
     return { theme: 'dark', layoutMode: 'hierarchy', classification: 'none', defaultOwner: 'Network Team', lastSaved: '', updatedBy: '', assets: A, licenses, customFields, extra: {} };
   }
-
-  /* ---------------------------------------------------------------------
-     Handover forms: what a person signs for when assets are issued,
-     what they hold now, or a receipt when they hand assets back
-     --------------------------------------------------------------------- */
-  const HANDOVER_KINDS = {
-    issue:   { label: 'Issue form', title: 'Asset handover form', lead: 'The assets below have been issued to', sign: ['Received by', 'Issued by'] },
-    holding: { label: 'Current holdings', title: 'Assets on loan', lead: 'The assets below are currently assigned to', sign: ['Acknowledged by', 'IT'] },
-    return:  { label: 'Return receipt', title: 'Asset return receipt', lead: 'The assets below have been returned by', sign: ['Returned by', 'Received by'] }
-  };
-  const HANDOVER_DEFAULT_TERMS = 'I confirm I have received the equipment listed above in working order. I will use it for work purposes, keep it secure, report loss, theft or damage to IT straight away, and return it with its accessories when asked or when I leave.';
-  function handoverForm(assets, person, kind, o) {
-    o = o || {};
-    const k = HANDOVER_KINDS[kind] ? kind : 'issue';
-    const def = HANDOVER_KINDS[k];
-    const list = (assets || []).slice().sort((x, y) => naturalCompare(x.hostname, y.hostname));
-    const rows = list.map((a, i) => ({ n: i + 1, id: a.id, hostname: a.hostname, serial: str(a.serial), type: getCategory(a.category).label,
-      model: [a.manufacturer, a.model].filter(Boolean).join(' '), dueBack: k === 'return' ? '' : str(a.dueBack) }));
-    const dues = rows.map((r) => r.dueBack).filter(isValidDate).sort();
-    return {
-      kind: k, title: def.title, person: str(person).trim(), date: isValidDate(o.date) ? o.date : todayISO(o.now),
-      lead: def.lead, org: str(o.org).trim(), by: str(o.by).trim(), rows,
-      hasDue: dues.length > 0, returnBy: dues[0] || '',
-      terms: k === 'return' ? '' : (o.terms === undefined ? HANDOVER_DEFAULT_TERMS : str(o.terms).trim()),
-      sign: def.sign.slice(),
-      reference: 'HO-' + (isValidDate(o.date) ? o.date : todayISO(o.now)).replace(/-/g, '') + '-' + (lower(person).replace(/[^a-z0-9]+/g, '').slice(0, 8).toUpperCase() || 'X') + '-' + rows.length
-    };
-  }
-
 
   /* ---------------------------------------------------------------------
      Outage impact: if these devices fail, which assets lose every path to
@@ -3434,15 +3380,8 @@
     const down = Array.from(affected).filter((k) => !reach.has(k)).map(get).filter(Boolean).sort(byName);
     const degraded = Array.from(affected).filter((k) => reach.has(k)).map(get).filter(Boolean).sort(byName);
     const failedList = Array.from(failed).map(get).filter(Boolean).sort(byName);
-    const people = new Map();
-    for (const a of failedList.concat(down)) {
-      const who = str(a.assignedTo).trim();
-      if (!who) continue;
-      if (!people.has(lower(who))) people.set(lower(who), { name: who, assets: [] });
-      people.get(lower(who)).assets.push(a);
-    }
     const sites = Array.from(new Set(down.map((a) => deriveSite(a, g.idx)).filter(Boolean))).sort(naturalCompare);
-    return { failed: failedList, down, degraded, people: Array.from(people.values()).sort((x, y) => naturalCompare(x.name, y.name)),
+    return { failed: failedList, down, degraded,
       sites, vms: down.filter((a) => getCategory(a.category).virtual).length };
   }
   // Every device whose failure alone takes something down, worst first.
@@ -3486,11 +3425,9 @@
       const down = under(k).map((x) => g.idx.get(x)).filter(Boolean);
       if (!down.length) continue;
       const affected = walk(k);
-      const people = new Set();
-      for (const x of [a].concat(down)) { const who = lower(x.assignedTo); if (who) people.add(who); }
-      out.push({ asset: a, down: down.length, degraded: affected.size - down.length, people: people.size, vms: down.filter((x) => getCategory(x.category).virtual).length });
+      out.push({ asset: a, down: down.length, degraded: affected.size - down.length, vms: down.filter((x) => getCategory(x.category).virtual).length });
     }
-    return out.sort((x, y) => y.down - x.down || y.people - x.people || naturalCompare(x.asset.hostname, y.asset.hostname));
+    return out.sort((x, y) => y.down - x.down || y.degraded - x.degraded || naturalCompare(x.asset.hostname, y.asset.hostname));
   }
 
   /* ---------------------------------------------------------------------
@@ -3501,15 +3438,13 @@
   const REPORTS = {
     register:    { label: 'Fixed asset register', desc: 'Physical assets with cost, depreciation and book value on a date (straight line from purchase to replacement date).', opts: ['asOf', 'site'] },
     expiring:    { label: 'Warranty, end of life and renewals', desc: 'Warranty ends, end-of-life dates and licence renewals up to a horizon, including ones already passed.', opts: ['days', 'site'] },
-    assignments: { label: 'Assignments', desc: 'Who holds which asset, with due-back dates and overdue returns.', opts: ['site'] },
     licenses:    { label: 'Licence compliance', desc: 'Seats bought against seats assigned, renewal dates and annual cost.', opts: [] },
     summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
     spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] },
-    disposals:   { label: 'Disposal register', desc: 'Assets disposed of: date, method, data wipe and certificate, with book value at disposal, proceeds and gain or loss.', opts: ['site'] },
     firmware:    { label: 'Firmware and OS versions', desc: 'Assets of the same type and OS family side by side; those behind the newest version in use first.', opts: ['site'] },
     ports:       { label: 'Port capacity', desc: 'Ports in use and free on every switch, router and firewall with a port count, fullest first.', opts: ['site'] },
     racks:       { label: 'Rack space and power', desc: 'Units used and free, power draw against UPS / PDU capacity, and heat per rack.', opts: [] },
-    spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many people are affected.', opts: ['site'] }
+    spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many VMs go with them.', opts: ['site'] }
   };
   const money2 = (n) => Math.round(n * 100) / 100;
   const addDaysISO = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -3564,19 +3499,6 @@
       const passed = out.rows.filter((r) => r.days < 0).length;
       out.totals = { date: plural0(out.rows.length, 'date'), what: passed ? passed + ' already passed' : '' };
       out.subtitle = 'Up to ' + until + (site ? ' · ' + site : '');
-    } else if (kind === 'assignments') {
-      ['person:Person', 'hostname:Hostname', 'type:Type', 'model:Model', 'site:Site', 'dueBack:Due back:date', 'state:Return'].forEach((x) => col(...x.split(':')));
-      for (const a of assets) {
-        const who = str(a.assignedTo).trim();
-        if (!who || !isActive(a) || !inSite(a)) continue;
-        const d = daysUntil(a.dueBack, at);
-        out.rows.push({ id: a.id, person: who, hostname: a.hostname, type: typeOf(a), model: [a.manufacturer, a.model].filter(Boolean).join(' '),
-          site: deriveSite(a, idx), dueBack: str(a.dueBack), state: d === null ? '' : d < 0 ? 'Overdue ' + plural0(-d, 'day') : d === 0 ? 'Due today' : 'In ' + plural0(d, 'day') });
-      }
-      out.rows.sort((x, y) => naturalCompare(x.person, y.person) || naturalCompare(x.hostname, y.hostname));
-      const people = new Set(out.rows.map((r) => lower(r.person))).size;
-      out.totals = { person: plural0(people, 'person'), hostname: plural0(out.rows.length, 'asset'), state: out.rows.filter((r) => /^Overdue/.test(r.state)).length + ' overdue' };
-      out.subtitle = (site ? site + ' · ' : '') + 'On ' + asOf;
     } else if (kind === 'licenses') {
       ['name:Licence', 'vendor:Vendor', 'kind:Kind', 'seats:Seats:int', 'used:Assigned:int', 'free:Free:int', 'state:Compliance', 'renews:Renews:date', 'annual:Annual cost:money'].forEach((x) => col(...x.split(':')));
       for (const l of licenses || []) {
@@ -3620,25 +3542,6 @@
       out.totals = { year: 'Total', count: out.rows.reduce((t, r) => t + r.count, 0), spend: money2(out.rows.reduce((t, r) => t + r.spend, 0)) };
       out.subtitle = site || 'All sites';
       if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
-    } else if (kind === 'disposals') {
-      ['date:Disposed on:date', 'hostname:Asset', 'serial:Serial', 'type:Type', 'method:Method', 'wipe:Data wipe', 'ref:Certificate', 'book:Book value:money', 'proceeds:Proceeds:money', 'gain:Gain / loss:money'].forEach((x) => col(...x.split(':')));
-      let noWipe = 0;
-      for (const a of assets) {
-        if (effectiveLifecycle(a) !== 'disposed' || !inSite(a)) continue;
-        const at2 = isValidDate(a.disposedOn) ? Date.parse(a.disposedOn + 'T12:00:00Z') : at;
-        const bv = bookValue(a, at2);
-        const pr = parseMoney(a.disposalProceeds);
-        const proceeds = pr === null || Number.isNaN(pr) ? 0 : pr;
-        if (needsWipe(a)) noWipe++;
-        out.rows.push({ id: a.id, date: str(a.disposedOn), hostname: a.hostname, serial: str(a.serial), type: typeOf(a), method: a.disposalMethod ? choiceLabel(DISPOSAL_METHODS, a.disposalMethod) : '',
-          wipe: holdsData(a) ? (a.dataWipe ? choiceLabel(DATA_WIPES, a.dataWipe) : 'Not recorded') : '', ref: str(a.disposalRef), book: bv === null ? '' : bv, proceeds, gain: money2(proceeds - (bv || 0)) });
-      }
-      out.rows.sort((x, y) => (y.date || '').localeCompare(x.date || '') || naturalCompare(x.hostname, y.hostname));
-      const sum = (k) => money2(out.rows.reduce((t, r) => t + (Number(r[k]) || 0), 0));
-      out.totals = { date: plural0(out.rows.length, 'asset'), book: sum('book'), proceeds: sum('proceeds'), gain: sum('gain') };
-      out.subtitle = (site ? site + ' · ' : '') + 'To ' + asOf;
-      if (noWipe) out.notes.push(plural0(noWipe, 'data-bearing asset') + ' with no data wipe recorded.');
-      out.notes.push('Book value is straight-line depreciation on the disposal date; gain / loss is proceeds minus book value.');
     } else if (kind === 'firmware') {
       ['hostname:Asset', 'type:Type', 'site:Site', 'running:Running', 'newest:Newest in use', 'state:Status'].forEach((x) => col(...x.split(':')));
       let behind = 0;
@@ -3679,10 +3582,10 @@
       if (est) out.notes.push(plural0(est, 'device') + ' without a power figure counted at a typical draw for their type.');
       out.notes.push('Capacity is the sum of "Power (W)" on the UPS / PDU assets in each rack.');
     } else if (kind === 'spof') {
-      ['hostname:Device', 'type:Type', 'site:Site', 'down:Go down:int', 'degraded:Lose redundancy:int', 'people:People affected:int', 'vms:VMs down:int'].forEach((x) => col(...x.split(':')));
+      ['hostname:Device', 'type:Type', 'site:Site', 'down:Go down:int', 'degraded:Lose redundancy:int', 'vms:VMs down:int'].forEach((x) => col(...x.split(':')));
       for (const r of singlePointsOfFailure(assets)) {
         if (!inSite(r.asset)) continue;
-        out.rows.push({ id: r.asset.id, hostname: r.asset.hostname, type: typeOf(r.asset), site: deriveSite(r.asset, idx), down: r.down, degraded: r.degraded, people: r.people, vms: r.vms });
+        out.rows.push({ id: r.asset.id, hostname: r.asset.hostname, type: typeOf(r.asset), site: deriveSite(r.asset, idx), down: r.down, degraded: r.degraded, vms: r.vms });
       }
       out.totals = { hostname: plural0(out.rows.length, 'device') };
       out.subtitle = site || 'All sites';
@@ -3813,68 +3716,6 @@
     const pct = count ? Math.round(used / count * 100) : null;
     return { count, used, free: count === null ? null : count - used, pct, named: Array.from(named.values()).sort((x, y) => naturalCompare(x.name, y.name)), unnamedPeers,
       state: count === null ? 'unknown' : used > count ? 'over' : used >= count ? 'full' : pct >= 90 ? 'high' : 'ok' };
-  }
-
-  /* ---------------------------------------------------------------------
-     Disposal: how an asset left (method, date, certificate, proceeds) and
-     what happened to its data. Devices that hold data need a recorded wipe.
-     --------------------------------------------------------------------- */
-  const DISPOSAL_METHODS = [
-    { key: 'recycled', label: 'Recycled (e-waste)' }, { key: 'sold', label: 'Sold' }, { key: 'donated', label: 'Donated' },
-    { key: 'returned', label: 'Returned to vendor / lessor' }, { key: 'destroyed', label: 'Destroyed' }, { key: 'lost', label: 'Lost or stolen' }, { key: 'other', label: 'Other' }
-  ];
-  const DATA_WIPES = [
-    { key: 'wiped', label: 'Wiped (software erase)' }, { key: 'shredded', label: 'Drives physically destroyed' }, { key: 'removed', label: 'Drives removed and kept' },
-    { key: 'nodata', label: 'No data on the device' }, { key: 'notdone', label: 'Not done' }
-  ];
-  function parseChoice(list, v) {
-    const t = lower(str(v).trim());
-    if (!t) return '';
-    const hit = list.find((x) => x.key === t || lower(x.label) === t || lower(x.label).startsWith(t + ' ') || lower(x.label).split(' (')[0] === t);
-    if (hit) return hit.key;
-    if (list === DISPOSAL_METHODS) { if (/recycl|e-?waste|weee/.test(t)) return 'recycled'; if (/sold|sale|resold/.test(t)) return 'sold'; if (/donat/.test(t)) return 'donated'; if (/return|lease|lessor/.test(t)) return 'returned'; if (/destr|shred|crush/.test(t)) return 'destroyed'; if (/lost|stolen|theft/.test(t)) return 'lost'; }
-    if (list === DATA_WIPES) { if (/shred|destr|crush|degauss/.test(t)) return 'shredded'; if (/wipe|erase|purge|clear|800-88|dban|blancco/.test(t)) return 'wiped'; if (/remov|kept|retain/.test(t)) return 'removed'; if (/^(no data|none|n\/a|na)$/.test(t)) return 'nodata'; if (/not|pending|^no$/.test(t)) return 'notdone'; }
-    return '';
-  }
-  const choiceLabel = (list, k) => { const x = list.find((m) => m.key === k); return x ? x.label : str(k); };
-  const HOLDS_DATA = new Set(['physical_server', 'storage', 'physical_workstation', 'laptop', 'mobile_device', 'printer']);
-  const holdsData = (a) => HOLDS_DATA.has(a.category);
-  const needsWipe = (a) => effectiveLifecycle(a) === 'disposed' && holdsData(a) && (!a.dataWipe || a.dataWipe === 'notdone');
-  // The asset after disposal: lifecycle disposed, offline, out of its rack and away from any person
-  function disposeAsset(a, rec) {
-    const c = clone(a);
-    c.lifecycle = 'disposed'; c.status = 'offline';
-    c.disposedOn = isValidDate(rec.date) ? rec.date : todayISO();
-    for (const k of ['disposalMethod', 'dataWipe', 'disposalRef']) if (rec[k] !== undefined) c[k] = str(rec[k]);
-    if (rec.proceeds !== undefined) c.disposalProceeds = str(rec.proceeds);
-    c.assignedTo = ''; c.dueBack = ''; c.rackUnit = '';
-    return c;
-  }
-  // What disposing these assets would affect: people holding them, devices uplinking to them, licences
-  function disposalCheck(assets, ids, licenses) {
-    const set = new Set(ids.map(lower));
-    const list = assets.filter((a) => set.has(lower(a.id)));
-    const idx = indexAssets(assets);
-    const dependants = assets.filter((a) => !set.has(lower(a.id)) && ((a.parentId && set.has(lower(a.parentId))) || uplinkNames(a, idx).some((h) => { const b = idx.host(h); return b && set.has(lower(b.id)); })));
-    return {
-      assets: list,
-      already: list.filter((a) => effectiveLifecycle(a) === 'disposed'),
-      assigned: list.filter((a) => str(a.assignedTo).trim()),
-      dependants,
-      dataBearing: list.filter(holdsData),
-      licenses: (licenses || []).filter((l) => (l.assets || []).some((x) => set.has(lower(x))))
-    };
-  }
-  function disposalCertificate(assets, info, now) {
-    info = info || {};
-    const date = isValidDate(info.date) ? info.date : todayISO(now);
-    return {
-      title: 'Certificate of asset disposal', org: str(info.org), by: str(info.by), date,
-      reference: str(info.reference).trim() || 'DSP-' + date.replace(/-/g, '') + '-' + String(assets.length).padStart(2, '0'),
-      method: choiceLabel(DISPOSAL_METHODS, info.method), rows: assets.map((a, i) => ({ n: i + 1, hostname: a.hostname, serial: str(a.serial),
-        type: getCategory(a.category).label, model: [a.manufacturer, a.model].filter(Boolean).join(' '), wipe: holdsData(a) ? choiceLabel(DATA_WIPES, a.dataWipe) || 'Not recorded' : 'No data storage' })),
-      statement: 'The assets listed were taken out of service and disposed of as stated. Where a device held data, the data was removed or destroyed as recorded against it.'
-    };
   }
 
   /* ---------------------------------------------------------------------
@@ -4216,7 +4057,7 @@
       reasons: Array.from(reasons.values()).filter((r) => find(Array.from(r.ids)[0]) === root).map((r) => 'same ' + r.label + ' ' + r.value)
     })).filter((g) => g.ids.every((id) => byId.has(lower(id)))).sort((x, y) => naturalCompare(byId.get(lower(x.ids[0])).hostname, byId.get(lower(y.ids[0])).hostname));
   }
-  const MERGE_SKIP = ['id', 'createdAt', 'updatedAt', 'posX', 'posY', 'interfaces', 'service', 'notes', 'secondaryUplink', 'dueBack']; // dueBack follows the assignee
+  const MERGE_SKIP = ['id', 'createdAt', 'updatedAt', 'posX', 'posY', 'interfaces', 'service', 'notes', 'secondaryUplink'];
   const isBlank = (v) => v === undefined || v === null || (Array.isArray(v) ? !v.length : str(v).trim() === '');
   // Which fields differ (to choose), which are filled from the other record
   function mergePlan(keep, drop) {
@@ -4240,8 +4081,6 @@
     const plan = mergePlan(keep, drop);
     for (const k of plan.filled) m[k] = clone(drop[k]);
     for (const k of plan.conflicts) if (choices[k] === 'drop') m[k] = clone(drop[k]);
-    const loanFrom = !isBlank(keep.assignedTo) && choices.assignedTo !== 'drop' ? keep : !isBlank(drop.assignedTo) ? drop : keep;
-    if (str(loanFrom.dueBack)) m.dueBack = loanFrom.dueBack; else delete m.dueBack;
     const ifNames = new Set((keep.interfaces || []).map((e) => lower(e.name)));
     m.interfaces = (keep.interfaces || []).concat((drop.interfaces || []).filter((e) => !ifNames.has(lower(e.name))));
     const svc = normalizeService((keep.service || []).concat(drop.service || []));
@@ -4348,13 +4187,12 @@
 
   /* ---------------------------------------------------------------------
      Calendar export (.ics): warranty ends, end of life, replacement dates,
-     due-back dates and licence renewals as all-day events
+     and licence renewals as all-day events
      --------------------------------------------------------------------- */
   const CAL_KINDS = {
     warranty: { label: 'Warranty ends', prefix: 'Warranty ends' },
     eol: { label: 'End of life', prefix: 'End of life' },
     replace: { label: 'Replacement due (by age)', prefix: 'Replace' },
-    due: { label: 'Due back from a person', prefix: 'Due back' },
     license: { label: 'Licence renewals and expiries', prefix: 'Licence' }
   };
   // o: { kinds: [...], now, horizonDays (0 = no limit), link: (asset) => url }
@@ -4371,13 +4209,11 @@
     for (const a of assets || []) {
       if (!isActive(a)) continue;
       const where = [a.location, getCategory(a.category).label].filter(Boolean).join(' · ');
-      const who = str(a.assignedTo).trim();
       const desc = (extra) => [a.hostname, where, [a.manufacturer, a.model].filter(Boolean).join(' '), extra].filter(Boolean).join('\n');
       const url = o.link ? o.link(a) : '';
       if (kinds.has('warranty')) push('warranty', a.id, a.warrantyExpires, 'Warranty ends: ' + a.hostname, desc(a.vendor ? 'Vendor: ' + a.vendor : ''), url);
       if (kinds.has('eol')) push('eol', a.id, a.eolDate, 'End of life: ' + a.hostname, desc(''), url);
       if (kinds.has('replace')) { const r = replacementDue(a); if (r && r.source === 'age') push('replace', a.id, r.date, 'Replace: ' + a.hostname, desc('Bought ' + a.purchaseDate + ', expected life ' + r.life + ' years'), url); }
-      if (kinds.has('due') && who) push('due', a.id, a.dueBack, 'Due back: ' + a.hostname + ' from ' + who, desc('Checked out to ' + who), url);
     }
     if (kinds.has('license')) for (const l of licenses || []) {
       const u = licenseUsage(l);
@@ -4420,10 +4256,10 @@
 
   /* ---------------------------------------------------------------------
      Software licences and subscriptions (top-level "licenses" in the file):
-     seats assigned to assets and/or people, cost, renewal date
+     seats assigned to assets, cost, renewal date
      --------------------------------------------------------------------- */
-  const LICENSE_KEYS = ['id', 'name', 'vendor', 'kind', 'seats', 'cost', 'billing', 'renews', 'licenseKey', 'assets', 'people', 'notes'];
-  const LICENSE_LABELS = { name: 'Name', vendor: 'Vendor', kind: 'Type', seats: 'Seats', cost: 'Cost', billing: 'Billing', renews: 'Renews / expires', licenseKey: 'Licence key / contract', assets: 'Assigned assets', people: 'Assigned people', notes: 'Notes' };
+  const LICENSE_KEYS = ['id', 'name', 'vendor', 'kind', 'seats', 'cost', 'billing', 'renews', 'licenseKey', 'assets', 'notes'];
+  const LICENSE_LABELS = { name: 'Name', vendor: 'Vendor', kind: 'Type', seats: 'Seats', cost: 'Cost', billing: 'Billing', renews: 'Renews / expires', licenseKey: 'Licence key / contract', assets: 'Assigned assets', notes: 'Notes' };
   const LICENSE_RENEW_SOON_DAYS = 60;
   function normalizeLicense(l, i) {
     l = l && typeof l === 'object' ? l : {};
@@ -4440,10 +4276,12 @@
       renews: isValidDate(l.renews) ? l.renews : '',
       licenseKey: str(l.licenseKey).trim(),
       assets: list(l.assets),
-      people: list(l.people),
       notes: str(l.notes)
     };
-    for (const k of Object.keys(l)) if (!LICENSE_KEYS.includes(k)) out[k] = clone(l[k]); // keep unknown keys
+    // Seats assigned to people were removed in 2.43: an older licence keeps their names in its notes
+    const ppl = list(l.people);
+    if (ppl.length) { const line = 'Assigned people: ' + ppl.join(', '); if (!out.notes.includes(line)) out.notes = [out.notes, line].filter(Boolean).join('\n'); }
+    for (const k of Object.keys(l)) if (!LICENSE_KEYS.includes(k) && k !== 'people') out[k] = clone(l[k]); // keep unknown keys
     return out;
   }
   const normalizeLicenses = (v) => (Array.isArray(v) ? v : []).filter((l) => l && typeof l === 'object').map(normalizeLicense);
@@ -4459,7 +4297,7 @@
   }
   const licenseKeyOf = (l) => JSON.stringify(serializeLicense(normalizeLicense(l)));
   function licenseUsage(l) {
-    const used = (l.assets || []).length + (l.people || []).length;
+    const used = (l.assets || []).length;
     const seats = l.seats === '' || l.seats == null ? null : Number(l.seats);
     return { used, seats, free: seats === null ? null : seats - used, over: seats !== null && used > seats };
   }
@@ -4586,28 +4424,6 @@
     out.purchaseValue = Math.round(out.purchaseValue * 100) / 100;
     out.bookValue = Math.round(out.bookValue * 100) / 100;
     return out;
-  }
-
-  /* ---------------------------------------------------------------------
-     People: who holds which assets (assignedTo), with loan due dates
-     --------------------------------------------------------------------- */
-  function peopleSummary(assets, now) {
-    const map = new Map();
-    for (const a of assets) {
-      const name = str(a.assignedTo).trim();
-      if (!name) continue;
-      const k = lower(name);
-      if (!map.has(k)) map.set(k, { name, assets: [], overdue: 0, dueSoon: 0, nextDue: null });
-      const p = map.get(k);
-      p.assets.push(a);
-      const d = daysUntil(a.dueBack, now);
-      if (d !== null) {
-        if (d < 0) p.overdue++; else if (d <= 7) p.dueSoon++;
-        if (p.nextDue === null || d < p.nextDue) p.nextDue = d;
-      }
-    }
-    for (const p of map.values()) p.assets.sort((x, y) => naturalCompare(x.hostname, y.hostname));
-    return Array.from(map.values()).sort((x, y) => (y.overdue - x.overdue) || naturalCompare(x.name, y.name));
   }
 
   /* ---------------------------------------------------------------------
@@ -4873,7 +4689,7 @@
 
   // Lookup tables keyed by values that come from files: without a prototype, "constructor", "__proto__" or
   // "toString" in a type, status or report field is simply unknown instead of finding Object's built-ins.
-  for (const t of [FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, CLASSIFICATION_LEVELS, FIELD_BY_KEY, HANDOVER_KINDS, REPORTS, SERVICE_TYPES, CAL_KINDS, LICENSE_LABELS, DEFAULT_RACK_HEIGHT, TYPICAL_POWER_W]) Object.setPrototypeOf(t, null);
+  for (const t of [FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, CLASSIFICATION_LEVELS, FIELD_BY_KEY, REPORTS, SERVICE_TYPES, CAL_KINDS, LICENSE_LABELS, DEFAULT_RACK_HEIGHT, TYPICAL_POWER_W]) Object.setPrototypeOf(t, null);
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
@@ -4891,7 +4707,7 @@
     merge3, mergeScalar, assetEqual,
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, csvColumnName, csvColumnOrder, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
-    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
+    AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath,
     usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
     LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
     licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
@@ -4902,8 +4718,7 @@
     parseDiscovery, reconcileDiscovery, discoveredHostname,
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
-    HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, networkTag, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, networkTag, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -5070,7 +4885,7 @@
      Preferences (display only) and the signed-in name
      --------------------------------------------------------------------- */
   const PREFS_KEY = 'itam_prefs';
-  const DEFAULT_COLUMNS = ['category', 'status', 'lifecycle', 'ip', 'location', 'assignedTo', 'model', 'warranty'];
+  const DEFAULT_COLUMNS = ['category', 'status', 'lifecycle', 'ip', 'location', 'owner', 'model', 'warranty'];
   const prefs = Object.assign({ columns: DEFAULT_COLUMNS.slice(), density: 'comfortable', collapsed: false, pageSize: 50,
     mapExtras: true, mapExtrasOnSelect: false, mapPackets: motionOK, mapLabels: true }, (() => {
     try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch (e) { return {}; }
@@ -5914,7 +5729,7 @@
   /* ---------------------------------------------------------------------
      Shell: routing, nav, sync status, notices, classification banner
      --------------------------------------------------------------------- */
-  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', people: 'People', racks: 'Racks', subnets: 'Subnets', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
+  const ROUTES = { dashboard: 'Dashboard', inventory: 'Inventory', map: 'Network map', racks: 'Racks', subnets: 'Subnets', licenses: 'Licences', audit: 'Audit', activity: 'Activity', settings: 'Settings' };
   function go(route, opts) {
     $('#tooltip').classList.remove('show');
     if (!ROUTES[route]) route = 'dashboard';
@@ -5939,7 +5754,6 @@
     if (S.route === 'dashboard') renderDashboard();
     else if (S.route === 'inventory') renderInventory(opts);
     else if (S.route === 'map') Map_.show();
-    else if (S.route === 'people') renderPeople();
     else if (S.route === 'racks') renderRacks();
     else if (S.route === 'subnets') renderSubnets();
     else if (S.route === 'licenses') renderLicenses();
@@ -5966,7 +5780,6 @@
     $('#btn-undo').disabled = !S.undo.length;
     $('#btn-redo').disabled = !S.redo.length;
     updateAuditBadge();
-    updateOverdueBadge();
     updateLicenseBadge();
   }
 
@@ -6160,7 +5973,6 @@
       { title: 'Go to Subnets', sub: 'IP address usage, free addresses, conflicts', icon: 'subnet', hint: 'G N', fn: () => go('subnets') },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
       { title: 'Add licence…', icon: 'key', fn: () => openLicenseForm() },
-      { title: 'Go to People', sub: 'Who has what; overdue returns', icon: 'users', hint: 'G P', fn: () => go('people') },
       { title: audit ? 'Continue audit' : 'Start an audit (stocktake)', sub: audit ? auditScopeLabel(audit.scope) : 'Scan labels room by room; see missing and misplaced assets', icon: 'scan', hint: 'G U', fn: () => go('audit') },
       { title: 'Go to Activity', icon: 'activity', hint: 'G A', fn: () => go('activity') },
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
@@ -6173,7 +5985,7 @@
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
       { title: 'Export change log (CSV)', icon: 'download', fn: exportLogCsv },
       { title: 'Reports…', sub: 'Asset register and depreciation, expiring dates, assignments, licence compliance, spend', icon: 'file', fn: () => reportsDialog() },
-      { title: 'Export dates to a calendar (.ics)…', sub: 'Warranty, end of life, replacement, due back, licence renewals', icon: 'calendar', fn: () => exportCalendar() },
+      { title: 'Export dates to a calendar (.ics)…', sub: 'Warranty, end of life, replacement, licence renewals', icon: 'calendar', fn: () => exportCalendar() },
       { title: 'Print inventory report', icon: 'printer', fn: printInventory },
       { title: 'Print asset labels (QR)…', sub: inv.selection.size ? plural(inv.selection.size, 'selected asset') : 'Every asset in the inventory list as filtered', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : (S.route === 'inventory' ? lastRows : S.assets).map((a) => a.id)) },
       { title: 'Toggle light / dark theme', icon: 'sun', fn: toggleTheme },
@@ -6216,7 +6028,7 @@
             });
             for (const a of hits.slice(0, 8)) {
               items.push({ group: 'Assets' + (hits.length > 8 ? ' (' + hits.length + ' matches)' : ''), title: a.hostname, mono: true,
-                sub: [C.getCategory(a.category).label, a.ip, a.location, a.assignedTo].filter(Boolean).join(' · '), icon: typeIconName(a.category),
+                sub: [C.getCategory(a.category).label, a.ip, a.location].filter(Boolean).join(' · '), icon: typeIconName(a.category),
                 fn: () => openDrawer(a.id), alt: () => { inv.q = q; go('inventory'); } });
             }
             if (q && hits.length) items.push({ group: 'Assets', title: 'Show all ' + hits.length + ' matches in Inventory', icon: 'list', fn: () => { setInventoryQuery(q); go('inventory'); } });
@@ -6256,7 +6068,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
-      ['G then D / I / M / P / R / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, People, Racks, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
+      ['G then D / I / M / R / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, Racks, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
@@ -6265,8 +6077,8 @@
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
-      ['has:serial  no:user', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['due:overdue  due:soon  is:assigned', 'Loans past their due date, due within a week, checked out to anyone'], ['replace:overdue  replace:2027  replace:<365', 'Due for replacement: already, in a year, within N days'],
-      ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:unassigned  is:orphan', 'Unsaved edits, VMs and VDI, no assignee, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
+      ['has:serial  no:owner', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['replace:overdue  replace:2027  replace:<365', 'Due for replacement: already, in a year, within N days'],
+      ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:orphan', 'Unsaved edits, VMs and VDI, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
   }
@@ -6491,7 +6303,6 @@
     site: { label: 'Site', sort: (a) => C.deriveSite(a, idx()), cell: (a) => C.deriveSite(a, idx()) },
     location: { label: 'Location' },
     owner: { label: 'Owner / unit' },
-    assignedTo: { label: 'Assigned to' },
     ports: { label: 'Ports', sort: (a) => (C.str(a.portCount).trim() ? C.portUsage(a, S.assets, idx()).pct : -1), cell: (a) => {
       if (!C.str(a.portCount).trim()) return '';
       const pu = C.portUsage(a, S.assets, idx());
@@ -6513,7 +6324,6 @@
     eolDate: { label: 'End of life', sort: (a) => a.eolDate || '9999', cell: (a) => { const d = C.daysUntil(a.eolDate, Date.now()); return a.eolDate ? html`<span class="warranty-cell ${d !== null && d < 0 ? 'expired' : ''}">${fmtDate(a.eolDate)}</span>` : ''; } },
     lastSeen: { label: 'Last seen', sort: (a) => a.lastSeen || '0', cell: (a) => fmtDate(a.lastSeen) },
     lastAudited: { label: 'Audited', sort: (a) => a.lastAudited || '0', cell: (a) => fmtDate(a.lastAudited) },
-    dueBack: { label: 'Due back', sort: (a) => (C.str(a.assignedTo).trim() && a.dueBack) || '9999', cell: (a) => (a.dueBack && C.str(a.assignedTo).trim() ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '') },
     replaceBy: { label: 'Replace by', sort: (a) => { const r = C.replacementDue(a); return r ? r.date : '9999'; },
       cell: (a) => { const r = C.replacementDue(a); if (!r) return ''; const d = C.daysUntil(r.date, Date.now()); return html`<span class="warranty-cell ${d < 0 ? 'expired' : d <= 365 ? 'soon' : ''}" title="${r.source === 'eol' ? 'End-of-life date' : 'Purchased + ' + r.life + ' years'}">${fmtDate(r.date)}</span>`; } },
     serviceCost: { label: 'Service cost', sort: (a) => C.serviceCost(a), cell: (a) => (a.service || []).length ? html`<span class="num">${fmtMoney(C.serviceCost(a))}</span>` : '' },
@@ -6565,8 +6375,7 @@
     { name: 'Out of warranty, still deployed', q: 'warranty:expired life:deployed' },
     { name: 'Past end of life', q: 'eol:expired -life:retired -life:disposed' },
     { name: 'Firmware behind', q: 'is:outdated' },
-    { name: 'Overdue returns', q: 'due:overdue' },
-    { name: 'In stock to hand out', q: 'life:in_stock is:unassigned' },
+    { name: 'In stock', q: 'life:in_stock' },
     { name: 'Not audited in a year', q: 'audited:stale -is:virtual' },
     { name: 'Missing serial number', q: 'no:serial -is:virtual' },
     { name: 'Unsaved changes', q: 'is:changed' }
@@ -6748,9 +6557,7 @@
       <button type="button" class="btn sm" data-act="bulk-labels">${icon('qr')} Labels</button>
       ${nSel === 2 ? html`<button type="button" class="btn sm" data-act="bulk-merge" title="Combine the two selected records into one">${icon('merge')} Merge</button>` : ''}
       <button type="button" class="btn sm" data-act="bulk-service" title="Log the same work on every selected asset, e.g. a firmware upgrade">${icon('tool')} Log service</button>
-      <button type="button" class="btn sm" data-act="bulk-assign" aria-haspopup="menu">${icon('user')} Assign</button>
       <button type="button" class="btn sm" data-act="export-selected">${icon('download')} Export CSV</button>
-      <button type="button" class="btn sm" data-act="bulk-dispose" title="Record that these assets left the organisation: method, date, data wipe, certificate">${icon('trash')} Dispose</button>
       <button type="button" class="btn sm danger" data-act="bulk-delete">${icon('trash')} Delete</button>
       <button type="button" class="btn sm ghost icon" data-act="clear-selection" aria-label="Clear selection">${icon('x')}</button>` : '');
 
@@ -6900,8 +6707,6 @@
         <div class="drawer-actions">
           <button type="button" class="btn sm primary" data-act="edit-asset" data-id="${a.id}">${icon('edit')} Edit</button>
           <button type="button" class="btn sm" data-act="show-on-map" data-id="${a.id}">${icon('target')} Map</button>
-          ${C.str(a.assignedTo).trim() ? html`<button type="button" class="btn sm" data-act="checkin" data-id="${a.id}" title="${'Return from ' + a.assignedTo}">${icon('check')} Check in</button>`
-            : C.getCategory(a.category).virtual ? '' : html`<button type="button" class="btn sm" data-act="checkout" data-id="${a.id}" title="Assign to a person, optionally with a due date">${icon('user')} Check out</button>`}
           <button type="button" class="btn sm" data-act="audit" data-id="${a.id}" title="Set Last audited to today">${icon('check')} Audited</button>
           <button type="button" class="btn sm" data-act="asset-menu" data-id="${a.id}" aria-haspopup="menu" aria-label="More actions">${icon('more')}</button>
         </div>
@@ -6926,7 +6731,6 @@
           const dd = C.daysUntil(a[k], Date.now());
           return html`${fmtDate(a[k])} <span class="badge ${dd < 0 ? 'tone-critical' : dd <= 90 ? 'tone-warning' : ''}">${dd < 0 ? 'ended ' + relDays(dd) : relDays(dd)}</span>`;
         }
-        case 'dueBack': return a.dueBack ? html`${fmtDate(a.dueBack)} ${dueBadge(a)}` : '';
         case 'rackUnit': { const u = C.rackUnitOf(a); if (u === null) return ''; const h = C.rackHeightOf(a); return html`U${u}${h > 1 ? '–U' + (u + h - 1) : ''} <span class="faint">(${h}U)</span> <button type="button" class="link-btn" data-act="rack-show" data-loc="${a.location}" data-id="${a.id}">View rack</button>`; }
         case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
           return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
@@ -6946,9 +6750,6 @@
           const pu = C.portUsage(a, S.assets, idx());
           return html`${pu.count} · <b style="color:${pu.state === 'over' || pu.state === 'full' ? 'var(--crit)' : pu.state === 'high' ? 'var(--warn)' : 'inherit'}">${pu.used} in use</b>, ${Math.max(0, pu.free)} free (${pu.pct}%) <button type="button" class="link-btn" data-act="open-asset" data-id="${a.id}" data-tab="connections">see ports</button>`;
         }
-        case 'disposalMethod': return a.disposalMethod ? C.choiceLabel(C.DISPOSAL_METHODS, a.disposalMethod) : '';
-        case 'dataWipe': return a.dataWipe ? C.choiceLabel(C.DATA_WIPES, a.dataWipe) : (C.needsWipe(a) ? html`<span class="badge tone-warning">Not recorded</span>` : '');
-        case 'disposalProceeds': return a.disposalProceeds ? fmtMoney(C.parseMoney(a.disposalProceeds)) : '';
         case 'powerW': {
           if (a.category === 'power') return a.powerW ? fmtNum(+a.powerW) + ' W capacity' : '';
           const pw = C.powerOf(a);
@@ -6964,8 +6765,8 @@
       }
     };
     const groups = [['Identity', ['serial', 'category', 'status', 'lifecycle']], ['Network', ['network', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
-      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
-      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds']]]
+      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner']],
+      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
@@ -6976,9 +6777,8 @@
         return html`<dt>${k === 'ip' && C.ipEntries(a.ip).length > 1 ? 'IP addresses' : f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] && !(k === 'ip' && (C.ipEntries(a.ip).length > 1 || (C.ipEntries(a.ip)[0] || {}).label)) ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
-    const disposedNote = C.effectiveLifecycle(a) === 'disposed' ? html`<div class="owner-note">${icon('trash')}<div><b>Disposed${a.disposedOn ? ' on ' + fmtDate(a.disposedOn) : ''}</b>${a.disposalMethod ? ' · ' + C.choiceLabel(C.DISPOSAL_METHODS, a.disposalMethod) : ''}<br>${C.needsWipe(a) ? html`<span style="color:var(--warn)">No data wipe recorded for a device that held data.</span> ` : ''}<button type="button" class="link-btn" data-act="dispose" data-id="${a.id}">${a.disposalMethod ? 'Edit disposal record' : 'Record the disposal'}</button></div></div>` : '';
     const note = isExternal(a) ? html`<div class="owner-note">${icon('lock')}<div><b>Owned by ${a.owner}</b><br>Not managed by ${defaultOwner()}. Coordinate any change to this asset with its owner.</div></div>` : '';
-    return html`${disposedNote}${note}${blocks}
+    return html`${note}${blocks}
       ${drawerLicenses(a)}
       ${a.notes ? html`<div class="section-title">Notes</div><p style="white-space:pre-wrap;margin:0 0 18px">${a.notes}</p>` : ''}
       ${empty ? html`<p class="faint" style="font-size:12.5px">${plural(empty, 'field')} not filled in. <button type="button" class="btn sm ghost" data-act="edit-asset" data-id="${a.id}">Add details</button></p>` : ''}
@@ -7067,7 +6867,6 @@
       { label: 'Show history', icon: 'history', fn: () => openDrawer(a.id, 'history') },
       { label: 'Log service…', icon: 'tool', fn: () => serviceDialog([a.id]) },
       { label: 'Outage impact…', icon: 'alert', fn: () => outageDialog([a.id]) },
-      { label: C.effectiveLifecycle(a) === 'disposed' ? 'Edit disposal record…' : 'Dispose…', icon: 'trash', fn: () => disposeDialog([a.id]) },
       { label: 'Print label…', icon: 'qr', fn: () => printLabels([a.id]) },
       { label: 'Copy as JSON', icon: 'file', fn: () => copyText(JSON.stringify(C.serializeAsset(a), null, 2), 'Asset JSON copied.') },
       { label: 'Find in inventory', icon: 'list', fn: () => { setInventoryQuery('host:' + a.hostname); go('inventory'); } },
@@ -7100,8 +6899,8 @@
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['serial', 1]]],
     ['Network', [['network', 1], ['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
-    ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
-    ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1], ['disposedOn', 1], ['disposalMethod', 1], ['dataWipe', 1], ['disposalRef', 1], ['disposalProceeds', 1]]],
+    ['Ownership & location', [['location', 1], ['owner', 1], ['rackUnit', 1], ['rackHeight', 1]]],
+    ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
     ['Notes', [['notes', 2]]]
   ];
   // The primary address, and a "+N" chip listing the rest with their labels
@@ -7111,9 +6910,9 @@
     const more = list.slice(1);
     return html`<span class="mono">${list[0].ip}</span>${more.length ? html` <span class="badge ip-more" title="${list.map((e) => e.ip + (e.label ? ' – ' + e.label : '')).join('\n')}">+${more.length}</span>` : ''}`;
   }
-  const PLACEHOLDERS = { portCount: 'e.g. 48 (switches, routers, firewalls)', disposalRef: 'e.g. certificate of destruction no.', disposalProceeds: 'Amount received, if sold', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
+  const PLACEHOLDERS = { portCount: 'e.g. 48 (switches, routers, firewalls)', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
-    os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk',
+    os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
     notes: 'Circuit IDs, maintenance windows, contacts, LAG members…' };
 
@@ -7144,7 +6943,6 @@
       if (f.custom) control = customControl(f.def, a[key], id);
       else if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>`;
       else if (key === 'status') control = html`<select class="select" id="${id}" name="${key}" required>${Object.entries(C.STATUSES).map(([k, s]) => html`<option value="${k}" ${a.status === k ? raw('selected') : ''}>${s.label}</option>`)}${a.status && !C.STATUSES[a.status] ? html`<option value="${a.status}" selected>${a.status} (custom)</option>` : ''}</select>`;
-      else if (key === 'disposalMethod' || key === 'dataWipe') { const list = key === 'dataWipe' ? C.DATA_WIPES : C.DISPOSAL_METHODS; control = html`<select class="select" id="${id}" name="${key}"><option value="">Not recorded</option>${list.map((m) => html`<option value="${m.key}" ${a[key] === m.key ? raw('selected') : ''}>${m.label}</option>`)}${a[key] && !list.some((m) => m.key === a[key]) ? html`<option value="${a[key]}" selected>${a[key]}</option>` : ''}</select>`; }
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
@@ -7157,7 +6955,7 @@
         <span class="faint" style="font-size:12px">One row per interface: its IP, its MAC, or both. The first row is the primary. Label the others (Management, iDRAC, Storage…) so each MAC stays with its IP.</span></div>
         <datalist id="dl-iplabels">${C.IP_LABELS.concat(uniqueIpLabels()).filter((v, i, x) => x.indexOf(v) === i).map((v) => html`<option value="${v}"></option>`)}</datalist>`;
       else {
-        const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan', 'network'].includes(key) ? 'dl-' + key : '';
+        const dl = ['location', 'owner', 'manufacturer', 'model', 'vendor', 'os', 'vlan', 'network'].includes(key) ? 'dl-' + key : '';
         control = html`<input class="input ${f.mono ? 'mono' : ''}" id="${id}" name="${key}" value="${a[key]}" placeholder="${PLACEHOLDERS[key] || ''}" ${dl ? raw('list="' + dl + '"') : ''} ${key === 'purchaseCost' ? raw('inputmode="decimal"') : ''} autocomplete="off" ${key === 'hostname' ? raw('required spellcheck="false"') : ''} />`;
       }
       return html`<div class="field ${span === 2 ? 'full' : ''}" data-field="${key}"><label for="${key === 'interfaces' ? 'if-add' : key === 'ip' ? 'ip-v-0' : id}">${key === 'ip' ? 'IP and MAC addresses' : f.label}${req ? html` <span class="req">*</span>` : ''}</label>${control}<div class="msg"></div></div>`;
@@ -7165,7 +6963,7 @@
     function uniqueIpLabels() { const out = new Set(); for (const x of S.assets) for (const e of C.ipEntries(x.ip)) if (e.label) out.add(e.label); return Array.from(out).sort(C.naturalCompare); }
     const datalists = html`<datalist id="dl-hosts">${hostOptions.map((h) => html`<option value="${h}"></option>`)}</datalist>
       <datalist id="dl-network">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>
-      ${['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].map((k) => html`<datalist id="dl-${k}">${uniqueValues(k).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
+      ${['location', 'owner', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].map((k) => html`<datalist id="dl-${k}">${uniqueValues(k).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
     const title = editing ? 'Edit ' + editing.hostname : opts.duplicateOf ? 'Duplicate asset' : 'Add asset';
     let acknowledged = '';
     const m = openModal({ title, size: 'wide', focus: '#af-hostname', dismissOnBackdrop: false,
@@ -7178,16 +6976,6 @@
         const syncNext = () => { const sub = C.parseCidr(vlanEl.value); nextBtn.hidden = !sub; if (sub) nextBtn.title = 'Use the first free address in ' + sub.cidr; };
         vlanEl.addEventListener('input', syncNext); syncNext();
         // IP addresses: one row per address (address + optional label); the hidden "ip" input holds "a (label), b"
-        // Disposal fields only appear once the lifecycle is "Disposed" (or when they already hold something)
-        const DISP = ['disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
-        const syncDisposal = () => {
-          const lc = $('[name=lifecycle]', dlg);
-          const on = (lc && lc.value === 'disposed') || DISP.some((k) => { const el = $('[name=' + k + ']', dlg); return el && el.value; });
-          for (const k of DISP) { const f = $('.field[data-field=' + k + ']', dlg); if (f) f.hidden = !on; }
-        };
-        syncDisposal();
-        const lcSel = $('[name=lifecycle]', dlg);
-        if (lcSel) lcSel.addEventListener('change', () => { syncDisposal(); if (lcSel.value === 'disposed') { const d = $('[name=disposedOn]', dlg); if (d && !d.value) d.value = C.todayISO(); } });
         const ipHidden = $('#af-ip', dlg), ipRows = $('#ip-rows', dlg);
         const macHidden = $('#af-mac', dlg);
         // only the primary row has a MAC: store it plain, exactly as a single MAC always was
@@ -7253,7 +7041,7 @@
           out.parentId = pa ? pa.id : ph ? '\u0000' + ph : '';
           out.additionalUplinks = C.str(out.additionalUplinks).split(',').map((s) => s.trim()).filter(Boolean).join(', ');
           if (out.mac && C.normalizeMacField(out.mac)) out.mac = C.normalizeMacField(out.mac);
-          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited', 'dueBack', 'disposedOn']) out[k] = C.normalizeDateInput(out[k]);
+          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited']) out[k] = C.normalizeDateInput(out[k]);
           if (!out.id) out.id = '\u0000new';
           return out;
         };
@@ -7826,178 +7614,11 @@
     if (a) openDrawer(a.id); else toast('No asset with ID ' + id + ' in this inventory.', { tone: 'warn' });
   }
 
-  /* ---------------------------------------------------------------------
-     Check out / check in, and the People page (who holds what)
-     --------------------------------------------------------------------- */
-  const knownPeople = () => uniqueValues('assignedTo', 500);
-  const knownLocations = () => uniqueValues('location', 500);
-  function dueBadge(a) {
-    if (!a.dueBack || !C.str(a.assignedTo).trim()) return '';
-    const d = C.daysUntil(a.dueBack, Date.now());
-    if (d === null) return '';
-    return html`<span class="badge ${d < 0 ? 'tone-critical' : d <= 7 ? 'tone-warning' : ''}" title="Due back ${fmtDate(a.dueBack)}">${d < 0 ? (-d) + ' d overdue' : d === 0 ? 'due today' : 'due ' + relDays(d)}</span>`;
-  }
-
-  async function checkOut(ids) {
-    const list = ids.map(findAsset).filter(Boolean);
-    if (!list.length) return;
-    const one = list.length === 1 ? list[0] : null;
-    const taken = list.filter((a) => C.str(a.assignedTo).trim());
-    const today = C.todayISO();
-    const quick = [['', 'No due date'], [7, '1 week'], [14, '2 weeks'], [30, '1 month'], [90, '3 months']];
-    const m = openModal({ title: one ? 'Check out ' + one.hostname : 'Check out ' + plural(list.length, 'asset'), size: 'narrow', focus: '#co-to',
-      body: html`
-        ${taken.length ? html`<div class="notice-bar show warn" style="border-radius:8px;margin-bottom:12px;display:block">${taken.length === 1 ? html`<b class="mono">${taken[0].hostname}</b> is with ${taken[0].assignedTo}; checking it out reassigns it.` : plural(taken.length, 'asset') + ' are already assigned; checking out reassigns them.'}</div>` : ''}
-        <div class="stack" style="gap:14px"><div class="field"><label for="co-to">Assign to <span class="req">*</span></label>
-          <input class="input" id="co-to" list="dl-people" autocomplete="off" maxlength="80" placeholder="Person, team or desk" required />
-          <datalist id="dl-people">${knownPeople().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
-        <div class="field"><label for="co-due">Due back <span class="faint">(for loans)</span></label>
-          <input class="input" type="date" id="co-due" min="${today}" />
-          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${quick.map(([n, l]) => html`<button type="button" class="chip chip-btn" data-days="${n}">${l}</button>`)}</div></div>
-        <div class="field"><label for="co-loc">Location <span class="faint">(optional)</span></label>
-          <input class="input" id="co-loc" list="dl-locs" autocomplete="off" maxlength="120" placeholder="${one ? one.location || 'Keep as it is' : 'Keep as it is'}" />
-          <datalist id="dl-locs">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
-        <label class="switch"><input type="checkbox" id="co-print" ${prefs.handoverPrint ? raw('checked') : ''} /> <span>Print a handover form to sign</span></label>
-        </div><p class="faint" style="font-size:12.5px;margin:14px 0 0">${plural(list.length, 'asset')} will be marked Deployed. The change log records who has ${list.length === 1 ? 'it' : 'them'} and when.</p>`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('user')} Check out</button>`,
-      setup: (dlg, close) => {
-        $('#co-to', dlg).addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
-        dlg.addEventListener('click', (e) => {
-          const c = e.target.closest('[data-days]');
-          if (c) { const n = c.getAttribute('data-days'); $('#co-due', dlg).value = n ? C.addDays(today, Number(n)) : ''; }
-        });
-        const go = (e) => {
-          e.preventDefault();
-          const to = $('#co-to', dlg).value.trim();
-          if (!to) { $('#co-to', dlg).setAttribute('aria-invalid', 'true'); $('#co-to', dlg).focus(); return; }
-          close({ to, due: $('#co-due', dlg).value, loc: $('#co-loc', dlg).value.trim(), print: $('#co-print', dlg).checked });
-        };
-        $('form', dlg).addEventListener('submit', go);
-        $('[data-ok]', dlg).addEventListener('click', go);
-      }
-    });
-    const r = await m.done;
-    if (!r) return;
-    const set = new Set(list.map((a) => C.lower(a.id)));
-    const label = (one ? one.hostname : plural(list.length, 'asset')) + ' checked out to ' + r.to + (r.due ? ' until ' + fmtDate(r.due) : '');
-    commit(label, () => {
-      S.assets = S.assets.map((a) => {
-        if (!set.has(C.lower(a.id))) return a;
-        const c = C.clone(a);
-        c.assignedTo = r.to; c.dueBack = r.due || '';
-        if (r.loc) c.location = r.loc;
-        const lc = C.effectiveLifecycle(c);
-        if (lc === 'in_stock' || lc === 'planned' || lc === 'in_repair') c.lifecycle = '';
-        return c;
-      });
-    }, { layout: !!r.loc, context: 'Check-out to ' + r.to });
-    prefs.handoverPrint = r.print; savePrefs();
-    if (r.print) printHandover('issue', r.to, list.map((a) => a.id));
-  }
-
-  async function checkIn(ids) {
-    const list = ids.map(findAsset).filter((a) => a && C.str(a.assignedTo).trim());
-    if (!list.length) { toast('Nothing to check in: those assets are not assigned to anyone.'); return; }
-    const one = list.length === 1 ? list[0] : null;
-    const who = Array.from(new Set(list.map((a) => a.assignedTo.trim())));
-    const m = openModal({ title: one ? 'Check in ' + one.hostname : 'Check in ' + plural(list.length, 'asset'), size: 'narrow', focus: '#ci-loc',
-      body: html`<p style="margin-top:0">${one ? html`Returned by <b>${one.assignedTo}</b>${one.dueBack ? html` ${dueBadge(one)}` : ''}.` : html`Returned by ${who.length === 1 ? html`<b>${who[0]}</b>` : plural(who.length, 'person', 'people')}.`}</p>
-        <div class="stack" style="gap:14px"><div class="field"><label for="ci-state">Now</label><select class="select" id="ci-state">
-          <option value="in_stock">In stock, ready to hand out again</option><option value="in_repair">In repair</option><option value="retired">Retired</option><option value="keep">Keep the lifecycle as it is</option></select></div>
-        <div class="field"><label for="ci-loc">Stored at <span class="faint">(optional)</span></label>
-          <input class="input" id="ci-loc" list="dl-locs-ci" autocomplete="off" maxlength="120" value="${prefs.checkinLocation || ''}" placeholder="e.g. HQ IT store room" />
-          <datalist id="dl-locs-ci">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
-        ${who.length === 1 ? html`<label class="switch"><input type="checkbox" id="ci-print" ${prefs.returnPrint ? raw('checked') : ''} /> <span>Print a return receipt</span></label>` : ''}</div>`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('check')} Check in</button>`,
-      setup: (dlg, close) => {
-        const go = (e) => { e.preventDefault(); close({ state: $('#ci-state', dlg).value, loc: $('#ci-loc', dlg).value.trim(), print: !!($('#ci-print', dlg) && $('#ci-print', dlg).checked) }); };
-        $('form', dlg).addEventListener('submit', go);
-        $('[data-ok]', dlg).addEventListener('click', go);
-      }
-    });
-    const r = await m.done;
-    if (!r) return;
-    if (r.loc) { prefs.checkinLocation = r.loc; savePrefs(); }
-    if (who.length === 1) { prefs.returnPrint = r.print; savePrefs(); }
-    if (r.print) printHandover('return', who[0], list.map((a) => a.id)); // before the check-in clears who had them
-    const set = new Set(list.map((a) => C.lower(a.id)));
-    const label = (one ? one.hostname : plural(list.length, 'asset')) + ' checked in from ' + (who.length === 1 ? who[0] : plural(who.length, 'person', 'people'));
-    commit(label, () => {
-      S.assets = S.assets.map((a) => {
-        if (!set.has(C.lower(a.id))) return a;
-        const c = C.clone(a);
-        c.assignedTo = ''; c.dueBack = '';
-        if (r.state !== 'keep') c.lifecycle = r.state;
-        if (r.loc) c.location = r.loc;
-        return c;
-      });
-    }, { layout: !!r.loc, context: 'Check-in from ' + who.join(', ') });
-  }
-
   function updateLicenseBadge() {
     const b = $('#nav-lic');
     if (!b) return;
     const n = S.loaded ? memoized('licattn', () => licenses().filter((l) => C.licenseUsage(l).over || (l.kind !== 'perpetual' && C.licenseState(l, Date.now()).state === 'expired')).length) : 0;
     b.hidden = !n; b.textContent = String(n); b.title = plural(n, 'licence needs', 'licences need') + ' attention (expired or over-assigned)';
-  }
-  function updateOverdueBadge() {
-    const ob = $('#nav-overdue');
-    if (!ob) return;
-    const od = S.loaded ? memoized('overdue', () => S.assets.filter((a) => C.str(a.assignedTo).trim() && (C.daysUntil(a.dueBack, Date.now()) ?? 0) < 0).length) : 0;
-    ob.hidden = !od; ob.textContent = String(od); ob.title = plural(od, 'overdue return');
-  }
-  const ppl = { q: '', filter: 'all' };
-  function renderPeople() {
-    const el = $('#view-people');
-    if (!S.loaded) return;
-    const now = Date.now();
-    const all = C.peopleSummary(S.assets, now);
-    const out = all.reduce((n, p) => n + p.assets.length, 0);
-    const overdue = all.reduce((n, p) => n + p.overdue, 0);
-    const soon = all.reduce((n, p) => n + p.dueSoon, 0);
-    const q = C.lower(ppl.q.trim());
-    const shown = all.filter((p) => (!q || C.lower(p.name).includes(q) || p.assets.some((a) => C.lower(a.hostname).includes(q) || C.lower(a.serial).includes(q)))
-      && (ppl.filter === 'all' || (ppl.filter === 'overdue' ? p.overdue : p.dueSoon || p.overdue)));
-    const inStock = S.assets.filter((a) => C.effectiveLifecycle(a) === 'in_stock' && !C.str(a.assignedTo).trim()).length;
-    if (!$('#ppl-search', el)) {
-      setHTML(el, html`<div class="people-wrap">
-        <div class="stat-pills" id="ppl-stats"></div>
-        <div class="toolbar"><div class="search-box">${icon('search')}<input type="search" class="input" id="ppl-search" placeholder="Find a person or an asset they hold" aria-label="Find a person" autocomplete="off" /></div>
-          <div class="seg" role="group" aria-label="Show" id="ppl-filter"></div><span class="grow"></span>
-          <button type="button" class="btn sm" data-act="ppl-export">${icon('download')} CSV</button></div>
-        <div id="ppl-list"></div></div>`);
-      $('#ppl-search', el).addEventListener('input', (e) => { ppl.q = e.target.value; renderPeople(); });
-    }
-    setHTML($('#ppl-stats', el), html`
-      <button type="button" class="stat-pill" data-act="kpi" data-q="is:assigned"><b>${out}</b><span>assets checked out</span></button>
-      <div class="stat-pill"><b>${all.length}</b><span>${all.length === 1 ? 'person' : 'people'}</span></div>
-      <button type="button" class="stat-pill" data-act="kpi" data-q="due:overdue"><b style="${overdue ? 'color:var(--crit)' : ''}">${overdue}</b><span>overdue returns</span></button>
-      <button type="button" class="stat-pill" data-act="kpi" data-q="due:soon"><b style="${soon ? 'color:var(--warn)' : ''}">${soon}</b><span>due this week</span></button>
-      <button type="button" class="stat-pill" data-act="kpi" data-q="life:in_stock is:unassigned"><b>${inStock}</b><span>in stock to hand out</span></button>`);
-    setHTML($('#ppl-filter', el), html`${[['all', 'Everyone'], ['due', 'Due soon or late'], ['overdue', 'Overdue']].map(([k, l]) => html`<button type="button" data-act="ppl-filter" data-v="${k}" aria-pressed="${ppl.filter === k}">${l}</button>`)}`);
-    const card = (p) => html`<div class="card person">
-      <div class="person-head"><span class="avatar" aria-hidden="true">${initials(p.name)}</span>
-        <div style="min-width:0;flex:1"><div class="person-name ellipsis">${p.name}</div>
-          <div class="faint" style="font-size:12.5px">${plural(p.assets.length, 'asset')}${p.overdue ? html` · <span style="color:var(--crit);font-weight:600">${p.overdue} overdue</span>` : p.dueSoon ? html` · <span style="color:var(--warn);font-weight:600">${p.dueSoon} due this week</span>` : ''}</div></div>
-        <button type="button" class="btn sm" data-act="ppl-checkin" data-name="${p.name}" title="Check in everything ${p.name} holds (e.g. when they leave)">${icon('check')} Check in all</button>
-        <button type="button" class="btn sm ghost icon" data-act="ppl-form" data-name="${p.name}" title="Print a handover form" aria-label="Print a handover form for ${p.name}">${icon('printer')}</button>
-        <button type="button" class="btn sm ghost icon" data-act="ppl-list" data-name="${p.name}" title="Show in the inventory" aria-label="Show ${p.name}'s assets in the inventory">${icon('list')}</button></div>
-      <div class="person-assets">${p.assets.map((a) => html`<div class="person-asset">
-        <span class="type-icon" style="width:26px;height:26px;color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
-        <button type="button" class="au-name" data-act="open-asset" data-id="${a.id}"><span class="main-text mono ellipsis">${a.hostname}</span><span class="sub-text ellipsis">${[C.getCategory(a.category).label, a.model].filter(Boolean).join(' · ')}</span></button>
-        ${dueBadge(a)}
-        <button type="button" class="btn ghost sm" data-act="checkin" data-id="${a.id}">Check in</button></div>`)}</div></div>`;
-    setHTML($('#ppl-list', el), shown.length ? html`<div class="people-grid">${shown.map(card)}</div>`
-      : html`<div class="card"><div class="empty">${all.length ? 'Nobody matches.' : html`${icon('users')}<br><strong>No assets are checked out.</strong><br>Open an asset and choose <b>Check out</b>, or select several in the inventory.`}</div></div>`);
-  }
-  function exportPeopleCsv() {
-    const rows = [['Assigned To', 'Hostname', 'Serial Number', 'Asset Type', 'Model', 'Due Back', 'Overdue']];
-    const now = Date.now();
-    for (const p of C.peopleSummary(S.assets, now)) for (const a of p.assets) {
-      const d = C.daysUntil(a.dueBack, now);
-      rows.push([p.name, a.hostname, a.serial, C.getCategory(a.category).label, a.model, a.dueBack, d !== null && d < 0 ? 'yes' : '']);
-    }
-    downloadText('assigned-assets-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
 
   /* ---------------------------------------------------------------------
@@ -8030,7 +7651,7 @@
     const over = all.filter((l) => C.licenseUsage(l).over).length;
     const unused = all.reduce((n, l) => { const u = C.licenseUsage(l); return n + (u.free > 0 ? u.free : 0); }, 0);
     const q = C.lower(lic.q.trim());
-    const match = (l) => !q || [l.name, l.vendor, l.notes, l.licenseKey].concat(l.people, l.assets.map((id) => (findAsset(id) || {}).hostname || id)).some((x) => C.lower(x).includes(q));
+    const match = (l) => !q || [l.name, l.vendor, l.notes, l.licenseKey].concat(l.assets.map((id) => (findAsset(id) || {}).hostname || id)).some((x) => C.lower(x).includes(q));
     const pass = (l) => lic.filter === 'all' || (lic.filter === 'attention' ? (C.licenseUsage(l).over || ['soon', 'expired'].includes(C.licenseState(l, now).state)) : lic.filter === 'over' ? C.licenseUsage(l).over : true);
     const shown = all.filter((l) => match(l) && pass(l)).sort((a, b) => C.str(a.renews || '9999').localeCompare(C.str(b.renews || '9999')) || C.naturalCompare(a.name, b.name));
     if (!$('#lic-search', el)) {
@@ -8059,7 +7680,7 @@
         ${licenseBadge(l)}
         <button type="button" class="btn sm" data-act="lic-edit" data-id="${l.id}">${icon('edit')} Edit</button></div>
       <div class="lic-body">${seatMeter(l)}
-        ${l.assets.length || l.people.length ? html`<div class="chips">${l.assets.map(holder)}${l.people.map((n) => html`<span class="chip">${icon('user')} ${n}</span>`)}</div>` : html`<div class="faint" style="font-size:12.5px">Not assigned yet.</div>`}</div></div>`;
+        ${l.assets.length ? html`<div class="chips">${l.assets.map(holder)}</div>` : html`<div class="faint" style="font-size:12.5px">Not assigned yet.</div>`}</div></div>`;
     setHTML($('#lic-list', el), shown.length ? html`<div class="people-grid">${shown.map(card)}</div>`
       : html`<div class="card"><div class="empty">${all.length ? 'No licence matches.' : html`${icon('key')}<br><strong>No licences yet.</strong><br>Track software licences and subscriptions: seats, who and what uses them, cost and renewal dates.<div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="btn primary" data-act="lic-add">${icon('plus')} Add licence</button></div>`}</div></div>`);
   }
@@ -8079,7 +7700,6 @@
           <select class="select" id="lf-billing" aria-label="Billed" style="width:auto"><option value="year" ${l.billing === 'year' ? raw('selected') : ''}>per year</option><option value="month" ${l.billing === 'month' ? raw('selected') : ''}>per month</option><option value="once" ${l.billing === 'once' ? raw('selected') : ''}>once</option></select></div></div>
         <div class="field"><label for="lf-renews" id="lf-renews-label">${l.kind === 'perpetual' ? 'Support / maintenance ends' : 'Renews / expires'}</label><input class="input" id="lf-renews" type="date" value="${l.renews}" /></div>
         <div class="field full"><label for="lf-assets">Assigned to assets <span class="faint">(hostnames, comma-separated)</span></label><input class="input mono" id="lf-assets" list="dl-lf-hosts" value="${assignedHosts().join(', ')}" placeholder="e.g. HV-HQ-01, VM-DC-01" /><datalist id="dl-lf-hosts">${hosts.map((h) => html`<option value="${h}"></option>`)}</datalist></div>
-        <div class="field full"><label for="lf-people">Assigned to people <span class="faint">(comma-separated)</span></label><input class="input" id="lf-people" value="${l.people.join(', ')}" placeholder="e.g. A. Rivera, J. Chen" /></div>
         <div class="field full"><label for="lf-key">Licence key / contract number</label><input class="input mono" id="lf-key" value="${l.licenseKey}" maxlength="200" autocomplete="off" spellcheck="false" /><span class="faint" style="font-size:12px">Stored in the shared data file: everyone with access to the folder can read it.</span></div>
         <div class="field full"><label for="lf-notes">Notes</label><textarea class="textarea" id="lf-notes" rows="2">${l.notes}</textarea></div>
       </div><p class="err" id="lf-err" style="color:var(--crit);font-size:13px;margin:8px 0 0" hidden></p>`,
@@ -8096,7 +7716,7 @@
           if (unknown.length) { err.textContent = 'Not in the inventory: ' + unknown.join(', '); err.hidden = false; $('#lf-assets', dlg).focus(); return; }
           close(Object.assign({}, l, { name, vendor: $('#lf-vendor', dlg).value, kind: $('#lf-kind', dlg).value, seats: $('#lf-seats', dlg).value, cost: $('#lf-cost', dlg).value,
             billing: $('#lf-billing', dlg).value, renews: $('#lf-renews', dlg).value, licenseKey: $('#lf-key', dlg).value, notes: $('#lf-notes', dlg).value,
-            assets: tokens.map((t) => (idx().host(t) || findAsset(t)).id), people: $('#lf-people', dlg).value }));
+            assets: tokens.map((t) => (idx().host(t) || findAsset(t)).id) }));
         });
       }
     });
@@ -8114,10 +7734,10 @@
     });
   }
   function exportLicensesCsv() {
-    const rows = [['Name', 'Vendor', 'Type', 'Seats', 'Used', 'Cost', 'Billing', 'Annual Cost', 'Renews', 'Assets', 'People', 'Licence Key', 'Notes']];
+    const rows = [['Name', 'Vendor', 'Type', 'Seats', 'Used', 'Cost', 'Billing', 'Annual Cost', 'Renews', 'Assets', 'Licence Key', 'Notes']];
     for (const l of licenses()) {
       const u = C.licenseUsage(l);
-      rows.push([l.name, l.vendor, l.kind, l.seats, u.used, l.cost, l.billing, C.annualCost(l).toFixed(2), l.renews, l.assets.map((x) => (findAsset(x) || {}).hostname || x).join(', '), l.people.join(', '), l.licenseKey, l.notes]);
+      rows.push([l.name, l.vendor, l.kind, l.seats, u.used, l.cost, l.billing, C.annualCost(l).toFixed(2), l.renews, l.assets.map((x) => (findAsset(x) || {}).hostname || x).join(', '), l.licenseKey, l.notes]);
     }
     downloadText('licences-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
   }
@@ -8174,16 +7794,15 @@
             commit(a.hostname + ' audited (scan)', () => { const x = findAsset(a.id); x.lastAudited = C.todayISO(); }, { toast: false, layout: false, context: 'Scan' });
             note = 'Marked audited today.';
           }
-          const x = findAsset(a.id), st = C.getStatus(x.status), held = C.str(x.assignedTo).trim();
+          const x = findAsset(a.id), st = C.getStatus(x.status);
           setHTML(res, html`<div class="sc-card"><div class="row" style="gap:10px;align-items:flex-start">
               <span class="type-icon" style="width:34px;height:34px;color:${familyColor(x.category)}">${icon(typeIconName(x.category))}</span>
               <div style="min-width:0;flex:1"><div class="mono" style="font-weight:700">${x.hostname}</div>
                 <div class="faint" style="font-size:12.5px">${[C.getCategory(x.category).label, [x.manufacturer, x.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</div>
-                <div style="font-size:12.5px;margin-top:3px"><span class="badge tone-${st.tone}">${st.label}</span> ${x.location ? html`<span class="faint">${x.location}</span>` : ''}${held ? html` · with <b>${held}</b>` : ''}</div>
+                <div style="font-size:12.5px;margin-top:3px"><span class="badge tone-${st.tone}">${st.label}</span> ${x.location ? html`<span class="faint">${x.location}</span>` : ''}</div>
                 <div class="faint" style="font-size:12px;margin-top:3px">Found by ${by}.${note ? ' ' + note : ''}</div></div></div>
             <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
               <button type="button" class="btn sm primary" data-sc-open="${x.id}">${icon('file')} Open details</button>
-              ${held ? html`<button type="button" class="btn sm" data-sc-do="checkin" data-id="${x.id}">${icon('check')} Check in</button>` : C.getCategory(x.category).virtual ? '' : html`<button type="button" class="btn sm" data-sc-do="checkout" data-id="${x.id}">${icon('user')} Check out</button>`}
               ${scanUI.audit ? '' : html`<button type="button" class="btn sm" data-sc-do="audited" data-id="${x.id}" ${x.lastAudited === C.todayISO() ? raw('disabled') : ''}>${icon('check')} ${x.lastAudited === C.todayISO() ? 'Audited today' : 'Mark audited'}</button>`}</div></div>`);
           auditBeep('found');
         };
@@ -8202,7 +7821,6 @@
           if (d) {
             const id = d.getAttribute('data-id'), what = d.getAttribute('data-sc-do');
             if (what === 'audited') { markAudited([id]); show(findAsset(id).hostname); }
-            else { close(); setTimeout(() => (what === 'checkin' ? checkIn([id]) : checkOut([id])), 50); }
           }
         });
         const camBtn = $('#sc-cam', dlg);
@@ -8232,127 +7850,6 @@
       }
     });
     m.done.then(stopScanCamera);
-    return m;
-  }
-
-  /* ---- Handover forms ---- */
-  const handoverTerms = () => (prefs.handoverTerms === undefined ? C.HANDOVER_DEFAULT_TERMS : prefs.handoverTerms);
-  /* ---------- Disposal ---------- */
-  function disposeDialog(ids) {
-    const chk = C.disposalCheck(S.assets, ids, licenses());
-    const list = chk.assets;
-    if (!list.length) return null;
-    const one = list.length === 1 ? list[0] : null;
-    const same = (k) => (list.every((a) => a[k] === list[0][k]) ? list[0][k] : '');
-    const warn = [];
-    if (chk.assigned.length) warn.push(plural(chk.assigned.length, 'asset') + ' still assigned (' + chk.assigned.map((a) => a.hostname + ' → ' + a.assignedTo).join(', ') + '): they will be checked in.');
-    if (chk.dependants.length) warn.push(plural(chk.dependants.length, 'device') + ' uplink to ' + (one ? one.hostname : 'these') + ' (' + chk.dependants.slice(0, 6).map((a) => a.hostname).join(', ') + (chk.dependants.length > 6 ? '…' : '') + '): re-point them.');
-    if (chk.licenses.length) warn.push('Licence seats are freed: ' + chk.licenses.map((l) => l.name).join(', ') + '.');
-    const m = openModal({ title: one ? (C.effectiveLifecycle(one) === 'disposed' ? 'Disposal record: ' : 'Dispose of ') + one.hostname : 'Dispose of ' + plural(list.length, 'asset'), focus: '#dp-method',
-      body: html`${one ? '' : html`<p class="faint" style="margin-top:0">${list.map((a) => a.hostname).join(', ')}</p>`}
-        ${warn.length ? html`<div class="rk-alert info" role="status" style="display:block">${warn.map((w) => html`<div>${w}</div>`)}</div>` : ''}
-        <div class="form-grid">
-          <div class="field"><label for="dp-date">Disposed on</label><input type="date" class="input" id="dp-date" value="${same('disposedOn') || C.todayISO()}" required /></div>
-          <div class="field"><label for="dp-method">Method</label><select class="select" id="dp-method">${C.DISPOSAL_METHODS.map((x) => html`<option value="${x.key}" ${same('disposalMethod') === x.key ? raw('selected') : ''}>${x.label}</option>`)}</select></div>
-          <div class="field"><label for="dp-wipe">Data wipe</label><select class="select" id="dp-wipe">${C.DATA_WIPES.map((x) => html`<option value="${x.key}" ${(same('dataWipe') || (chk.dataBearing.length ? 'wiped' : 'nodata')) === x.key ? raw('selected') : ''}>${x.label}</option>`)}</select>
-            <span class="faint" style="font-size:12px">${chk.dataBearing.length ? plural(chk.dataBearing.length, 'asset') + ' here can hold data (' + chk.dataBearing.slice(0, 4).map((a) => a.hostname).join(', ') + (chk.dataBearing.length > 4 ? '…' : '') + ').' : 'None of these hold data.'}</span></div>
-          <div class="field"><label for="dp-ref">Certificate / reference</label><input class="input" id="dp-ref" value="${same('disposalRef')}" placeholder="e.g. COD-2026-0142" autocomplete="off" /></div>
-          ${one ? html`<div class="field"><label for="dp-proceeds">Proceeds</label><input class="input" id="dp-proceeds" value="${one.disposalProceeds}" placeholder="Amount received, if sold" inputmode="decimal" /></div>` : ''}
-        </div>
-        <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" class="check" id="dp-print" ${prefs.disposalPrint ? raw('checked') : ''} /> Print a disposal certificate</label>`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('check')} ${one && C.effectiveLifecycle(one) === 'disposed' ? 'Save record' : 'Dispose'}</button>`,
-      setup(dlg, close) {
-        const wipeHint = () => { const w = $('#dp-wipe', dlg).value; $('#dp-wipe', dlg).setAttribute('aria-invalid', chk.dataBearing.length > 0 && (w === 'notdone' || w === 'nodata') ? 'true' : 'false'); };
-        $('#dp-wipe', dlg).addEventListener('change', wipeHint); wipeHint();
-        $('[data-ok]', dlg).addEventListener('click', () => {
-          const date = $('#dp-date', dlg).value;
-          if (!C.isValidDate(date)) { toast('Enter the disposal date.', { tone: 'warn' }); $('#dp-date', dlg).focus(); return; }
-          const pr = $('#dp-proceeds', dlg);
-          if (pr && pr.value.trim() && Number.isNaN(C.parseMoney(pr.value))) { toast('Proceeds must be a number.', { tone: 'warn' }); pr.focus(); return; }
-          close({ date, disposalMethod: $('#dp-method', dlg).value, dataWipe: $('#dp-wipe', dlg).value, disposalRef: $('#dp-ref', dlg).value.trim(), proceeds: pr ? pr.value.trim() : undefined, print: $('#dp-print', dlg).checked });
-        });
-      } });
-    m.done.then((rec) => {
-      if (!rec) return;
-      prefs.disposalPrint = rec.print; savePrefs();
-      const set = new Set(list.map((a) => C.lower(a.id)));
-      commit((one ? 'Disposed of ' + one.hostname : 'Disposed of ' + plural(list.length, 'asset')) + ' (' + C.choiceLabel(C.DISPOSAL_METHODS, rec.disposalMethod).toLowerCase() + ')', () => {
-        S.assets = S.assets.map((a) => (set.has(C.lower(a.id)) ? C.disposeAsset(a, rec) : a));
-        if (chk.licenses.length) S.doc.licenses = licenses().map((l) => ((l.assets || []).some((x) => set.has(C.lower(x))) ? Object.assign(C.clone(l), { assets: l.assets.filter((x) => !set.has(C.lower(x))) }) : l));
-      }, { context: 'Disposal: ' + C.choiceLabel(C.DISPOSAL_METHODS, rec.disposalMethod) + ', data ' + C.choiceLabel(C.DATA_WIPES, rec.dataWipe).toLowerCase() + (rec.disposalRef ? ', ref ' + rec.disposalRef : '') });
-      if (rec.print) printDisposal(list.map((a) => a.id), rec);
-    });
-    return m;
-  }
-  function printDisposal(ids, rec) {
-    const list = ids.map(findAsset).filter(Boolean);
-    const f = C.disposalCertificate(list, { date: rec.date, method: rec.disposalMethod, reference: rec.disposalRef, org: S.doc.defaultOwner || '', by: getUser() });
-    const w = window.open('', '_blank');
-    if (!w) { toast('Allow pop-ups to print the certificate.', { tone: 'warn' }); return false; }
-    const banner = (C.CLASSIFICATION_LEVELS[S.doc.classification] || {}).label || '';
-    const sig = (label, name) => '<div class="sig"><div class="sl">' + esc(label) + '</div><div class="line">' + (name ? esc(name) : '') + '</div><div class="cap">Name</div><div class="line"></div><div class="cap">Signature and date</div></div>';
-    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(f.title + ' ' + f.reference) + '</title><style>'
-      + 'body{font:12px system-ui,sans-serif;color:#111;margin:22px}h1{font-size:19px;margin:0}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px}.meta{text-align:right;line-height:1.6}'
-      + 'table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eee}.mono{font-family:ui-monospace,monospace}'
-      + '.sigs{display:flex;gap:40px;margin-top:26px}.sig{flex:1}.sl{font-weight:700;margin-bottom:22px}.line{border-bottom:1px solid #111;height:20px}.cap{font-size:10.5px;color:#555;margin:3px 0 14px}.cls{text-align:center;font-weight:700;letter-spacing:.08em;margin-bottom:10px}@page{margin:14mm}tr{break-inside:avoid}</style></head><body>'
-      + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
-      + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(f.date) + '<br>Method ' + esc(f.method) + '</div></div>'
-      + '<p>' + esc(f.statement) + '</p>'
-      + '<table><thead><tr><th>#</th><th>Asset</th><th>Serial number</th><th>Type and model</th><th>Data</th></tr></thead><tbody>'
-      + f.rows.map((r) => '<tr><td>' + r.n + '</td><td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.serial) + '</td><td>' + esc([r.type, r.model].filter(Boolean).join(' · ')) + '</td><td>' + esc(r.wipe) + '</td></tr>').join('')
-      + '</tbody></table><div class="sigs">' + sig('Released by (IT)', f.by && f.by !== 'Unknown' ? f.by : '') + sig('Received by (disposal company)', '') + '</div>'
-      + (banner ? '<div class="cls" style="margin-top:18px">' + esc(banner) + '</div>' : '') + '</body></html>');
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
-    return true;
-  }
-
-  function printHandover(kind, person, ids, extra) {
-    const list = ids.map(findAsset).filter(Boolean);
-    if (!list.length) return false;
-    const f = C.handoverForm(list, person, kind, Object.assign({ org: S.doc.defaultOwner || '', by: getUser(), terms: handoverTerms() }, extra || {}));
-    const w = window.open('', '_blank');
-    if (!w) { toast('Allow pop-ups to print the form.', { tone: 'warn' }); return false; }
-    const banner = (C.CLASSIFICATION_LEVELS[S.doc.classification] || {}).label || '';
-    const due = f.hasDue;
-    const cell = (v) => '<td>' + esc(v) + '</td>';
-    const sig = (label, name) => '<div class="sig"><div class="sl">' + esc(label) + '</div><div class="line">' + (name ? esc(name) : '') + '</div><div class="cap">Name</div><div class="line"></div><div class="cap">Signature</div><div class="line short"></div><div class="cap">Date</div></div>';
-    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(f.title + ' – ' + f.person) + '</title><style>'
-      + 'body{font:12px system-ui,sans-serif;color:#111;margin:22px}h1{font-size:19px;margin:0}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}.meta{text-align:right;color:#333;line-height:1.6}'
-      + '.lead{font-size:13.5px;margin:0 0 12px}table{border-collapse:collapse;width:100%;margin-bottom:14px}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eef1f6}td.c{width:22%}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}'
-      + '.terms{border:1px solid #bbb;background:#fafafa;padding:10px 12px;margin:0 0 20px;line-height:1.5;white-space:pre-wrap}.sigs{display:flex;gap:40px}.sig{flex:1}.sl{font-weight:700;margin-bottom:22px}.line{border-bottom:1px solid #111;height:24px;display:flex;align-items:flex-end;font-size:13px;padding-bottom:2px;box-sizing:border-box}.line.short{width:55%}.cap{color:#555;font-size:11px;margin:2px 0 8px}'
-      + '.cls{text-align:center;font-weight:700;letter-spacing:.08em;margin-bottom:10px}@page{margin:14mm}tr{break-inside:avoid}</style></head><body>'
-      + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
-      + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(fmtDate(f.date)) + (f.returnBy ? '<br>Return by <b>' + esc(fmtDate(f.returnBy)) + '</b>' : '') + '</div></div>'
-      + '<p class="lead">' + esc(f.lead) + ' <b>' + esc(f.person) + '</b>:</p>'
-      + '<table><thead><tr><th>#</th><th>Asset</th><th>Serial number</th><th>Type and model</th>' + (due ? '<th>Due back</th>' : '') + '<th>Condition / accessories</th></tr></thead><tbody>'
-      + f.rows.map((r) => '<tr>' + cell(r.n) + '<td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.serial) + '</td>' + cell([r.type, r.model].filter(Boolean).join(' · ')) + (due ? cell(r.dueBack ? fmtDate(r.dueBack) : '') : '') + '<td class="c"></td></tr>').join('')
-      + '</tbody></table>'
-      + (f.terms ? '<div class="terms">' + esc(f.terms) + '</div>' : '')
-      + '<div class="sigs">' + sig(f.sign[0], f.person) + sig(f.sign[1], f.by && f.by !== 'Unknown' ? f.by : '') + '</div>'
-      + (banner ? '<div class="cls" style="margin-top:18px">' + esc(banner) + '</div>' : '') + '</body></html>');
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
-    return true;
-  }
-  function handoverDialog(person, ids, kind) {
-    const list = ids.map(findAsset).filter(Boolean);
-    const m = openModal({ title: 'Handover form for ' + person, size: 'narrow', focus: '[data-ok]',
-      body: html`<div class="stack" style="gap:14px">
-        <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px"><legend class="section-title" style="margin-bottom:6px">Form</legend>
-          ${Object.entries(C.HANDOVER_KINDS).map(([k, v]) => html`<label class="switch" style="display:flex"><input type="radio" name="ho-kind" value="${k}" ${k === (kind || 'holding') ? raw('checked') : ''} /> <span>${v.label}</span></label>`)}</fieldset>
-        <p class="faint" style="margin:0;font-size:13px">${plural(list.length, 'asset')}: ${list.map((a) => a.hostname).join(', ')}</p>
-        <div class="field"><label for="ho-terms">Terms printed above the signatures</label><textarea class="input" id="ho-terms" rows="5">${handoverTerms()}</textarea>
-          <div class="row" style="justify-content:space-between;margin-top:4px"><span class="faint" style="font-size:12px">Saved in this browser. Not printed on return receipts.</span><button type="button" class="link-btn" id="ho-reset" style="font-size:12.5px">Use the default text</button></div></div></div>`,
-      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('printer')} Print</button>`,
-      setup: (dlg, close) => {
-        $('#ho-reset', dlg).addEventListener('click', () => { $('#ho-terms', dlg).value = C.HANDOVER_DEFAULT_TERMS; });
-        $('[data-ok]', dlg).addEventListener('click', () => close({ kind: $('[name=ho-kind]:checked', dlg).value, terms: $('#ho-terms', dlg).value.trim() }));
-      }
-    });
-    m.done.then((r) => {
-      if (!r) return;
-      prefs.handoverTerms = r.terms === C.HANDOVER_DEFAULT_TERMS ? undefined : r.terms; savePrefs();
-      printHandover(r.kind, person, ids);
-    });
     return m;
   }
 
@@ -8388,11 +7885,10 @@
           for (const b of ['#ot-map', '#ot-inv', '#ot-copy']) $(b, dlg).disabled = !picked.length;
           if (!picked.length) { setHTML($('#ot-result', dlg), html`<p class="faint">No device picked yet.${hosts.length ? '' : ' Nothing in the inventory has anything uplinking to it.'}</p>`); return; }
           const tile = (label, n, tone) => html`<div class="kpi" style="cursor:default"><span class="kpi-label">${label}</span><span class="kpi-value" style="${tone && n ? 'color:var(--' + tone + ')' : ''}">${n}</span></div>`;
-          setHTML($('#ot-result', dlg), html`<div class="kpis" data-ot-stats>${tile('Go down', r.down.length, 'crit')}${tile('Lose redundancy', r.degraded.length, 'warn')}${tile('People affected', r.people.length, 'crit')}${tile('VMs down', r.vms)}</div>
+          setHTML($('#ot-result', dlg), html`<div class="kpis" data-ot-stats>${tile('Go down', r.down.length, 'crit')}${tile('Lose redundancy', r.degraded.length, 'warn')}${tile('VMs down', r.vms)}</div>
             ${r.down.length ? html`<div class="section-title">Go down (${r.down.length})${r.sites.length ? ' · ' + r.sites.join(', ') : ''}</div><div class="chips" data-ot-down>${r.down.map(hostLink)}</div>`
               : html`<p style="margin-top:14px">${icon('check-circle')} Nothing loses its connection: every asset below ${names().join(', ')} has another path.</p>`}
-            ${r.degraded.length ? html`<div class="section-title">Still connected, but without a spare path (${r.degraded.length})</div><div class="chips" data-ot-degraded>${r.degraded.map(hostLink)}</div>` : ''}
-            ${r.people.length ? html`<div class="section-title">People affected (${r.people.length})</div><ul class="plain-list" data-ot-people>${r.people.map((p) => html`<li><b>${p.name}</b> <span class="faint">· ${p.assets.map((a) => a.hostname).join(', ')}</span></li>`)}</ul>` : ''}`);
+            ${r.degraded.length ? html`<div class="section-title">Still connected, but without a spare path (${r.degraded.length})</div><div class="chips" data-ot-degraded>${r.degraded.map(hostLink)}</div>` : ''}`);
         };
         const add = () => {
           const el = $('#ot-add', dlg), v = el.value.trim();
@@ -8418,8 +7914,7 @@
           const r = C.outageImpact(S.assets, picked, g);
           copyText(['If ' + names().join(', ') + ' fail' + (picked.length === 1 ? 's' : '') + ':',
             plural(r.down.length, 'asset') + ' go down' + (r.down.length ? ': ' + r.down.map((a) => a.hostname).join(', ') : ''),
-            plural(r.degraded.length, 'asset') + ' lose redundancy' + (r.degraded.length ? ': ' + r.degraded.map((a) => a.hostname).join(', ') : ''),
-            plural(r.people.length, 'person', 'people') + ' affected' + (r.people.length ? ': ' + r.people.map((p) => p.name).join(', ') : '')].join('\n'), 'Summary copied.');
+            plural(r.degraded.length, 'asset') + ' lose redundancy' + (r.degraded.length ? ': ' + r.degraded.map((a) => a.hostname).join(', ') : '')].join('\n'), 'Summary copied.');
         });
         draw();
       } });
@@ -9034,7 +8529,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         ${row('parentId', 'Primary uplink', html`<input class="input mono" name="parentId" list="dl-hosts-b" placeholder="Hostname (empty to clear)" disabled />`)}
         ${row('location', 'Location / rack', html`<input class="input" name="location" disabled />`)}
         ${row('owner', 'Owner / unit', html`<input class="input" name="owner" disabled />`)}
-        ${row('assignedTo', 'Assigned to', html`<input class="input" name="assignedTo" disabled />`)}
         ${row('vendor', 'Vendor', html`<input class="input" name="vendor" disabled />`)}
         ${row('warrantyExpires', 'Warranty expires', html`<input class="input" type="date" name="warrantyExpires" disabled />`)}
         ${row('eolDate', 'End of life', html`<input class="input" type="date" name="eolDate" disabled />`)}
@@ -11474,16 +10968,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     'add-asset': () => openAssetForm(),
     'audit-start': startAudit,
     'bulk-labels': () => printLabels(Array.from(inv.selection)),
-    'bulk-assign': (el) => openMenu(el, [
-      { label: 'Check out to a person…', icon: 'user', fn: () => checkOut(Array.from(inv.selection)) },
-      { label: 'Check in (return)…', icon: 'check', fn: () => checkIn(Array.from(inv.selection)), disabled: !Array.from(inv.selection).some((id) => { const a = findAsset(id); return a && C.str(a.assignedTo).trim(); }) }]),
-    'checkout': (el) => checkOut([el.getAttribute('data-id')]),
-    'checkin': (el) => checkIn([el.getAttribute('data-id')]),
-    'ppl-form': (el) => { const n = C.lower(el.getAttribute('data-name')); const ids = S.assets.filter((a) => C.lower(C.str(a.assignedTo).trim()) === n).map((a) => a.id); handoverDialog(el.getAttribute('data-name'), ids, 'holding'); },
-    'ppl-checkin': (el) => { const n = C.lower(el.getAttribute('data-name')); checkIn(S.assets.filter((a) => C.lower(C.str(a.assignedTo).trim()) === n).map((a) => a.id)); },
-    'ppl-list': (el) => { setInventoryQuery('user:"' + el.getAttribute('data-name') + '"'); go('inventory'); },
-    'ppl-filter': (el) => { ppl.filter = el.getAttribute('data-v'); renderPeople(); },
-    'ppl-export': exportPeopleCsv,
     'audit-site': (el) => { auditUI.site = el.getAttribute('data-site') || ''; auditUI.location = ''; renderAudit(); const b = $('[data-act="audit-start"]'); if (b) { b.scrollIntoView({ block: 'center', behavior: motionOK ? 'smooth' : 'auto' }); b.focus(); } },
     'audit-tab': (el) => { auditUI.tab = el.getAttribute('data-tab'); renderAudit(); },
     'audit-tick': (el) => auditTick(el.getAttribute('data-id'), true),
@@ -11570,8 +11054,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     'bulk-audit': () => markAudited(Array.from(inv.selection)),
     'export-selected': () => exportCsv('selected'),
     'bulk-delete': () => deleteAssets(Array.from(inv.selection)),
-    'bulk-dispose': () => disposeDialog(Array.from(inv.selection)),
-    'dispose': (el) => disposeDialog([el.getAttribute('data-id')]),
     'sort': (el) => {
       const k = el.getAttribute('data-key');
       if (inv.sort === k) inv.asc = !inv.asc; else { inv.sort = k; inv.asc = true; }
@@ -11763,7 +11245,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     if (mod || e.altKey || !S.loaded) return;
     if (gPending && Date.now() - gPending < 1200) {
       gPending = 0;
-      const r = { d: 'dashboard', i: 'inventory', m: 'map', p: 'people', r: 'racks', n: 'subnets', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
+      const r = { d: 'dashboard', i: 'inventory', m: 'map', r: 'racks', n: 'subnets', l: 'licenses', u: 'audit', a: 'activity', s: 'settings' }[k];
       if (r) { e.preventDefault(); go(r); }
       return;
     }
@@ -11805,7 +11287,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, outageDialog, disposeDialog, printDisposal, reportsDialog, handoverDialog, scanDialog, printHandover, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, outageDialog, reportsDialog, scanDialog, Map: Map_ };
 })();
 </script>
 </body>
