@@ -43,7 +43,11 @@ The first save asks for your name; it signs your log entries.
   switches' endpoints stacked on a spine, branches ordered so redundant
   uplinks stay short; every connection drawn, redundant uplinks on their
   own lanes; cables that only cross hop over each other and real branches get
-  a junction dot; boxes as wide as their own labels) or a by-site layout, pan/zoom/pinch, drag
+  a junction dot; boxes as wide as their own labels; **networks from
+  `net:` tags** (see below), each in its own titled frame; cables that are not
+  a plain parent-to-child connection are routed through the gaps, never
+  through a device; a device linked only by a backup uplink or a port link
+  sits next to the device it links to) or a by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.
@@ -186,6 +190,27 @@ anything unrecognised can be matched by hand or added to notes during import.
 | Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
+
+### Networks (map frames)
+
+Put a device in a network with a tag `net:NAME` in its **Tags** cell, for
+example `net:OT` or `net:Guest Wi-Fi` (`network:NAME` works too; the name is
+matched ignoring case). On the uplink map each network gets its own titled
+frame with its address range and device count.
+
+```csv
+Hostname,Primary Uplink,Tags
+FW-OT-01,,"net:OT, firewall"
+SW-OT-CORE-01,FW-OT-01,
+PLC-L1-01,SW-OT-CORE-01,
+```
+
+- A device without a `net:` tag is in the network of the device it uplinks
+  to, so tagging the top device of a network is usually enough (above, both
+  untagged devices are in *OT*).
+- Tag a device to put it in another network than its uplink; its uplink is
+  then drawn as a cable between the two networks.
+- With no `net:` tags at all the map looks as it always has.
 
 ### Several IP and MAC addresses
 

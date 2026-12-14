@@ -1606,7 +1606,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.32.000';
+  const VERSION = '2.33.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1810,6 +1810,9 @@
     return JSON.stringify(arr.map((e) => [e.name, e.peer, e.peerInterface]));
   }
 
+  // Network membership comes from a tag "net:NAME" (or "network:NAME") in the Tags field; nothing else.
+  const NET_TAG = /^(?:net|network)\s*:\s*(.+)$/i;
+  function networkTag(a) { for (const t of (a && a.tags) || []) { const m = NET_TAG.exec(str(t).trim()); if (m) return m[1].trim(); } return ''; }
   function normalizeTags(v) {
     const list = Array.isArray(v) ? v : str(v).split(/[,;]/);
     const out = [], seen = new Set();
@@ -4768,7 +4771,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, networkTag, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -9497,6 +9500,18 @@
     const ctx = canvas.getContext('2d');
     const wrap = $('#map-wrap');
     const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 132, NODE_MAX_W = 300, GAP = 28;
+    const NET_PAD = 26, NET_HEAD = 30, NET_GAP = 70, NET_GAP_Y = 96; // network frames
+    // Smallest IPv4 block holding every address given ("10.1.0.0/20"), or '' when they share less than 8 bits
+    function commonCidr(ips) {
+      const nums = ips.map((x) => x.split('/')[0].split('.').reduce((t, o) => t * 256 + Number(o), 0));
+      if (!nums.length) return '';
+      let bits = 32;
+      for (const n of nums) while (bits > 0 && Math.floor(n / 2 ** (32 - bits)) !== Math.floor(nums[0] / 2 ** (32 - bits))) bits--;
+      if (bits < 8) return '';
+      if (nums.length === 1) bits = 24;
+      const base = Math.floor(nums[0] / 2 ** (32 - bits)) * 2 ** (32 - bits);
+      return [24, 16, 8, 0].map((sh) => Math.floor(base / 2 ** sh) % 256).join('.') + '/' + bits;
+    }
     let NODE_W = NODE_MIN_W, GAP_X = NODE_MIN_W + 28; // set from the widest label on each rebuild
     const ipLine = (a) => {
       const ips = C.ipList(a.ip);
@@ -9566,8 +9581,26 @@
       const ids = new Set(list.map((a) => C.lower(a.id)));
       const byId = new Map(list.map((a) => [C.lower(a.id), a]));
       const kids = new Map();
-      const parentOf = (a) => (a.parentId && ids.has(C.lower(a.parentId)) && C.lower(a.parentId) !== C.lower(a.id) ? byId.get(C.lower(a.parentId)) : null);
-      for (const a of list) { const p = parentOf(a); if (p) { const k = C.lower(p.id); if (!kids.has(k)) kids.set(k, []); kids.get(k).push(a); } }
+      const realParent = (a) => (a.parentId && ids.has(C.lower(a.parentId)) && C.lower(a.parentId) !== C.lower(a.id) ? byId.get(C.lower(a.parentId)) : null);
+      // Networks come from "net:NAME" tags. An untagged device is in the network of the device it uplinks to.
+      // Where the network changes along an uplink, the device below starts a new block of its network; the
+      // blocks of one network share one frame, and that uplink becomes a cable between two networks.
+      const hasKids = new Set(list.map(realParent).filter(Boolean).map((p) => C.lower(p.id)));
+      const anyNet = list.some((a) => C.networkTag(a));
+      const netMemo = new Map();
+      const netName = (a) => {
+        const k = C.lower(a.id);
+        if (netMemo.has(k)) return netMemo.get(k);
+        netMemo.set(k, ''); // loop guard
+        const own = C.networkTag(a), p = realParent(a);
+        const v = own || (p ? netName(p) : '');
+        netMemo.set(k, v);
+        return v;
+      };
+      const netUp = new Map(); // first device of a block -> the device it uplinks to, in another network
+      if (anyNet) for (const a of list) { const p = realParent(a); if (p && C.lower(netName(a)) !== C.lower(netName(p))) netUp.set(C.lower(a.id), C.lower(p.id)); }
+      const adopted = new Map(); // device linked only by a backup uplink or a port link -> the device it sits next to
+      const parentOf = (a) => { const k = C.lower(a.id); if (netUp.has(k)) return null; const p = realParent(a); return p || (adopted.has(k) ? byId.get(adopted.get(k)) : null); };
       const sortKids = (arr) => arr.sort((x, y) => C.classifyTier(x) - C.classifyTier(y) || C.naturalCompare(x.hostname, y.hostname));
       for (const arr of kids.values()) sortKids(arr);
       // additional uplinks between visible devices (only when they are drawn)
@@ -9583,9 +9616,29 @@
           for (const [x, y] of [[ka, kb], [kb, ka]]) { if (!partners.has(x)) partners.set(x, []); partners.get(x).push(y); }
         }
       }
+      // a device with no uplink and nothing below it, but with a backup uplink or a port link, is not "not
+      // connected": it sits under the device it links to (the cable itself stays a dashed / dotted one)
+      {
+        const kidOf = new Set(list.map(parentOf).filter(Boolean).map((p) => C.lower(p.id)).concat(Array.from(hasKids)));
+        const ifPeers = new Map();
+        const index = idx();
+        for (const a of list) for (const e of a.interfaces || []) { const b = index.host(e.peer); if (!b || !ids.has(C.lower(b.id)) || C.lower(b.id) === C.lower(a.id)) continue; for (const [x, y] of [[C.lower(a.id), C.lower(b.id)], [C.lower(b.id), C.lower(a.id)]]) { if (!ifPeers.has(x)) ifPeers.set(x, []); ifPeers.get(x).push(y); } }
+        if (!prefs.mapExtras) for (const a of list) for (const h of C.uplinkNames(a, index)) { const b = index.host(h); if (!b || !ids.has(C.lower(b.id)) || C.lower(b.id) === C.lower(a.id)) continue; for (const [x, y] of [[C.lower(a.id), C.lower(b.id)], [C.lower(b.id), C.lower(a.id)]]) { if (!partners.has(x)) partners.set(x, []); partners.get(x).push(y); } }
+        const leadsTo = (from, to) => { let k = from; const seen = new Set(); while (k && !seen.has(k)) { if (k === to) return true; seen.add(k); const a = byId.get(k); const p = a && parentOf(a); k = p ? C.lower(p.id) : null; } return false; };
+        for (const a of list) {
+          const k = C.lower(a.id);
+          if (parentOf(a) || kidOf.has(k)) continue;
+          const mine = C.lower(netName(a));
+          const cand = (partners.get(k) || []).concat(ifPeers.get(k) || []).filter((o) => o !== k && !leadsTo(o, k) && (!anyNet || !mine || C.lower(netName(byId.get(o))) === mine));
+          if (cand.length) adopted.set(k, cand[0]);
+        }
+        { kids.clear(); for (const a of list) { const p = parentOf(a); if (p) { const pk = C.lower(p.id); if (!kids.has(pk)) kids.set(pk, []); kids.get(pk).push(a); } } for (const arr of kids.values()) sortKids(arr); }
+      }
       const roots = sortKids(list.filter((a) => !parentOf(a)));
-      let trees = roots.filter((r) => (kids.get(C.lower(r.id)) || []).length);
-      const loners = roots.filter((r) => !(kids.get(C.lower(r.id)) || []).length);
+      // a tagged device with no links still belongs in its network's frame
+      const anchored = (r) => (kids.get(C.lower(r.id)) || []).length || netUp.has(C.lower(r.id)) || hasKids.has(C.lower(r.id)) || (anyNet && C.networkTag(r));
+      let trees = roots.filter(anchored);
+      const loners = roots.filter((r) => !anchored(r));
       let pos, placed, cursor, pods, order, rowRight;
       const setPos = (k, v) => { pos.set(k, v); order.push(k); };
       function place(a, depth) {
@@ -9636,13 +9689,88 @@
         cursor = Math.max(cursor, far + GAP);
         return [Math.min(left, x) + shift, Math.max(right, x) + shift];
       }
+      // Each network (tree) is laid out on its own, then the networks are arranged as a tree of blocks:
+      // a network below the network its router uplinks to, side by side otherwise.
+      let blocks;
       function run() {
         pos = new Map(); placed = new Set(); cursor = 0; pods = []; order = []; rowRight = new Map();
-        for (const r of trees) { place(r, 0); cursor += GAP; }
-        for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += GAP; } // uplink loops
+        blocks = [];
+        if (!anyNet) {
+          for (const r of trees) { place(r, 0); cursor += GAP; }
+          for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += GAP; } // uplink loops
+          G.netOf = new Map();
+        } else {
+          const block = (r) => { const first = order.length; cursor = 0; rowRight = new Map(); place(r, 0); if (order.length > first) blocks.push({ root: C.lower(r.id), keys: order.slice(first) }); };
+          for (const r of trees) block(r);
+          for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) block(a); // uplink loops
+          arrangeNetworks(blocks);
+        }
+        cursor = 0; for (const p of pos.values()) cursor = Math.max(cursor, p.x + GAP_X);
         let len = 0;
         for (const [a, b] of pairs) { const p = pos.get(a), q = pos.get(b); if (p && q) len += Math.abs(p.x - q.x); }
         return len;
+      }
+      function netInfo(g) {
+        const ips = g.keys.map((k) => C.ipList(byId.get(k).ip)[0]).filter((x) => x && C.isValidIPv4(x));
+        const label = g.name || 'No network tag', sub = [commonCidr(ips), plural(g.keys.length, 'device')].filter(Boolean).join(' · ');
+        const font = getComputedStyle(document.body).fontFamily;
+        ctx.font = '600 13px ' + font; let w = ctx.measureText(label).width;
+        ctx.font = '12px ' + font; w += ctx.measureText(sub).width;
+        return { label, sub, minW: Math.ceil(w + 16 + 10 + 16) };
+      }
+      // Blocks of one network sit side by side in one frame; a network sits below the network it uplinks to.
+      let groups = [];
+      function arrangeNetworks(bs) {
+        const nw = (k) => nodeW(k);
+        const keyBlock = new Map();
+        for (const b of bs) {
+          for (const k of b.keys) keyBlock.set(k, b);
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const k of b.keys) { const q = pos.get(k); x0 = Math.min(x0, q.x - nw(k) / 2 - (q.pod ? 14 : 0)); x1 = Math.max(x1, q.x + nw(k) / 2 + (q.pod ? 14 : 0)); y0 = Math.min(y0, q.y - NODE_H / 2); y1 = Math.max(y1, q.y + NODE_H / 2); }
+          Object.assign(b, { x0, x1, y0, y1 });
+        }
+        const byName = new Map();
+        groups = [];
+        for (const b of bs) {
+          const name = netName(byId.get(b.root)), key = C.lower(name);
+          if (!byName.has(key)) { const g = { name, blocks: [], keys: [], kids: [], up: null }; byName.set(key, g); groups.push(g); }
+          const g = byName.get(key); g.blocks.push(b); g.keys.push(...b.keys); b.group = g;
+        }
+        // biggest block first inside a network, then by name
+        for (const g of groups) {
+          g.blocks.sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.root, y.root));
+          const inner = g.blocks.reduce((t, b) => t + (b.x1 - b.x0), 0) + GAP * 3 * Math.max(0, g.blocks.length - 1);
+          const info = netInfo(g);
+          Object.assign(g, info, { inner: Math.max(inner, info.minW - NET_PAD * 2), ih: Math.max(...g.blocks.map((b) => b.y1 - b.y0)) });
+          g.w = g.inner + NET_PAD * 2; g.h = g.ih + NET_PAD * 2 + NET_HEAD + 14;
+        }
+        // which network each one hangs below (no loops)
+        const above = (g, h) => { for (let x = h; x; x = x.up) if (x === g) return true; return false; };
+        for (const b of bs) {
+          const up = netUp.get(b.root), pb = up && keyBlock.get(up);
+          if (!pb || pb.group === b.group || b.group.up || above(b.group, pb.group)) continue;
+          b.group.up = pb.group; b.group.via = up; pb.group.kids.push(b.group);
+        }
+        const tops = groups.filter((g) => !g.up);
+        const span = (g) => (g.span = Math.max(g.w, g.kids.reduce((t, c) => t + span(c), 0) + NET_GAP * Math.max(0, g.kids.length - 1)));
+        const put = (g, left, top) => {
+          const fx = left + (g.span - g.w) / 2;
+          const used = g.blocks.reduce((t, b) => t + (b.x1 - b.x0), 0) + GAP * 3 * Math.max(0, g.blocks.length - 1);
+          let bx = fx + NET_PAD + (g.inner - used) / 2;
+          for (const b of g.blocks) {
+            const dx = bx - b.x0, dy = top + NET_HEAD + NET_PAD - b.y0;
+            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; }
+            bx += b.x1 - b.x0 + GAP * 3;
+          }
+          g.kids.sort((x, y) => pos.get(x.via).x - pos.get(y.via).x || C.naturalCompare(x.name, y.name));
+          const kw = g.kids.reduce((t, c) => t + c.span, 0) + NET_GAP * Math.max(0, g.kids.length - 1);
+          let cl = left + (g.span - kw) / 2;
+          for (const c of g.kids) { put(c, cl, top + g.h + NET_GAP_Y); cl += c.span + NET_GAP; }
+        };
+        let left = 0;
+        for (const g of tops) { span(g); put(g, left, 0); left += g.span + NET_GAP; }
+        G.netOf = new Map();
+        groups.forEach((g, i) => { for (const k of g.keys) G.netOf.set(k, i); });
       }
       // subtree members, for "where do this branch's redundant uplinks go?"
       const subtree = (a, out) => { out.add(C.lower(a.id)); for (const c of kids.get(C.lower(a.id)) || []) if (!out.has(C.lower(c.id))) subtree(c, out); return out; };
@@ -9670,6 +9798,9 @@
         run();
       }
       G.hostPods = pods;
+      // networks: framed only when there is more than one
+      G.nets = anyNet ? groups.map((g) => ({ head: g.blocks[0].root, keys: g.keys, label: g.label, sub: g.sub, minW: g.minW })) : [];
+      if (!G.nets.length) G.netOf = new Map();
       // centre the drawing on x = 0
       let maxY = 0;
       for (const p of pos.values()) maxY = Math.max(maxY, p.y);
@@ -9698,7 +9829,8 @@
       for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (segs[i][0] !== segs[j][0] && cross(segs[i], segs[j])) n++;
       const g2 = new Map(); for (const l of G.links) if (!inPod(l) && !quiet(l)) g2.set(l, linkGeom(l));
       let hopCount = 0; for (const m of cableCrossings(g2).values()) for (const xs of m.values()) hopCount += xs.length;
-      return { crossings: n, hops: hopCount, junctions: junctionDots(g2).length, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
+      let through = 0; for (const [l, g] of g2) if (g.type === 'p') through += throughNodes(g.pts, [l.a, l.b]);
+      return { through, nets: (G.nets || []).map((x) => x.label), routed: Array.from(g2.values()).filter((g) => g.routed).length, crossings: n, hops: hopCount, junctions: junctionDots(g2).length, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
     }
 
     function layoutSites(list) {
@@ -9819,6 +9951,7 @@
         y0 = Math.min(y0, n.ty - NODE_H / 2); y1 = Math.max(y1, n.ty + NODE_H / 2);
       }
       if (!onlyKeys) for (const z of G.zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
+      if (!onlyKeys && S.doc.layoutMode !== 'location') for (const net of G.nets || []) { const f = netFrame(net, true); if (f) { x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); } }
       // hypervisor frames (from target positions, so this is right while nodes are still animating)
       for (const hp of G.hostPods || []) {
         if (onlyKeys && !hp.vms.some((k) => onlyKeys.has(k))) continue;
@@ -9869,6 +10002,20 @@
 
     const inPod = (l) => { if (!l.pod) return false; const vm = G.nodes.get(l.a === l.pod.host ? l.b : l.a); return !!vm && !vm.pinned && !(G.drag && G.drag.node === vm); };
     function podMembers(hp) { return hp.vms.map((k) => G.nodes.get(k)).filter((n) => n && !n.pinned && !(G.drag && G.drag.node === n)); }
+    G.netFrames = () => (G.nets || []).map((net) => netFrame(net, true)).filter(Boolean);
+    function netFrame(net, target) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const k of net.keys) {
+        const n = G.nodes.get(k); if (!n) continue;
+        const x = target ? n.tx : n.x, y = target ? n.ty : n.y;
+        x0 = Math.min(x0, x - n.w / 2 - (G.podOf && G.podOf.has(k) ? 12 : 0)); x1 = Math.max(x1, x + n.w / 2 + (G.podOf && G.podOf.has(k) ? 12 : 0));
+        y0 = Math.min(y0, y - NODE_H / 2); y1 = Math.max(y1, y + NODE_H / 2);
+      }
+      if (x0 === Infinity) return null;
+      const mw = (net.minW || 0) - NET_PAD * 2;
+      if (x1 - x0 < mw) { const c2 = (x0 + x1) / 2; x0 = c2 - mw / 2; x1 = c2 + mw / 2; }
+      return { x: x0 - NET_PAD, y: y0 - NET_PAD - NET_HEAD, w: x1 - x0 + NET_PAD * 2, h: y1 - y0 + NET_PAD * 2 + NET_HEAD + 14 };
+    }
     function podFrame(hp) {
       const ms = podMembers(hp);
       if (!ms.length) return null;
@@ -9884,7 +10031,153 @@
     // behind a "+N links" badge until one of their ends is selected or hovered.
     const quiet = (l) => (l.kind === 'extra' || l.kind === 'iface') && prefs.mapExtrasOnSelect && !(G.path && G.path.links.has(l.sig))
       && l.a !== G.selected && l.b !== G.selected && !(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
+    // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
+    // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
+    // VM frames, so a cable never runs through a device. Routes are cached until a device moves.
+    const CELL = 12;
+    let routeCache = { key: '', map: new Map() };
+    const boxOf = (n) => ({ x0: n.x - n.w / 2, x1: n.x + n.w / 2, y0: n.y - NODE_H / 2, y1: n.y + NODE_H / 2 });
+    function segHitsBox(a, b, r) { // axis-aligned segment against a box
+      if (a.y === b.y) return a.y > r.y0 && a.y < r.y1 && Math.max(a.x, b.x) > r.x0 && Math.min(a.x, b.x) < r.x1;
+      if (a.x === b.x) return a.x > r.x0 && a.x < r.x1 && Math.max(a.y, b.y) > r.y0 && Math.min(a.y, b.y) < r.y1;
+      return false;
+    }
+    function throughNodes(pts, skip) {
+      let n = 0;
+      for (const node of G.nodes.values()) {
+        if (skip.includes(node.key) || (G.podOf && G.podOf.has(node.key) && !node.pinned && skip.includes(G.podOf.get(node.key).host))) continue;
+        const r = boxOf(node); r.x0 += 2; r.x1 -= 2; r.y0 += 2; r.y1 -= 2;
+        for (let i = 1; i < pts.length; i++) if (segHitsBox(pts[i - 1], pts[i], r)) { n++; break; }
+      }
+      return n;
+    }
+    function routes() {
+      if (S.doc.layoutMode === 'location') return routeCache.map;
+      const drawn = G.links.filter((l) => !inPod(l) && !quiet(l));
+      let key = drawn.length + '|' + (G.drag ? 'd' : '');
+      for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
+      if (key === routeCache.key) return routeCache.map;
+      const map = new Map();
+      routeCache = { key, map };
+      // which cables need routing
+      const want = [], fixed = [];
+      for (const l of drawn) {
+        const t = treeGeom(l);
+        const cross = G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b);
+        if (!t || cross || throughNodes(t.pts, [l.a, l.b])) want.push(l); else fixed.push([l, t]);
+      }
+      if (!want.length) return map;
+      // grid over everything, with a margin to go around
+      let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
+      for (const n of G.nodes.values()) { X0 = Math.min(X0, n.x - n.w / 2); X1 = Math.max(X1, n.x + n.w / 2); Y0 = Math.min(Y0, n.y - NODE_H / 2); Y1 = Math.max(Y1, n.y + NODE_H / 2); }
+      X0 -= 160; Y0 -= 120; X1 += 160; Y1 += 120;
+      const W = Math.ceil((X1 - X0) / CELL), H = Math.ceil((Y1 - Y0) / CELL);
+      if (W * H > 1500000) return map; // enormous maps: keep the simple cables
+      const block = new Int32Array(W * H); // 0 free, -1 device, pod index + 1 for a VM frame
+      const useH = new Uint8Array(W * H), useV = new Uint8Array(W * H);
+      const netCell = new Int16Array(W * H); // network frame a cell lies in (+1); crossing someone else's network costs extra
+      (G.nets || []).forEach((net, i) => { const f = netFrame(net); if (!f) return; for (let j = Math.max(0, Math.floor((f.y - Y0) / CELL)); j <= Math.min(H - 1, Math.floor((f.y + f.h - Y0) / CELL)); j++) for (let ii = Math.max(0, Math.floor((f.x - X0) / CELL)); ii <= Math.min(W - 1, Math.floor((f.x + f.w - X0) / CELL)); ii++) netCell[j * W + ii] = i + 1; });
+      const gx = (x) => Math.max(0, Math.min(W - 1, Math.floor((x - X0) / CELL))), gy = (y) => Math.max(0, Math.min(H - 1, Math.floor((y - Y0) / CELL)));
+      const cx = (i) => X0 + i * CELL + CELL / 2, cy = (j) => Y0 + j * CELL + CELL / 2;
+      const fill = (x0, y0, x1, y1, v) => { for (let j = gy(y0); j <= gy(y1); j++) for (let i = gx(x0); i <= gx(x1); i++) if (block[j * W + i] !== -1) block[j * W + i] = v; };
+      (G.hostPods || []).forEach((hp, i) => { const f = podFrame(hp); if (f) fill(f.x - 4, f.y - 4, f.x + f.w + 4, f.y + f.h + 4, i + 1); });
+      const podIdx = (k) => { const hp = G.podOf && G.podOf.get(k); return hp && !G.nodes.get(k).pinned ? G.hostPods.indexOf(hp) + 1 : 0; };
+      for (const n of G.nodes.values()) {
+        const badge = (G.hostPods || []).some((hp) => hp.host === n.key) ? 16 : 0;
+        fill(n.x - n.w / 2 - 6, n.y - NODE_H / 2 - 18, n.x + n.w / 2 + 6, n.y + NODE_H / 2 + 6 + badge, -1);
+      }
+      const mark = (pts) => {
+        for (let s = 1; s < pts.length; s++) {
+          const a = pts[s - 1], b = pts[s];
+          if (a.y === b.y) for (let i = gx(Math.min(a.x, b.x)); i <= gx(Math.max(a.x, b.x)); i++) useH[gy(a.y) * W + i] = 1;
+          else for (let j = gy(Math.min(a.y, b.y)); j <= gy(Math.max(a.y, b.y)); j++) useV[j * W + gx(a.x)] = 1;
+        }
+      };
+      for (const [, t] of fixed) mark(t.pts);
+      // ports: top or bottom of a device, offset from its centre (the centre is its own tree cable), one slot per cable
+      const slots = new Map();
+      const ports = (n, other) => {
+        const used = slots.get(n.key) || 0; slots.set(n.key, used + 1);
+        const side = other.x >= n.x ? 1 : -1;
+        const off = Math.min(n.w / 2 - 10, 22 + used * 12) * side;
+        const i = gx(n.x + off), x = cx(i);
+        const badge = (G.hostPods || []).some((hp) => hp.host === n.key) ? 16 : 0;
+        return [{ edge: { x, y: n.y - NODE_H / 2 }, i, j: gy(n.y - NODE_H / 2 - 18) - 1, dir: 0 },          // top, leaving upwards
+                { edge: { x, y: n.y + NODE_H / 2 }, i, j: gy(n.y + NODE_H / 2 + 6 + badge) + 1, dir: 2 }];   // bottom, leaving downwards
+      };
+      const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // up right down left
+      const cost = new Float64Array(W * H * 4), from = new Int32Array(W * H * 4);
+      const order = want.slice().sort((x, y) => { const d = (l) => { const a = G.nodes.get(l.a), b = G.nodes.get(l.b); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }; return d(x) - d(y); });
+      for (const l of order) {
+        const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
+        const pa = ports(A, B), pb = ports(B, A);
+        const allow = new Set([podIdx(l.a), podIdx(l.b)].filter(Boolean));
+        const home = new Set([G.netOf && G.netOf.get(l.a), G.netOf && G.netOf.get(l.b)].filter((x) => x !== undefined).map((x) => x + 1));
+        const free = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return false; const v = block[j * W + i]; return v === 0 || allow.has(v); };
+        cost.fill(Infinity); from.fill(-1);
+        // binary heap of [f, state]
+        const heap = [];
+        const push = (f, st) => { heap.push([f, st]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+        const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+        const goals = pb.filter((g) => free(g.i, g.j));
+        if (!goals.length) continue;
+        const hDist = (i, j) => Math.min(...goals.map((g) => Math.abs(g.i - i) + Math.abs(g.j - j)));
+        for (const s of pa) {
+          if (!free(s.i, s.j)) continue;
+          const st = (s.j * W + s.i) * 4 + s.dir;
+          const c0 = Math.abs(s.edge.y - cy(s.j)) / CELL;
+          if (c0 < cost[st]) { cost[st] = c0; push(c0 + hDist(s.i, s.j), st); }
+        }
+        let found = -1, pops = 0;
+        while (heap.length && pops++ < 250000) {
+          const [, st] = pop();
+          const d = st & 3, cell = st >> 2, i = cell % W, j = (cell - i) / W;
+          const g = goals.find((q) => q.i === i && q.j === j);
+          if (g && d === (g.dir + 2) % 4) { found = st; break; }
+          const c = cost[st];
+          for (let nd = 0; nd < 4; nd++) {
+            if (nd === (d + 2) % 4) continue;
+            const ni = i + DX[nd], nj = j + DY[nd];
+            if (!free(ni, nj)) continue;
+            const nc = nj * W + ni;
+            let step = 1 + (nd !== d ? 6 : 0) + (netCell[nc] && !home.has(netCell[nc]) ? 4 : 0);
+            if (nd % 2 === 1) step += useH[nc] ? 6 : useV[nc] ? 1.5 : 0; else step += useV[nc] ? 6 : useH[nc] ? 1.5 : 0;
+            const ns = nc * 4 + nd;
+            if (c + step < cost[ns]) { cost[ns] = c + step; from[ns] = st; push(c + step + hDist(ni, nj), ns); }
+          }
+        }
+        if (found < 0) continue;
+        // walk back
+        const cells = [];
+        for (let st = found; st >= 0; st = from[st]) cells.push(st >> 2);
+        cells.reverse();
+        const start = pa.find((s) => s.j * W + s.i === cells[0]) || pa[0];
+        const goal = goals.find((q) => q.j * W + q.i === cells[cells.length - 1]) || goals[0];
+        const raw = [start.edge].concat(cells.map((c2) => ({ x: cx(c2 % W), y: cy((c2 - (c2 % W)) / W) })), [goal.edge]);
+        const pts = [raw[0]];
+        for (let k = 1; k < raw.length; k++) {
+          const p = raw[k];
+          if (pts.length >= 2) { const a = pts[pts.length - 2], b = pts[pts.length - 1]; if ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y)) { pts[pts.length - 1] = p; continue; } }
+          if (p.x !== pts[pts.length - 1].x || p.y !== pts[pts.length - 1].y) pts.push(p);
+        }
+        mark(pts);
+        map.set(l, { type: 'p', pts, hit: pts, top: start.dir === 2 ? 'a' : 'b', routed: true });
+      }
+      return map;
+    }
     function linkGeom(l) {
+      if (S.doc.layoutMode !== 'location') { const r = routes().get(l); if (r) return r; }
+      return treeGeom(l) || curveGeom(l);
+    }
+    function curveGeom(l) {
+      const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
+      const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+      const bend = l.kind === 'extra' ? Math.min(60, len * 0.18) : l.kind === 'iface' ? Math.min(30, len * 0.1) : 0;
+      const cx = (A.x + B.x) / 2 - (dy / len) * bend, cy = (A.y + B.y) / 2 + (dx / len) * bend;
+      return { type: 'q', p: [A.x, A.y, cx, cy, B.x, B.y] };
+    }
+    // the plain tree shapes: parent bus, stacked spine, or null when the cable is not one of those
+    function treeGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
       if (S.doc.layoutMode !== 'location') {
         if (l.kind === 'primary' || l.kind === 'virtual') {
@@ -9901,7 +10194,7 @@
             return { type: 'p', pts, hit: [pts[2], pts[3]], top: top === A ? 'a' : 'b' };
           }
         }
-        if (l.kind === 'extra') {
+        if (l.kind === 'extra' && S.doc.layoutMode === 'location') {
           // B is the asset that has the additional uplink, A the device it goes to
           const up = A.y < B.y ? A : B, dn = up === A ? B : A;
           const y1 = up.y + NODE_H / 2, y2 = dn.y - NODE_H / 2;
@@ -9913,10 +10206,7 @@
           }
         }
       }
-      const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
-      const bend = l.kind === 'extra' ? Math.min(60, len * 0.18) : l.kind === 'iface' ? Math.min(30, len * 0.1) : 0;
-      const cx = (A.x + B.x) / 2 - (dy / len) * bend, cy = (A.y + B.y) / 2 + (dx / len) * bend;
-      return { type: 'q', p: [A.x, A.y, cx, cy, B.x, B.y] };
+      return null;
     }
     function polyLen(pts) { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y); return t; }
     function polyAt(pts, t) {
@@ -9983,7 +10273,7 @@
       const groups = new Map();
       const add = (key, at, v, end) => { if (!groups.has(key)) groups.set(key, { at, vals: [], ends: [] }); const g = groups.get(key); g.vals.push(v); if (end !== undefined) g.ends.push(end); };
       for (const [l, g] of geoms) {
-        if (g.type !== 'p' || l.kind === 'extra' || l.kind === 'iface') continue;
+        if (g.type !== 'p' || g.routed || l.kind === 'extra' || l.kind === 'iface') continue;
         const t = g.pts[0];
         if (g.pts.length === 5) { // spine: trunk → bus → spine → leaf
           const busY = g.pts[1].y, sx = g.pts[2].x;
@@ -10148,6 +10438,18 @@
         if (z.sub) { c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(z.sub, z.x + 14 + labelW + 10, z.y + 22); }
       }
       const dimmed = (k) => (G.path && !G.path.nodes.has(k)) || (G.matches && !G.matches.has(k));
+      // networks (a router is the boundary): a solid frame each, titled with the device at its head
+      if (S.doc.layoutMode !== 'location') for (const net of G.nets || []) {
+        const f = netFrame(net); if (!f) continue;
+        const tint = net.label === 'No network tag' ? col.border : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
+        roundRect(c, f.x, f.y, f.w, f.h, 16);
+        c.fillStyle = col.surface; c.globalAlpha = 0.7; c.fill();
+        c.fillStyle = tint; c.globalAlpha = 0.045; c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = tint; c.globalAlpha = 0.55; c.lineWidth = 1.5 / Math.min(1, G.view.k); c.stroke(); c.globalAlpha = 1;
+        c.fillStyle = col.text; c.font = '600 13px ' + font; c.fillText(net.label, f.x + 16, f.y + 22);
+        const lw = c.measureText(net.label).width;
+        c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(net.sub, f.x + 16 + lw + 10, f.y + 22);
+      }
       // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
       for (const hp of G.hostPods || []) {
         const f = podFrame(hp), host = G.nodes.get(hp.host);
@@ -10224,7 +10526,7 @@
             // one label on the cable's own leg: "top port ↔ bottom port"
             const topIf = g.top === 'a' ? l.ifA : l.ifB, botIf = g.top === 'a' ? l.ifB : l.ifA;
             const name = (list) => (list.length ? list[0].name + (list.length > 1 ? ' +' + (list.length - 1) : '') : '');
-            const own = g.hit || g.pts.slice(-2);
+            const own = g.routed ? g.pts.slice(1).reduce((best, p, i) => { const q = g.pts[i]; const len = Math.abs(p.x - q.x) + Math.abs(p.y - q.y); return len > best.len ? { len, seg: [q, p] } : best; }, { len: -1, seg: g.pts.slice(-2) }).seg : g.hit || g.pts.slice(-2);
             const mid = { x: (own[0].x + own[own.length - 1].x) / 2, y: (own[0].y + own[own.length - 1].y) / 2 };
             const txt = [name(topIf) || '?', name(botIf) || '?'].join(' ↔ ');
             const w = c.measureText(txt).width + 8;

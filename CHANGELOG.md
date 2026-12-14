@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.33.000 (2026-12-14)
+
+- **Separate networks on the uplink map, from tags.** Tag a device
+  `net:NAME` (in the existing *Tags* field / CSV column) to put it in a
+  network; untagged devices follow the device they uplink to. Each network is
+  drawn in its own titled frame ("OT · 172.16.0.0/18 · 12 devices"), placed
+  below the network it uplinks into, side by side otherwise. With no `net:`
+  tags the map looks as before.
+- **No cable runs through a device.** Redundant uplinks, port links, cables
+  between networks and cables of a dragged device are routed on a grid
+  through the gaps, around every device, its owner chip and VM frames, and
+  preferably not across another network.
+- **Devices linked only by a backup uplink or a port link** are no longer
+  listed under *Not connected*: they sit next to the device they link to (in
+  the same network). A tagged device with no links sits in its network.
+- No change to the data files or the CSV format: networks use the Tags column.
+
 ## 2.32.000 (2026-12-14)
 
 - **Several MACs per device, each tied to its IP.** The *MAC Address* field
