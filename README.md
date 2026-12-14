@@ -47,7 +47,13 @@ The first save asks for your name; it signs your log entries.
   the *Network* field** (see below), each in its own titled frame; cables that are not
   a plain parent-to-child connection are routed through the gaps, never
   through a device; a device linked only by a backup uplink or a port link
-  sits next to the device it links to) or a by-site layout, pan/zoom/pinch, drag
+  sits next to the device it links to; **built for large fleets**: networks
+  and separate trees are packed into rows shaped like the screen, a switch
+  with hundreds of endpoints gets as many columns as it needs, very wide
+  branches wrap into bands joined by a side lane, and maps of thousands of
+  devices stay smooth: cables are routed once when the map settles, off-screen
+  parts are skipped, and when zoomed far out devices are drawn as plain boxes
+  with each network's name in a readable label) or a by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.

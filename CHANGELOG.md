@@ -3,6 +3,29 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.36.000 (2026-12-14)
+
+Network map layout, tested on generated fleets of 80 to 5,000 devices (with and without networks)
+and on odd data (uplink loops, missing uplinks, one switch with 2,000 endpoints, 500 unlinked
+devices).
+
+- **Network frames are titled with the name only** (no "Network" prefix).
+- **Screen-shaped maps.** Networks, and separate trees when no networks are set, are packed into
+  rows; several row widths are tried and the one that fits the screen at the largest zoom wins.
+  A 3,000-device map went from 27:1 (one strip) to about 1.5:1.
+- **Wide branches wrap.** When one device's children would make a row far wider than needed,
+  they are laid out in bands one below the other, the cables to the lower bands running down a
+  lane on the left. A switch or hypervisor with hundreds of endpoints or VMs gets more columns.
+- **Fast with thousands of devices.** Cables are routed once when the map comes to rest (not on
+  every animation frame; at 1,200 devices the map used to take ~2 minutes to settle, now under a
+  second), the route check runs once per frame instead of once per cable, crossings are worked
+  out only when cables change, and off-screen parts are not drawn.
+- **Readable when zoomed out.** Below 55% zoom each network carries a label of constant on-screen
+  size with its name and device count, and devices are drawn as plain boxes.
+- **No cable through a device, even on huge maps.** Very large maps use a coarser routing grid
+  instead of skipping routing, and a long cable the search cannot place gets a square route
+  through free corridors (and lanes beside the network frames) instead of a straight line.
+
 ## 2.35.000 (2026-12-14)
 
 - **Network frames look like the VM groups.** Each network on the uplink

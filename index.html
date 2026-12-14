@@ -1607,7 +1607,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.35.000';
+  const VERSION = '2.36.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9625,6 +9625,31 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const loners = roots.filter((r) => !anchored(r));
       let pos, placed, cursor, pods, order, rowRight;
       const setPos = (k, v) => { pos.set(k, v); order.push(k); };
+      // Wide fan-outs wrap: when the children of one device would make a row much wider than a screen-shaped
+      // map needs, they are laid out in bands one below the other; the cables to the lower bands run down a
+      // lane on the left of the bands, so nothing crosses a device.
+      const va = Math.max(0.6, Math.min(3, (G.w || 1600) / (G.h || 900)));
+      const WRAP_BASE = Math.max(4200, Math.sqrt(list.length * 15000 * 1.8 * va));
+      let WRAP_W = Infinity; // chosen below: the width that lets the whole map fit the screen at the largest zoom
+      const estMemo = new Map();
+      const estW = (a) => { // rough width of a branch, for deciding where to wrap
+        const k = C.lower(a.id);
+        if (estMemo.has(k)) return estMemo.get(k);
+        estMemo.set(k, nodeW(k) + GAP);
+        const ch = kids.get(k) || [];
+        const leaves = ch.filter((c) => !(kids.get(C.lower(c.id)) || []).length);
+        const stacked = leaves.length > 3 ? leaves : leaves.filter((c) => C.getCategory(c.category).virtual);
+        const cols = stackCols(stacked.length);
+        let w = stacked.length ? cols * (NODE_MIN_W + 40 + GAP) + 18 : 0;
+        for (const c of ch) if (!stacked.includes(c)) w += estW(c);
+        const v = Math.max(nodeW(k) + GAP, w);
+        estMemo.set(k, v);
+        return v;
+      };
+      const LANE_W = 30;
+      // columns for a stack of endpoints or VMs: 2 or 3 normally; a huge stack (hundreds on one switch or host)
+      // gets enough columns to stay roughly screen-shaped instead of becoming one very tall strip
+      const stackCols = (n) => Math.min(n, n > 24 ? Math.max(3, Math.ceil(Math.sqrt((n * VM_GAP_Y * va) / (NODE_MIN_W + 60)))) : n > 6 ? 3 : VM_COLS);
       function place(a, depth) {
         const key = C.lower(a.id);
         if (placed.has(key)) return null;
@@ -9638,9 +9663,23 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const spans = [];
         const first = order.length;
         const before = new Map(rowRight); // what was already placed on each row before this branch
-        for (const c of others) { const sp = place(c, depth + 1); if (sp) spans.push(sp); }
+        const bands = [];
+        { let cur = [], w = 0; for (const c of others) { const cw = estW(c); if (cur.length && w + cw > WRAP_W) { bands.push(cur); cur = []; w = 0; } cur.push(c); w += cw; } if (cur.length) bands.push(cur); }
+        let laneX = null, bandLeft = cursor;
+        if (bands.length > 1) { laneX = cursor + 8; cursor += LANE_W; bandLeft = cursor; }
+        bands.forEach((band, bi) => {
+          let d = depth + 1;
+          if (bi > 0) {
+            let maxY = -Infinity; for (const k of order.slice(first)) maxY = Math.max(maxY, pos.get(k).y);
+            d = (maxY + NODE_H + 64) / GAP_Y; cursor = bandLeft;
+          }
+          for (const c of band) {
+            const sp = place(c, d); if (!sp) continue; spans.push(sp);
+            if (bi > 0) pos.get(C.lower(c.id)).lane = laneX;
+          }
+        });
         if (stack.length) {
-          const cols = Math.min(stack.length > 6 ? 3 : VM_COLS, stack.length);
+          const cols = stackCols(stack.length);
           const hostPod = !C.getCategory(a.category).virtual && stack.every((v) => C.getCategory(v.category).virtual);
           // columns are left-aligned so a column's spine line meets every box at the same edge
           const colW = Array.from({ length: cols }, (_, c) => Math.max(...stack.filter((_, i) => i % cols === c).map((v) => nodeW(C.lower(v.id)))));
@@ -9658,7 +9697,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
         const w = nodeW(key);
         let left, right;
-        if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; } else { left = right = cursor + w / 2; cursor += w + GAP; }
+        if (spans.length) { left = Math.min(...spans.map((q) => q[0])); right = Math.max(...spans.map((q) => q[1])); } else { left = right = cursor + w / 2; cursor += w + GAP; }
         const x = (left + right) / 2;
         setPos(key, { x, y });
         // a parent wider than its children (or a wide stack) must not run into what is already on its rows: shift the branch
@@ -9667,7 +9706,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         for (const k of mine) { const q = pos.get(k), ry = Math.round(q.y), hw = nodeW(k) / 2; const r = rows.get(ry) || [Infinity, -Infinity]; rows.set(ry, [Math.min(r[0], q.x - hw), Math.max(r[1], q.x + hw)]); }
         let shift = 0;
         for (const [ry, r] of rows) if (before.has(ry)) shift = Math.max(shift, before.get(ry) + GAP - r[0]);
-        if (shift > 0) { for (const k of mine) pos.get(k).x += shift; for (const r of rows.values()) { r[0] += shift; r[1] += shift; } }
+        if (shift > 0) { for (const k of mine) { const q = pos.get(k); q.x += shift; if (q.lane != null) q.lane += shift; } for (const r of rows.values()) { r[0] += shift; r[1] += shift; } }
         let far = -Infinity;
         for (const [ry, r] of rows) { rowRight.set(ry, Math.max(rowRight.get(ry) || -Infinity, r[1])); far = Math.max(far, r[1]); }
         cursor = Math.max(cursor, far + GAP);
@@ -9679,16 +9718,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       function run() {
         pos = new Map(); placed = new Set(); cursor = 0; pods = []; order = []; rowRight = new Map();
         blocks = [];
-        if (!anyNet) {
-          for (const r of trees) { place(r, 0); cursor += GAP; }
-          for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += GAP; } // uplink loops
-          G.netOf = new Map();
-        } else {
-          const block = (r) => { const first = order.length; cursor = 0; rowRight = new Map(); place(r, 0); if (order.length > first) blocks.push({ root: C.lower(r.id), keys: order.slice(first) }); };
-          for (const r of trees) block(r);
-          for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) block(a); // uplink loops
-          arrangeNetworks(blocks);
-        }
+        // each tree is laid out on its own and the trees are packed into rows (framed per network when there are networks)
+        const block = (r) => { const first = order.length; cursor = 0; rowRight = new Map(); place(r, 0); if (order.length > first) blocks.push({ root: C.lower(r.id), keys: order.slice(first) }); };
+        for (const r of trees) block(r);
+        for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) block(a); // uplink loops
+        if (blocks.length) arrangeNetworks(blocks);
+        if (!anyNet) G.netOf = new Map();
         cursor = 0; for (const p of pos.values()) cursor = Math.max(cursor, p.x + GAP_X);
         let len = 0;
         for (const [a, b] of pairs) { const p = pos.get(a), q = pos.get(b); if (p && q) len += Math.abs(p.x - q.x); }
@@ -9698,7 +9733,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const ips = g.keys.map((k) => C.ipList(byId.get(k).ip)[0]).filter((x) => x && C.isValidIPv4(x));
         const label = g.name || 'No network tag', sub = [commonCidr(ips), plural(g.keys.length, 'device')].filter(Boolean).join(' · ');
         const font = getComputedStyle(document.body).fontFamily;
-        ctx.font = '600 12px ' + font; let w = ctx.measureText(g.name ? 'Network ' + label : 'No network').width;
+        ctx.font = '600 12px ' + font; let w = ctx.measureText(g.name ? label : 'No network').width;
         ctx.font = '12px ' + font; w += ctx.measureText(' · ' + sub).width;
         return { label, sub, minW: Math.ceil(w + 30 + 16) };
       }
@@ -9720,39 +9755,65 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           if (!byName.has(key)) { const g = { name, blocks: [], keys: [], kids: [], up: null }; byName.set(key, g); groups.push(g); }
           const g = byName.get(key); g.blocks.push(b); g.keys.push(...b.keys); b.group = g;
         }
-        // biggest block first inside a network, then by name
-        for (const g of groups) {
-          g.blocks.sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.root, y.root));
-          const inner = g.blocks.reduce((t, b) => t + (b.x1 - b.x0), 0) + GAP * 3 * Math.max(0, g.blocks.length - 1);
-          const info = netInfo(g);
-          Object.assign(g, info, { inner: Math.max(inner, info.minW - NET_PAD * 2), ih: Math.max(...g.blocks.map((b) => b.y1 - b.y0)) });
-          g.w = g.inner + NET_PAD * 2; g.h = g.ih + NET_PAD * 2 + NET_HEAD + 14;
-        }
+        // Packing: rows no wider than what keeps the whole map near the shape of a screen (about 16:10),
+        // so many networks (or one with many separate parts) wrap into rows instead of one endless strip.
+        const area = bs.reduce((t, b) => t + (b.x1 - b.x0 + NET_GAP) * (b.y1 - b.y0 + NET_GAP_Y + NET_HEAD + NET_PAD * 2), 0);
+        const rowW = Math.max(...bs.map((b) => b.x1 - b.x0), Math.sqrt(area * 1.6));
+        // shelf-pack boxes {w, h} left to right, wrapping at a width; returns each box's offset and the total size
+        const shelf = (boxes, maxW, gx, gy) => {
+          const at = []; let x = 0, y = 0, rh = 0, w = 0;
+          for (const b of boxes) {
+            if (x > 0 && x + b.w > maxW) { y += rh + gy; x = 0; rh = 0; }
+            at.push({ x, y }); x += b.w + gx; rh = Math.max(rh, b.h); w = Math.max(w, x - gx);
+          }
+          return { at, w, h: boxes.length ? y + rh : 0 };
+        };
         // which network each one hangs below (no loops)
         const above = (g, h) => { for (let x = h; x; x = x.up) if (x === g) return true; return false; };
         for (const b of bs) {
-          const up = netUp.get(b.root), pb = up && keyBlock.get(up);
+          const up = netUp.get(b.root), pb = keyBlock.get(up);
           if (!pb || pb.group === b.group || b.group.up || above(b.group, pb.group)) continue;
           b.group.up = pb.group; b.group.via = up; pb.group.kids.push(b.group);
         }
-        const tops = groups.filter((g) => !g.up);
-        const span = (g) => (g.span = Math.max(g.w, g.kids.reduce((t, c) => t + span(c), 0) + NET_GAP * Math.max(0, g.kids.length - 1)));
-        const put = (g, left, top) => {
-          const fx = left + (g.span - g.w) / 2;
-          const used = g.blocks.reduce((t, b) => t + (b.x1 - b.x0), 0) + GAP * 3 * Math.max(0, g.blocks.length - 1);
-          let bx = fx + NET_PAD + (g.inner - used) / 2;
-          for (const b of g.blocks) {
-            const dx = bx - b.x0, dy = top + NET_HEAD + NET_PAD - b.y0;
-            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; }
-            bx += b.x1 - b.x0 + GAP * 3;
-          }
-          g.kids.sort((x, y) => pos.get(x.via).x - pos.get(y.via).x || C.naturalCompare(x.name, y.name));
-          const kw = g.kids.reduce((t, c) => t + c.span, 0) + NET_GAP * Math.max(0, g.kids.length - 1);
-          let cl = left + (g.span - kw) / 2;
-          for (const c of g.kids) { put(c, cl, top + g.h + NET_GAP_Y); cl += c.span + NET_GAP; }
+        for (const g of groups) {
+          g.blocks.sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.root, y.root));
+          g.kids.sort((x, y) => C.naturalCompare(x.name, y.name));
+          Object.assign(g, netInfo(g));
+        }
+        const tops = groups.filter((g) => !g.up).sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.name, y.name));
+        // sizes for a given row width: a network's parts wrap into rows inside its frame, and a network with the
+        // networks below it is one unit, the network on top and the ones below in wrapped rows
+        const measure = (rw) => {
+          const unit = (g) => {
+            g.lay = shelf(g.blocks.map((b) => ({ w: b.x1 - b.x0, h: b.y1 - b.y0 })), rw, GAP * 3, GAP_Y * 0.6);
+            g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
+            for (const c of g.kids) unit(c);
+            g.kidLay = shelf(g.kids.map((c) => ({ w: c.uw, h: c.uh })), Math.max(rw, g.w), NET_GAP, NET_GAP_Y);
+            g.uw = Math.max(g.w, g.kidLay.w); g.uh = g.h + (g.kids.length ? NET_GAP_Y + g.kidLay.h : 0);
+          };
+          for (const g of tops) unit(g);
+          return shelf(tops.map((g) => ({ w: g.uw, h: g.uh })), Math.max(rw, ...tops.map((g) => g.uw)), NET_GAP, NET_GAP_Y);
         };
-        let left = 0;
-        for (const g of tops) { span(g); put(g, left, 0); left += g.span + NET_GAP; }
+        // Try a few row widths and keep the one that lets the whole map fit the screen at the largest zoom
+        const va = Math.max(0.6, Math.min(3, (G.w || 1600) / (G.h || 900)));
+        let best = null;
+        for (const f of [0.5, 0.65, 0.8, 1, 1.25, 1.55, 1.9, 2.4]) {
+          const lay = measure(rowW * f);
+          const score = Math.max(lay.w / va, lay.h);
+          if (!best || score < best.score - 1) best = { score, rw: rowW * f };
+        }
+        const top = measure(best.rw);
+        const put = (g, left, top) => {
+          const fx = left + (g.uw - g.w) / 2;
+          const bx0 = fx + NET_PAD + (g.inner - g.lay.w) / 2;
+          g.blocks.forEach((b, i) => {
+            const dx = bx0 + g.lay.at[i].x - b.x0, dy = top + NET_HEAD + NET_PAD + g.lay.at[i].y - b.y0;
+            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; if (q.lane != null) q.lane += dx; }
+          });
+          const kx = left + (g.uw - g.kidLay.w) / 2;
+          g.kids.forEach((c, i) => put(c, kx + g.kidLay.at[i].x, top + g.h + NET_GAP_Y + g.kidLay.at[i].y));
+        };
+        tops.forEach((g, i) => put(g, top.at[i].x, top.at[i].y));
         G.netOf = new Map();
         groups.forEach((g, i) => { for (const k of g.keys) G.netOf.set(k, i); });
       }
@@ -9765,6 +9826,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const own = (pos.get(C.lower(a.id)) || { x: 0 }).x;
         return xs.length ? (own + 2 * (xs.reduce((t, v) => t + v, 0) / xs.length)) / 3 : own;
       };
+      // how far the map must be zoomed out to fit a screen-shaped view
+      const fitScore = () => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [k, q] of pos) { const hw = nodeW(k) / 2; x0 = Math.min(x0, q.x - hw); x1 = Math.max(x1, q.x + hw); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y + NODE_H); } return x0 === Infinity ? 0 : Math.max((x1 - x0) / va, y1 - y0); };
+      if (list.length > 60) {
+        let bestW = Infinity, bestScore = (run(), fitScore());
+        for (const f of [2, 1.4, 1, 0.7]) { WRAP_W = WRAP_BASE * f; run(); const sc = fitScore(); if (sc < bestScore * 0.97) { bestScore = sc; bestW = WRAP_W; } }
+        WRAP_W = bestW;
+      }
       let best = run();
       if (pairs.length) {
         const snapshot = () => ({ trees: trees.slice(), kids: new Map(Array.from(kids, ([k, v]) => [k, v.slice()])) });
@@ -9790,7 +9858,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       for (const p of pos.values()) maxY = Math.max(maxY, p.y);
       if (loners.length) {
         const total = cursor;
-        const perRow = Math.max(4, Math.floor(Math.max(total, GAP_X * 6) / GAP_X));
+        const perRow = Math.max(4, Math.floor(Math.max(total, GAP_X * 6) / GAP_X), Math.ceil(Math.sqrt((loners.length * (NODE_H + 30) * va) / GAP_X)));
         loners.forEach((a, i) => pos.set(C.lower(a.id), { x: (i % perRow) * GAP_X, y: maxY + GAP_Y * 1.3 + Math.floor(i / perRow) * (NODE_H + 30), loner: true }));
         G.zones = [{ label: 'Not connected (' + loners.length + ')', x: -NODE_W / 2 - 14, y: maxY + GAP_Y * 1.3 - NODE_H / 2 - 30,
           w: Math.min(loners.length, perRow) * GAP_X - GAP_X + NODE_W + 28, h: Math.ceil(loners.length / perRow) * (NODE_H + 30) + 22 }];
@@ -9848,10 +9916,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     function rebuild(snap, fit) {
       if (!S.loaded) return;
       G.built = true;
+      routeCache.frame = undefined; // the devices or cables changed: check the routes again
       const list = visibleAssets();
       const mode = S.doc.layoutMode === 'location' ? 'location' : 'hierarchy';
+      const tb = performance.now();
       const widths = measureNodes(list);
+      const tl = performance.now();
       const pos = mode === 'location' ? layoutSites(list) : layoutHierarchy(list);
+      G.buildMs = { measure: Math.round(tl - tb), layout: Math.round(performance.now() - tl) };
       const old = G.nodes;
       G.nodes = new Map();
       for (const a of list) {
@@ -9860,7 +9932,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const pinned = mode !== 'location' && Number.isFinite(a.posX) && Number.isFinite(a.posY);
         const tx = pinned ? a.posX : p.x, ty = pinned ? a.posY : p.y;
         const prev = old.get(key);
-        G.nodes.set(key, { key, asset: a, w: nodeW(key, widths), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod, spine: !!p.spine && !pinned });
+        G.nodes.set(key, { key, asset: a, w: nodeW(key, widths), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod, spine: !!p.spine && !pinned, lane: pinned ? null : p.lane != null ? p.lane : null });
       }
       // Links
       const index = idx();
@@ -9987,6 +10059,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const inPod = (l) => { if (!l.pod) return false; const vm = G.nodes.get(l.a === l.pod.host ? l.b : l.a); return !!vm && !vm.pinned && !(G.drag && G.drag.node === vm); };
     function podMembers(hp) { return hp.vms.map((k) => G.nodes.get(k)).filter((n) => n && !n.pinned && !(G.drag && G.drag.node === n)); }
     G.netFrames = () => (G.nets || []).map((net) => netFrame(net, true)).filter(Boolean);
+    G.drawNow = () => draw(performance.now()); // for tests: one frame, timed by the caller
+    // for tests: every drawn cable, its shape and how many devices it runs through
+    G.cableReport = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { a: l.a, b: l.b, kind: l.kind, type: g.type, routed: !!g.routed, through: g.type === 'p' ? throughNodes(g.pts, [l.a, l.b]) : 0, cross: !!(G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)) }; });
     function netFrame(net, target) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const k of net.keys) {
@@ -10018,7 +10093,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
     // VM frames, so a cable never runs through a device. Routes are cached until a device moves.
-    const CELL = 12;
+    const BASE_CELL = 12;
     let routeCache = { key: '', map: new Map() };
     const boxOf = (n) => ({ x0: n.x - n.w / 2, x1: n.x + n.w / 2, y0: n.y - NODE_H / 2, y1: n.y + NODE_H / 2 });
     function segHitsBox(a, b, r) { // axis-aligned segment against a box
@@ -10035,14 +10110,24 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       return n;
     }
+    const NO_ROUTES = new Map();
+    let hopCache = { key: null, hops: new Map() };
     function routes() {
       if (S.doc.layoutMode === 'location') return routeCache.map;
+      // Routing is the costly part of a frame: while the layout animates the cables keep their plain tree shapes,
+      // and while a device is dragged the other cables keep their last route. They are routed once things stop.
+      if (G.drag && G.drag.node) return routeCache.map;
+      if (G.moving) return NO_ROUTES;
+      // checked once per frame: building the key walks every device, and this is asked once per cable
+      if (routeCache.frame === G.frame && routeCache.frame !== undefined) return routeCache.map;
       const drawn = G.links.filter((l) => !inPod(l) && !quiet(l));
-      let key = drawn.length + '|' + (G.drag ? 'd' : '');
+      let key = drawn.length + '|';
       for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
-      if (key === routeCache.key) return routeCache.map;
+      if (key === routeCache.key) { routeCache.frame = G.frame; return routeCache.map; }
       const map = new Map();
-      routeCache = { key, map };
+      routeCache = { key, map, frame: G.frame };
+      const t0 = performance.now();
+      G.routeRuns = (G.routeRuns || 0) + 1;
       // which cables need routing
       const want = [], fixed = [];
       for (const l of drawn) {
@@ -10055,8 +10140,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
       for (const n of G.nodes.values()) { X0 = Math.min(X0, n.x - n.w / 2); X1 = Math.max(X1, n.x + n.w / 2); Y0 = Math.min(Y0, n.y - NODE_H / 2); Y1 = Math.max(Y1, n.y + NODE_H / 2); }
       X0 -= 160; Y0 -= 120; X1 += 160; Y1 += 120;
+      // a 12px grid; on very large maps a coarser one, so the search stays within about a million cells
+      const CELL = BASE_CELL * Math.max(1, Math.ceil(Math.sqrt(((X1 - X0) / BASE_CELL) * ((Y1 - Y0) / BASE_CELL) / 1200000)));
       const W = Math.ceil((X1 - X0) / CELL), H = Math.ceil((Y1 - Y0) / CELL);
-      if (W * H > 1500000) return map; // enormous maps: keep the simple cables
+      if (W * H > 1500000) return map; // safety net
       const block = new Int32Array(W * H); // 0 free, -1 device, pod index + 1 for a VM frame
       const useH = new Uint8Array(W * H), useV = new Uint8Array(W * H);
       const netCell = new Int16Array(W * H); // network frame a cell lies in (+1); crossing someone else's network costs extra
@@ -10090,7 +10177,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
                 { edge: { x, y: n.y + NODE_H / 2 }, i, j: gy(n.y + NODE_H / 2 + 6 + badge) + 1, dir: 2 }];   // bottom, leaving downwards
       };
       const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // up right down left
-      const cost = new Float64Array(W * H * 4), from = new Int32Array(W * H * 4);
+      // per-cable search state, reset by a generation stamp instead of clearing millions of cells for each cable
+      const cost = new Float32Array(W * H * 4), from = new Int32Array(W * H * 4), stamp = new Uint16Array(W * H * 4);
+      let gen = 0;
+      const costOf = (st) => (stamp[st] === gen ? cost[st] : Infinity);
+      const setCost = (st, v, f) => { stamp[st] = gen; cost[st] = v; from[st] = f; };
       const order = want.slice().sort((x, y) => { const d = (l) => { const a = G.nodes.get(l.a), b = G.nodes.get(l.b); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }; return d(x) - d(y); });
       for (const l of order) {
         const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
@@ -10098,27 +10189,27 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const allow = new Set([podIdx(l.a), podIdx(l.b)].filter(Boolean));
         const home = new Set([G.netOf && G.netOf.get(l.a), G.netOf && G.netOf.get(l.b)].filter((x) => x !== undefined).map((x) => x + 1));
         const free = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return false; const v = block[j * W + i]; return v === 0 || allow.has(v); };
-        cost.fill(Infinity); from.fill(-1);
+        if (++gen === 65536) { stamp.fill(0); gen = 1; }
         // binary heap of [f, state]
         const heap = [];
         const push = (f, st) => { heap.push([f, st]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
         const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
         const goals = pb.filter((g) => free(g.i, g.j));
         if (!goals.length) continue;
-        const hDist = (i, j) => Math.min(...goals.map((g) => Math.abs(g.i - i) + Math.abs(g.j - j)));
+        const hDist = (i, j) => Math.min(...goals.map((g) => Math.abs(g.i - i) + Math.abs(g.j - j))); // exact: a greedier estimate doubles the crossings
         for (const s of pa) {
           if (!free(s.i, s.j)) continue;
           const st = (s.j * W + s.i) * 4 + s.dir;
           const c0 = Math.abs(s.edge.y - cy(s.j)) / CELL;
-          if (c0 < cost[st]) { cost[st] = c0; push(c0 + hDist(s.i, s.j), st); }
+          if (c0 < costOf(st)) { setCost(st, c0, -1); push(c0 + hDist(s.i, s.j), st); }
         }
         let found = -1, pops = 0;
-        while (heap.length && pops++ < 250000) {
+        while (heap.length && pops++ < 300000) {
           const [, st] = pop();
           const d = st & 3, cell = st >> 2, i = cell % W, j = (cell - i) / W;
           const g = goals.find((q) => q.i === i && q.j === j);
           if (g && d === (g.dir + 2) % 4) { found = st; break; }
-          const c = cost[st];
+          const c = costOf(st);
           for (let nd = 0; nd < 4; nd++) {
             if (nd === (d + 2) % 4) continue;
             const ni = i + DX[nd], nj = j + DY[nd];
@@ -10127,10 +10218,40 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             let step = 1 + (nd !== d ? 6 : 0) + (netCell[nc] && !home.has(netCell[nc]) ? 4 : 0);
             if (nd % 2 === 1) step += useH[nc] ? 6 : useV[nc] ? 1.5 : 0; else step += useV[nc] ? 6 : useH[nc] ? 1.5 : 0;
             const ns = nc * 4 + nd;
-            if (c + step < cost[ns]) { cost[ns] = c + step; from[ns] = st; push(c + step + hDist(ni, nj), ns); }
+            if (c + step < costOf(ns)) { setCost(ns, c + step, st); push(c + step + hDist(ni, nj), ns); }
           }
         }
-        if (found < 0) continue;
+        if (found < 0) {
+          // The search gave up (a long cable in a crowded map): try plain square routes instead: out of the top or
+          // bottom of each device to a free horizontal corridor, across, and in. Only one that crosses no device.
+          const ax = pa[0].edge.x, bx = pb[0].edge.x;
+          const ys = [A.y - NODE_H / 2 - 34, A.y + NODE_H / 2 + 28, B.y - NODE_H / 2 - 34, B.y + NODE_H / 2 + 28];
+          let best = null;
+          for (const y0 of ys) for (const dy of [0, -12, 12, -24, 24, -48, 48]) {
+            const y = y0 + dy;
+            const aTop = y < A.y, bTop = y < B.y;
+            const pts = [{ x: ax, y: A.y + (aTop ? -1 : 1) * NODE_H / 2 }, { x: ax, y }, { x: bx, y }, { x: bx, y: B.y + (bTop ? -1 : 1) * NODE_H / 2 }];
+            if (throughNodes(pts, [l.a, l.b])) continue;
+            const len = Math.abs(pts[1].y - pts[0].y) + Math.abs(bx - ax) + Math.abs(pts[3].y - pts[2].y);
+            if (!best || len < best.len) best = { len, pts, top: aTop ? 'a' : 'b' };
+          }
+          if (!best) {
+            // two corridors joined by a vertical lane: in the gap beside a network frame, or outside the whole map
+            const xs = [X0 + 100, X1 - 100];
+            for (const net of G.nets || []) { const f = netFrame(net); if (f) xs.push(f.x - NET_GAP / 2, f.x + f.w + NET_GAP / 2); }
+            const yA = [A.y - NODE_H / 2 - 34, A.y + NODE_H / 2 + 28], yB = [B.y - NODE_H / 2 - 34, B.y + NODE_H / 2 + 28];
+            for (const lx of xs) for (const ya of yA) for (const yb of yB) for (const dy of [0, -24, 24]) {
+              const y1 = ya + dy, y2 = yb + dy;
+              const pts = [{ x: ax, y: A.y + (y1 < A.y ? -1 : 1) * NODE_H / 2 }, { x: ax, y: y1 }, { x: lx, y: y1 }, { x: lx, y: y2 }, { x: bx, y: y2 }, { x: bx, y: B.y + (y2 < B.y ? -1 : 1) * NODE_H / 2 }];
+              let len = 0; for (let q = 1; q < pts.length; q++) len += Math.abs(pts[q].x - pts[q - 1].x) + Math.abs(pts[q].y - pts[q - 1].y);
+              if (best && len >= best.len) continue;
+              if (throughNodes(pts, [l.a, l.b])) continue;
+              best = { len, pts, top: y1 < A.y ? 'a' : 'b' };
+            }
+          }
+          if (best) { mark(best.pts); map.set(l, { type: 'p', pts: best.pts, hit: best.pts, top: best.top, routed: true }); }
+          continue;
+        }
         // walk back
         const cells = [];
         for (let st = found; st >= 0; st = from[st]) cells.push(st >> 2);
@@ -10147,10 +10268,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         mark(pts);
         map.set(l, { type: 'p', pts, hit: pts, top: start.dir === 2 ? 'a' : 'b', routed: true });
       }
+      G.routeMs = performance.now() - t0;
       return map;
     }
     function linkGeom(l) {
-      if (S.doc.layoutMode !== 'location') { const r = routes().get(l); if (r) return r; }
+      if (S.doc.layoutMode !== 'location') {
+        const r = routes().get(l);
+        if (r && !(G.drag && G.drag.node && (G.drag.node.key === l.a || G.drag.node.key === l.b))) return r;
+      }
       return treeGeom(l) || curveGeom(l);
     }
     function curveGeom(l) {
@@ -10171,6 +10296,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             const sx = bot.x - bot.w / 2 - 12, busY = y1 + Math.min(BUS, Math.max(8, (bot.y - y1) / 3));
             const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: sx, y: busY }, { x: sx, y: bot.y }, { x: bot.x - bot.w / 2, y: bot.y }];
             return { type: 'p', pts, hit: [pts[3], pts[4]], top: top === A ? 'a' : 'b' };
+          }
+          if (bot.lane != null && !top.pinned && bot.y > top.y + GAP_Y * 1.5) {
+            // a lower band: along the parent's bus to the lane, down the lane, then across to the device
+            const busY = y1 + BUS, by = y2 - BUS;
+            const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: bot.lane, y: busY }, { x: bot.lane, y: by }, { x: bot.x, y: by }, { x: bot.x, y: y2 }];
+            return { type: 'p', pts, hit: [pts[4], pts[5]], top: top === A ? 'a' : 'b' };
           }
           if (y2 - y1 >= 20) {
             const busY = Math.min(y1 + BUS, (y1 + y2) / 2);
@@ -10236,7 +10367,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
       }
       const out = new Map();
-      for (const h of H) for (const v of V) {
+      const BW = 240, buckets = new Map();
+      for (const v of V) { const b = Math.floor(v.x / BW); (buckets.get(b) || buckets.set(b, []).get(b)).push(v); }
+      for (const h of H) for (let b = Math.floor(h.x0 / BW); b <= Math.floor(h.x1 / BW); b++) for (const v of buckets.get(b) || []) {
         if (v.l === h.l || v.x <= h.x0 + HOP + 6 || v.x >= h.x1 - HOP - 6 || h.y <= v.y0 + 2 || h.y >= v.y1 - 2) continue;
         // a parent's own cables meet on its bus: same trunk start means connected, not crossing
         const gh = geoms.get(h.l), gv = geoms.get(v.l);
@@ -10398,6 +10531,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       return text.slice(0, lo) + '…';
     }
     function draw(now) {
+      G.frame = (G.frame || 0) + 1;
       const c = ctx, col = G.colors;
       c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
       c.fillStyle = col.bg;
@@ -10422,7 +10556,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (z.sub) { c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(z.sub, z.x + 14 + labelW + 10, z.y + 22); }
       }
       const dimmed = (k) => (G.path && !G.path.nodes.has(k)) || (G.matches && !G.matches.has(k));
-      // networks (the Network field): drawn like the hypervisor groups, a tinted frame titled "Network HQ · 10.1.0.0/16 · 15 devices"
+      // networks (the Network field): drawn like the hypervisor groups, a tinted frame titled "HQ · 10.1.0.0/16 · 15 devices"
       if (S.doc.layoutMode !== 'location') for (const net of G.nets || []) {
         const f = netFrame(net); if (!f) continue;
         const none = net.label === 'No network tag';
@@ -10440,7 +10574,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         c.strokeStyle = tint; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('map')); c.restore();
         c.font = '12px ' + font; const sub = net.sub ? ' · ' + net.sub : ''; const sw = c.measureText(sub).width;
         c.font = '600 12px ' + font;
-        const title = fitText(c, none ? 'No network' : 'Network ' + net.label, Math.max(40, f.w - 40 - sw));
+        const title = fitText(c, none ? 'No network' : net.label, Math.max(40, f.w - 40 - sw));
         c.fillStyle = col.text; c.fillText(title, f.x + 30, f.y + 18);
         const tw = c.measureText(title).width;
         c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(sub, f.x + 30 + tw, f.y + 18);
@@ -10488,10 +10622,26 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const drawOrder = G.links.slice().sort((x, y) => lit(x) - lit(y)); // shared trunks: the highlighted cable is painted last
       const geoms = new Map();
       for (const l of drawOrder) if (!inPod(l) && !quiet(l)) geoms.set(l, linkGeom(l));
-      const hops = cableCrossings(geoms);
+      // the part of the map on screen (with a margin): what is outside is not drawn
+      const k = G.view.k, vx0 = -G.view.x / k - 200, vy0 = -G.view.y / k - 200, vx1 = (G.w - G.view.x) / k + 200, vy1 = (G.h - G.view.y) / k + 200;
+      const onScreen = (x0, y0, x1, y1) => x1 >= vx0 && x0 <= vx1 && y1 >= vy0 && y0 <= vy1;
+      const geomOnScreen = (g) => {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const P = g.type === 'p' ? g.pts : null;
+        if (P) for (const q of P) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
+        else for (let i = 0; i < g.p.length; i += 2) { x0 = Math.min(x0, g.p[i]); x1 = Math.max(x1, g.p[i]); y0 = Math.min(y0, g.p[i + 1]); y1 = Math.max(y1, g.p[i + 1]); }
+        return onScreen(x0, y0, x1, y1);
+      };
+      // hops over crossing cables: worked out again only when the cables change (not on every animation frame)
+      let sig = geoms.size + '|' + S.doc.layoutMode + '|' + (routes() === routeCache.map ? routeCache.key.length : 0);
+      if (!G.moving) { let h = 0; for (const n of G.nodes.values()) h = (h * 31 + Math.round(n.x) * 7 + Math.round(n.y)) | 0; sig += '|' + h + '|' + routeCache.map.size; }
+      const hopKey = G.moving || (G.drag && G.drag.node) ? null : sig;
+      const hops = G.moving ? new Map() : hopKey && hopCache.key === hopKey ? hopCache.hops : cableCrossings(geoms);
+      if (hopKey) hopCache = { key: hopKey, hops };
       for (const l of drawOrder) {
         if (!geoms.has(l)) continue;
         const g = geoms.get(l);
+        if (!geomOnScreen(g)) continue;
         const onPath = G.path && G.path.links.has(l.sig);
         const hover = G.hoverLink === l;
         const dim = (G.path && !onPath) || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)));
@@ -10562,8 +10712,22 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       c.globalAlpha = 1;
       // nodes
       const changed = changedSet();
+      const podHost = new Map((G.hostPods || []).map((hp) => [hp.host, hp]));
+      const hiddenOf = new Map();
+      for (const l of G.links) if (quiet(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
+      const far = k < 0.3; // zoomed far out: the text would be unreadable, draw the boxes only
       for (const n of G.nodes.values()) {
         const a = n.asset, W = n.w, x = n.x - W / 2, y = n.y - NODE_H / 2;
+        if (!onScreen(x - 20, y - 20, x + W + 20, y + NODE_H + 20)) continue;
+        if (far) {
+          const sel = n.key === G.selected, match = G.matches && G.matches.has(n.key);
+          c.globalAlpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
+          c.beginPath(); c.rect(x, y, W, NODE_H); c.fillStyle = col.surface; c.fill();
+          c.lineWidth = (sel || match ? 3 : 1.2) / k; c.strokeStyle = sel || match ? col.accent : isExternal(a) ? col.text3 : col.border; c.stroke();
+          c.fillStyle = famColor(a.category); c.fillRect(x + 10, y + 10, 40, 40);
+          c.fillStyle = statusColor(a.status); c.fillRect(x + W - 22, y + 6, 14, 14);
+          continue;
+        }
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
         const alpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
         const ext = isExternal(a);
@@ -10607,7 +10771,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         c.fillStyle = statusColor(a.status); c.fill();
         c.lineWidth = 2; c.strokeStyle = col.surface; c.stroke();
         if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 12, y + NODE_H - 12, 3.2, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
-        const hosted = G.hostPods && G.hostPods.find((hp) => hp.host === n.key);
+        const hosted = podHost.get(n.key);
         if (hosted) {
           const txt = plural(hosted.vms.length, 'VM'); c.font = '700 10.5px ' + font;
           const bw = c.measureText(txt).width + 26, bx = n.x - bw / 2, by = y + NODE_H - 1;
@@ -10616,7 +10780,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           c.save(); c.translate(bx + 6, by + 3.5); c.scale(11 / 24, 11 / 24); c.strokeStyle = col.cat[5]; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('layers')); c.restore();
           c.fillStyle = col.text; c.textBaseline = 'middle'; c.fillText(txt, bx + 20, by + 9.5); c.textBaseline = 'alphabetic';
         }
-        const hiddenLinks = G.links.reduce((t, l) => t + ((l.a === n.key || l.b === n.key) && quiet(l) ? 1 : 0), 0);
+        const hiddenLinks = hiddenOf.get(n.key) || 0;
         if (hiddenLinks) {
           const txt = '+' + hiddenLinks + (hiddenLinks === 1 ? ' link' : ' links'); c.font = '700 10px ' + font;
           const bw = c.measureText(txt).width + 12, bx = x + W - bw - 22, by = y - 9;
@@ -10635,6 +10799,26 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           c.fillStyle = col.surface; c.textBaseline = 'middle'; c.fillText(label, cx + 22, cy + 9.5); c.textBaseline = 'alphabetic';
         }
       }
+      // zoomed out, the frame titles are too small to read: a label of constant on-screen size marks each network
+      if (S.doc.layoutMode !== 'location' && G.view.k < 0.55) for (const net of G.nets || []) {
+        const f = netFrame(net); if (!f) continue;
+        const none = net.label === 'No network tag';
+        const tint = none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
+        const u = 1 / G.view.k; // one screen pixel
+        c.globalAlpha = net.keys.every(dimmed) ? 0.4 : 1;
+        c.font = '600 ' + 13 * u + 'px ' + font;
+        const name = fitText(c, none ? 'No network' : net.label, Math.max(40 * u, f.w - 30 * u));
+        const nw = c.measureText(name).width;
+        c.font = 11 * u + 'px ' + font;
+        const count = net.keys.length + '', cw = c.measureText(count).width;
+        const w = nw + cw + 26 * u, h = 24 * u, x = f.x + 8 * u, y = f.y + 8 * u;
+        roundRect(c, x, y, Math.min(w, f.w - 16 * u), h, 12 * u);
+        c.fillStyle = col.surface; c.fill(); c.strokeStyle = tint; c.lineWidth = 1.5 * u; c.stroke();
+        c.fillStyle = col.text; c.font = '600 ' + 13 * u + 'px ' + font; c.textBaseline = 'middle';
+        c.fillText(name, x + 10 * u, y + h / 2);
+        c.fillStyle = col.text3; c.font = 11 * u + 'px ' + font; c.fillText(count, x + 16 * u + nw, y + h / 2);
+        c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
+      }
       c.globalAlpha = 1;
     }
 
@@ -10648,8 +10832,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (Math.abs(dx) > 0.3 || Math.abs(dy) > 0.3) { n.x += dx * (motionOK ? 0.2 : 1); n.y += dy * (motionOK ? 0.2 : 1); moving = true; }
         else { n.x = n.tx; n.y = n.ty; }
       }
+      const settled = G.moving && !moving; // one more frame once everything stops: the cables get routed
+      G.moving = moving;
       G.packets = prefs.mapPackets && motionOK && G.nodes.size <= 1500 ? 1 : 0;
-      if (G.dirty || moving || G.packets) { draw(now || performance.now()); G.dirty = false; }
+      if (G.dirty || moving || settled || G.packets) { draw(now || performance.now()); G.dirty = false; }
       if (moving || G.packets) G.raf = requestAnimationFrame(step);
     }
     function kick() { if (G.visible && !G.raf) G.raf = requestAnimationFrame(step); }
