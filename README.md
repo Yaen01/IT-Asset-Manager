@@ -197,7 +197,9 @@ anything unrecognised can be matched by hand or added to notes during import.
 
 Give a device a **Network** (one name per device, e.g. `OT`, `Guest Wi-Fi`,
 `HQ`; matched ignoring case). On the uplink map each network gets its own
-titled frame with its address range and device count.
+tinted frame, styled like the VM groups under a hypervisor, titled with its
+name, address range and device count. Nothing is grouped until at least one
+device has a Network.
 
 ```csv
 Hostname,Primary Uplink,Network

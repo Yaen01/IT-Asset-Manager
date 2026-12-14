@@ -792,6 +792,7 @@
     .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--text-3); }
     .map-legend .ln.mesh { border-top-style: dashed; border-color: var(--cat-3); }
     .map-legend .ln.port { border-top-style: dotted; border-color: var(--text-3); }
+    .map-legend .pod-swatch.net-swatch { border-color: var(--cat-1); background: color-mix(in srgb, var(--cat-1) 10%, transparent); }
     .map-legend .pod-swatch { width: 18px; height: 12px; border: 1.5px solid var(--cat-5); border-radius: 4px; background: color-mix(in srgb, var(--cat-5) 12%, transparent); }
     .map-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
     .map-zoom .btn { background: var(--surface); box-shadow: var(--shadow); }
@@ -1606,7 +1607,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.34.000';
+  const VERSION = '2.35.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9697,9 +9698,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const ips = g.keys.map((k) => C.ipList(byId.get(k).ip)[0]).filter((x) => x && C.isValidIPv4(x));
         const label = g.name || 'No network tag', sub = [commonCidr(ips), plural(g.keys.length, 'device')].filter(Boolean).join(' · ');
         const font = getComputedStyle(document.body).fontFamily;
-        ctx.font = '600 13px ' + font; let w = ctx.measureText(label).width;
-        ctx.font = '12px ' + font; w += ctx.measureText(sub).width;
-        return { label, sub, minW: Math.ceil(w + 16 + 10 + 16) };
+        ctx.font = '600 12px ' + font; let w = ctx.measureText(g.name ? 'Network ' + label : 'No network').width;
+        ctx.font = '12px ' + font; w += ctx.measureText(' · ' + sub).width;
+        return { label, sub, minW: Math.ceil(w + 30 + 16) };
       }
       // Blocks of one network sit side by side in one frame; a network sits below the network it uplinks to.
       let groups = [];
@@ -10421,17 +10422,29 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (z.sub) { c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(z.sub, z.x + 14 + labelW + 10, z.y + 22); }
       }
       const dimmed = (k) => (G.path && !G.path.nodes.has(k)) || (G.matches && !G.matches.has(k));
-      // networks (a router is the boundary): a solid frame each, titled with the device at its head
+      // networks (the Network field): drawn like the hypervisor groups, a tinted frame titled "Network HQ · 10.1.0.0/16 · 15 devices"
       if (S.doc.layoutMode !== 'location') for (const net of G.nets || []) {
         const f = netFrame(net); if (!f) continue;
-        const tint = net.label === 'No network tag' ? col.border : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
-        roundRect(c, f.x, f.y, f.w, f.h, 16);
-        c.fillStyle = col.surface; c.globalAlpha = 0.7; c.fill();
-        c.fillStyle = tint; c.globalAlpha = 0.045; c.fill(); c.globalAlpha = 1;
-        c.strokeStyle = tint; c.globalAlpha = 0.55; c.lineWidth = 1.5 / Math.min(1, G.view.k); c.stroke(); c.globalAlpha = 1;
-        c.fillStyle = col.text; c.font = '600 13px ' + font; c.fillText(net.label, f.x + 16, f.y + 22);
-        const lw = c.measureText(net.label).width;
-        c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(net.sub, f.x + 16 + lw + 10, f.y + 22);
+        const none = net.label === 'No network tag';
+        const tint = none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
+        const hot = net.keys.includes(G.selected) || net.keys.some((k) => G.hoverNode && G.hoverNode.key === k);
+        const dim = net.keys.every(dimmed);
+        c.globalAlpha = dim ? 0.3 : 1;
+        roundRect(c, f.x, f.y, f.w, f.h, 14);
+        c.fillStyle = col.surface; c.globalAlpha = (dim ? 0.3 : 1) * 0.6; c.fill();
+        c.fillStyle = tint; c.globalAlpha = (dim ? 0.3 : 1) * (none ? 0.03 : hot ? 0.11 : 0.07); c.fill();
+        c.globalAlpha = dim ? 0.3 : 1;
+        if (none) c.setLineDash([6, 5]);
+        c.strokeStyle = hot ? col.accent : tint; c.lineWidth = (hot ? 2 : 1.4) / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
+        c.save(); c.translate(f.x + 10, f.y + 7); c.scale(14 / 24, 14 / 24);
+        c.strokeStyle = tint; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('map')); c.restore();
+        c.font = '12px ' + font; const sub = net.sub ? ' · ' + net.sub : ''; const sw = c.measureText(sub).width;
+        c.font = '600 12px ' + font;
+        const title = fitText(c, none ? 'No network' : 'Network ' + net.label, Math.max(40, f.w - 40 - sw));
+        c.fillStyle = col.text; c.fillText(title, f.x + 30, f.y + 18);
+        const tw = c.measureText(title).width;
+        c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(sub, f.x + 30 + tw, f.y + 18);
+        c.globalAlpha = 1;
       }
       // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
       for (const hp of G.hostPods || []) {
@@ -10814,7 +10827,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 

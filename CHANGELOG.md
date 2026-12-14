@@ -3,6 +3,16 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.35.000 (2026-12-14)
+
+- **Network frames look like the VM groups.** Each network on the uplink
+  map is a tinted frame with an icon and a bold title ("Network HQ ·
+  10.1.0.0/16 · 15 devices"), highlighted when one of its devices is
+  hovered or selected. Devices with no network sit in a dashed
+  *No network* frame. The legend has a *Network* entry.
+- Frames appear once at least one device has a *Network*; set it on the
+  top device of each network and the devices below it follow.
+
 ## 2.34.000 (2026-12-14)
 
 - **Network field instead of tags.** Tags are gone; each asset has one
