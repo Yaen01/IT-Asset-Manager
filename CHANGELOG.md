@@ -3,6 +3,39 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.24.000 (2026-12-14)
+
+- **Network map: the original tiered structure is back.** The default layout
+  (*Network tiers*) draws one band per tier, top to bottom: **CN · Core
+  network**, **CDN · Core distribution**, **DN · Distribution**, **AN ·
+  Access**, then **Servers / Devices**, with each device placed under its
+  uplink and a hypervisor's VMs grouped beneath it. Files that saved the
+  "hierarchy" layout open in it. The free-form tree from 2.x is still there
+  as *Uplink tree*.
+  - The tier comes from the hostname as in the original naming (`CN-`,
+    `CDN-`, `DN-`, `AN-` / `LCS-`), then role words (`CORE`, `DIST`, `MDF`,
+    `IDF`, `F1`…); firewalls and routers sit in CN. A switch with neither is
+    distribution when other switches hang off it, otherwise access.
+  - New field **Network tier** (form, details, column, CSV `Network Tier`
+    with `CN` / `CDN` / `DN` / `AN` / `Servers / Devices`) to set it by hand;
+    search `tier:cdn`
+- **Several IP addresses per asset, each with a label**: the form has one row
+  per address (address + label such as Management, iDRAC / iLO, Storage,
+  Backup) and *Add address*; the first is the primary. Stored in the same IP
+  field and CSV column as `10.1.20.11 (Management), 10.1.20.211 (iDRAC)`, so
+  older files and imports keep working.
+  - Details list every address with its label; the inventory and map show
+    the primary with a **+N** badge (hover for the rest)
+  - Every address counts for subnets, conflicts, network scans and search
+    (`ip:10.1.20.211`, `idrac`); `is:multihomed` lists assets with more than
+    one; a scan that finds a new address replaces only the primary one
+- **Scan an asset** (scan button in the top bar, or the command palette):
+  camera, USB / Bluetooth scanner or a typed tag, serial, hostname, MAC or
+  label link opens a card for the asset with *Open details*, *Check out / in*
+  and *Mark audited*; optionally mark every asset scanned as audited; an
+  unknown code offers *Add an asset with this tag*
+- Fixed: on the map, a zone's label and its count overlapped
+
 ## 2.23.000 (2026-12-14)
 
 - **Handover forms** to print and sign:

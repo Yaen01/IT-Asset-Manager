@@ -33,12 +33,13 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `tier:cdn`, `is:multihomed`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
   overview, connections and history tabs.
-- **Network map** – uplink hierarchy or by-site layout, pan/zoom/pinch, drag
+- **Network map** – network tiers (CN · CDN · DN · AN · Servers / Devices,
+  from the hostname or the *Network tier* field), uplink tree or by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.
@@ -71,6 +72,9 @@ The first save asks for your name; it signs your log entries.
   the inventory. Finishing stamps *Last audited*, can move misplaced assets
   and tag missing ones, all as one undoable change, with a CSV report. Audit
   coverage per site shows what is overdue.
+- **Scan** – the scan button in the top bar reads an asset label with the
+  camera, a USB / Bluetooth scanner or a typed code and opens that asset,
+  with check-in / check-out and *mark audited* right there.
 - **Labels** – print QR asset labels for any selection on a label printer
   (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
   scanner and the Audit camera read it.
@@ -100,8 +104,8 @@ The first save asks for your name; it signs your log entries.
   marked on the map (dashed, hatched, lock chip with the owner's name), flagged
   in the inventory and details panel, and searchable with `is:external`.
 
-Fields per asset: hostname, asset tag, type, status, lifecycle, IP(s), MAC,
-VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
+Fields per asset: hostname, asset tag, type, status, lifecycle, IP addresses (each with an optional label), MAC,
+network tier, VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, tags, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
@@ -124,7 +128,8 @@ matched by hand or added to notes during import.
 | Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
 | Status | `Online` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
-| IP Address, MAC Address | `10.0.0.2`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas; `DHCP` allowed |
+| IP Address, MAC Address | `10.0.0.2 (Management), 10.0.9.2 (iDRAC)`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas, each with an optional label in brackets; the first is the primary; `DHCP` allowed |
+| Network Tier | `CDN` | CN, CDN, DN, AN or Servers / Devices; empty = from the type and hostname |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
