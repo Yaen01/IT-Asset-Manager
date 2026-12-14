@@ -157,9 +157,10 @@ One row per asset; only **Hostname** is required.
 *Hostname* to *Interfaces*, keep their names, order and meaning, and files in
 that format always import exactly as they did. Newer columns (*Ports*,
 *Power (W)*, the disposal columns) come after them and are optional; leave
-them out and nothing changes. Column names are matched
-loosely (`IP`, `Serial`, `Make` work too) and anything unrecognised can be
-matched by hand or added to notes during import.
+them out and nothing changes.
+
+Column names are matched loosely (`IP`, `Serial`, `Make` work too) and
+anything unrecognised can be matched by hand or added to notes during import.
 
 | Column | Example | Notes |
 | --- | --- | --- |
@@ -168,7 +169,8 @@ matched by hand or added to notes during import.
 | Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
 | Status | `Online` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
-| IP Address, MAC Address | `10.0.0.2 (Management), 10.0.9.2 (iDRAC)`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas, each with an optional label in brackets; the first is the primary; `DHCP` allowed |
+| IP Address | `10.0.0.2` | One address, or several in the same cell (see *Several IP addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
+| MAC Address | `00:1A:2B:3C:4D:02` | **One MAC per asset**: a second MAC cannot be stored in this column (put it in Notes). `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are all accepted and stored as `00:1A:2B:3C:4D:02`; anything else is kept as typed and flagged as not valid |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
@@ -184,6 +186,27 @@ matched by hand or added to notes during import.
 | Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
+
+### Several IP addresses
+
+All of an asset's addresses go in its one **IP Address** cell. Write a label in
+brackets after each address to say what it is; the **first** address is the
+primary one (used by the map, subnets and duplicate checks).
+
+```csv
+Hostname,IP Address,MAC Address
+SRV-HQ-01,10.0.20.11 (Management); 10.0.30.11 (iDRAC); 10.0.40.11 (Storage),00:1A:2B:3C:4D:10
+SRV-HQ-02,"10.0.20.12 (Management), 10.0.30.12 (iDRAC)",00:1A:2B:3C:4D:11
+SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
+```
+
+- Separate the addresses with **semicolons** (first row) or with commas, but
+  a cell that contains commas **must be in double quotes** (second row),
+  otherwise the commas split it into separate columns.
+- Labels are free text: `Management`, `iDRAC`, `vMotion`, `VIP`, `Backup`…
+  Without labels the addresses still import; they just show unlabelled.
+- A single address needs nothing extra (third row).
+
 
 ## Saving and teamwork
 
