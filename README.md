@@ -41,8 +41,9 @@ The first save asks for your name; it signs your log entries.
 - **Network map** – a tidy uplink tree (each device centred over what uplinks
   to it, square cables sharing one bus per switch like an org chart, busy
   switches' endpoints stacked on a spine, branches ordered so redundant
-  uplinks stay short; redundant uplinks appear when you select a device, or
-  always from *Display*) or a by-site layout, pan/zoom/pinch, drag
+  uplinks stay short; every connection drawn, redundant uplinks on their
+  own lanes; cables that only cross hop over each other and real branches get
+  a junction dot; boxes as wide as their own labels) or a by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.

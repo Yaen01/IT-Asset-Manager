@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.30.000 (2026-12-14)
+
+- **Network map: easy to tell what is connected.** The tidy layout stays, and
+  nothing is hidden any more:
+  - Every connection is drawn by default, redundant uplinks included. Hiding
+    them until a device is selected is now an option (Display → *Only for
+    the selected device*)
+  - Cables that only cross jump over each other with a small hop; a real
+    branch gets a junction dot, so a split never looks like a crossing
+  - A dot where each cable meets a device
+  - Redundant uplinks into the same row each get their own lane instead of
+    sharing one line
+- **Boxes sized to their content.** Each device box is as wide as its own
+  name, address and type, instead of every box taking the widest one's width.
+  The tree is spaced by real widths, so nothing overlaps and the map is
+  narrower.
+
 ## 2.29.000 (2026-12-14)
 
 - **Firmware and OS drift.** Assets of the same type running the same OS

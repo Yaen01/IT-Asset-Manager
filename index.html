@@ -1603,7 +1603,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.29.000';
+  const VERSION = '2.30.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -4899,7 +4899,7 @@
   const PREFS_KEY = 'itam_prefs';
   const DEFAULT_COLUMNS = ['category', 'status', 'lifecycle', 'ip', 'location', 'assignedTo', 'model', 'warranty'];
   const prefs = Object.assign({ columns: DEFAULT_COLUMNS.slice(), density: 'comfortable', collapsed: false, pageSize: 50,
-    mapExtras: true, mapExtrasAll: false, mapPackets: motionOK, mapLabels: true }, (() => {
+    mapExtras: true, mapExtrasOnSelect: false, mapPackets: motionOK, mapLabels: true }, (() => {
     try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch (e) { return {}; }
   })());
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } };
@@ -9445,13 +9445,15 @@
     const canvas = $('#map-canvas');
     const ctx = canvas.getContext('2d');
     const wrap = $('#map-wrap');
-    const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 156, NODE_MAX_W = 300;
+    const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 132, NODE_MAX_W = 300, GAP = 28;
     let NODE_W = NODE_MIN_W, GAP_X = NODE_MIN_W + 28; // set from the widest label on each rebuild
     const ipLine = (a) => {
       const ips = C.ipList(a.ip);
       return ips.length ? ips[0] + (ips.length > 1 ? '  +' + (ips.length - 1) : '') : 'No IP';
     };
     const typeLine = (a) => (a.status && a.status !== 'online' ? C.getStatus(a.status).label + ' · ' : '') + C.getCategory(a.category).label;
+    // A device box is as wide as its own hostname, address and type line (within limits)
+    const nodeW = (key, widths) => Math.max(NODE_MIN_W, Math.min(NODE_MAX_W, ((widths || G.widths) && (widths || G.widths).get(key)) || NODE_MIN_W));
     function measureNodes(list) {
       const mono = cssVar('--mono'), font = getComputedStyle(document.body).fontFamily;
       const widths = new Map();
@@ -9466,7 +9468,8 @@
         widest = Math.max(widest, w);
       }
       NODE_W = Math.max(NODE_MIN_W, Math.min(NODE_MAX_W, widest));
-      GAP_X = NODE_W + 28;
+      GAP_X = NODE_W + GAP;
+      G.widths = widths;
       return widths;
     }
     const G = {
@@ -9532,7 +9535,8 @@
       const roots = sortKids(list.filter((a) => !parentOf(a)));
       let trees = roots.filter((r) => (kids.get(C.lower(r.id)) || []).length);
       const loners = roots.filter((r) => !(kids.get(C.lower(r.id)) || []).length);
-      let pos, placed, cursor, pods;
+      let pos, placed, cursor, pods, order, rowRight;
+      const setPos = (k, v) => { pos.set(k, v); order.push(k); };
       function place(a, depth) {
         const key = C.lower(a.id);
         if (placed.has(key)) return null;
@@ -9544,29 +9548,47 @@
         const others = children.filter((c) => !stack.includes(c));
         const y = depth * GAP_Y;
         const spans = [];
+        const first = order.length;
+        const before = new Map(rowRight); // what was already placed on each row before this branch
         for (const c of others) { const sp = place(c, depth + 1); if (sp) spans.push(sp); }
         if (stack.length) {
           const cols = Math.min(stack.length > 6 ? 3 : VM_COLS, stack.length);
           const hostPod = !C.getCategory(a.category).virtual && stack.every((v) => C.getCategory(v.category).virtual);
-          const start = cursor + (hostPod ? 0 : 0.12); // room for the spine line left of the first column
+          // columns are left-aligned so a column's spine line meets every box at the same edge
+          const colW = Array.from({ length: cols }, (_, c) => Math.max(...stack.filter((_, i) => i % cols === c).map((v) => nodeW(C.lower(v.id)))));
+          let colLeft = cursor + (hostPod ? 0 : 18);
+          const lefts = [];
+          for (let c = 0; c < cols; c++) { lefts.push(colLeft); colLeft += colW[c] + GAP; }
           stack.forEach((c, i) => {
-            placed.add(C.lower(c.id));
-            pos.set(C.lower(c.id), { x: (start + (i % cols)) * GAP_X, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true, spine: !hostPod });
+            const k = C.lower(c.id);
+            placed.add(k);
+            setPos(k, { x: lefts[i % cols] + nodeW(k) / 2, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true, spine: !hostPod });
           });
           if (hostPod) pods.push({ host: key, vms: stack.map((v) => C.lower(v.id)) });
-          cursor = start + cols + 0.18;
-          spans.push([start * GAP_X, (start + cols - 1) * GAP_X]);
+          cursor = colLeft + (hostPod ? 6 : 0);
+          spans.push([lefts[0] + colW[0] / 2, lefts[cols - 1] + colW[cols - 1] / 2]);
         }
+        const w = nodeW(key);
         let left, right;
-        if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; } else { left = right = cursor * GAP_X; cursor++; }
+        if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; } else { left = right = cursor + w / 2; cursor += w + GAP; }
         const x = (left + right) / 2;
-        pos.set(key, { x, y });
-        return [Math.min(left, x), Math.max(right, x)];
+        setPos(key, { x, y });
+        // a parent wider than its children (or a wide stack) must not run into what is already on its rows: shift the branch
+        const mine = order.slice(first);
+        const rows = new Map();
+        for (const k of mine) { const q = pos.get(k), ry = Math.round(q.y), hw = nodeW(k) / 2; const r = rows.get(ry) || [Infinity, -Infinity]; rows.set(ry, [Math.min(r[0], q.x - hw), Math.max(r[1], q.x + hw)]); }
+        let shift = 0;
+        for (const [ry, r] of rows) if (before.has(ry)) shift = Math.max(shift, before.get(ry) + GAP - r[0]);
+        if (shift > 0) { for (const k of mine) pos.get(k).x += shift; for (const r of rows.values()) { r[0] += shift; r[1] += shift; } }
+        let far = -Infinity;
+        for (const [ry, r] of rows) { rowRight.set(ry, Math.max(rowRight.get(ry) || -Infinity, r[1])); far = Math.max(far, r[1]); }
+        cursor = Math.max(cursor, far + GAP);
+        return [Math.min(left, x) + shift, Math.max(right, x) + shift];
       }
       function run() {
-        pos = new Map(); placed = new Set(); cursor = 0; pods = [];
-        for (const r of trees) { place(r, 0); cursor += 0.6; }
-        for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += 0.6; } // uplink loops
+        pos = new Map(); placed = new Set(); cursor = 0; pods = []; order = []; rowRight = new Map();
+        for (const r of trees) { place(r, 0); cursor += GAP; }
+        for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += GAP; } // uplink loops
         let len = 0;
         for (const [a, b] of pairs) { const p = pos.get(a), q = pos.get(b); if (p && q) len += Math.abs(p.x - q.x); }
         return len;
@@ -9601,7 +9623,7 @@
       let maxY = 0;
       for (const p of pos.values()) maxY = Math.max(maxY, p.y);
       if (loners.length) {
-        const total = cursor * GAP_X;
+        const total = cursor;
         const perRow = Math.max(4, Math.floor(Math.max(total, GAP_X * 6) / GAP_X));
         loners.forEach((a, i) => pos.set(C.lower(a.id), { x: (i % perRow) * GAP_X, y: maxY + GAP_Y * 1.3 + Math.floor(i / perRow) * (NODE_H + 30), loner: true }));
         G.zones = [{ label: 'Not connected (' + loners.length + ')', x: -NODE_W / 2 - 14, y: maxY + GAP_Y * 1.3 - NODE_H / 2 - 30,
@@ -9623,7 +9645,9 @@
       };
       let n = 0;
       for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (segs[i][0] !== segs[j][0] && cross(segs[i], segs[j])) n++;
-      return { crossings: n, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
+      const g2 = new Map(); for (const l of G.links) if (!inPod(l) && !quiet(l)) g2.set(l, linkGeom(l));
+      let hopCount = 0; for (const m of cableCrossings(g2).values()) for (const xs of m.values()) hopCount += xs.length;
+      return { crossings: n, hops: hopCount, junctions: junctionDots(g2).length, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
     }
 
     function layoutSites(list) {
@@ -9669,7 +9693,7 @@
         const pinned = mode !== 'location' && Number.isFinite(a.posX) && Number.isFinite(a.posY);
         const tx = pinned ? a.posX : p.x, ty = pinned ? a.posY : p.y;
         const prev = old.get(key);
-        G.nodes.set(key, { key, asset: a, w: Math.max(NODE_W, widths.get(key) || 0), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod, spine: !!p.spine && !pinned });
+        G.nodes.set(key, { key, asset: a, w: nodeW(key, widths), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod, spine: !!p.spine && !pinned });
       }
       // Links
       const index = idx();
@@ -9700,6 +9724,25 @@
         if (hp && (hp.host === l.a || hp.host === l.b)) { l.pod = hp; (hp.links = hp.links || []).push(l); }
       }
       for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; }
+      // Redundant uplinks arriving at the same row each get their own lane, so two of them never run on one line
+      const rows = new Map();
+      for (const l of G.links) {
+        if (l.kind !== 'extra') continue;
+        const A = G.nodes.get(l.a), B = G.nodes.get(l.b), dn = A.ty > B.ty ? A : B, up = dn === A ? B : A;
+        const k = Math.round(dn.ty);
+        if (!rows.has(k)) rows.set(k, []);
+        rows.get(k).push({ l, x0: Math.min(up.tx, dn.tx), x1: Math.max(up.tx, dn.tx) });
+      }
+      for (const list of rows.values()) {
+        // interval colouring: a lane is reused only by links whose horizontal runs do not overlap
+        list.sort((x, y) => x.x0 - y.x0 || x.x1 - y.x1);
+        const ends = [];
+        for (const it of list) {
+          let lane = ends.findIndex((e) => e < it.x0 - 24);
+          if (lane < 0) { lane = ends.length; ends.push(it.x1); } else ends[lane] = it.x1;
+          it.l.lane = Math.min(lane, 3);
+        }
+      }
       if (G.selected && !G.nodes.has(G.selected)) G.selected = null;
       computePath();
       updateMatches();
@@ -9786,9 +9829,9 @@
     // (like an org chart), so they lie on top of each other instead of fanning out; stacked endpoints hang off a
     // spine down the left of their column. Redundant uplinks run on their own lane just above the device.
     const BUS = 26, LANE = 16, OFF = 18;
-    // Redundant uplinks and port links stay hidden (a "+N" badge on the device) until one of their ends is
-    // selected or hovered, unless "always show" is on: a meshed network otherwise turns into a web of dashes.
-    const quiet = (l) => (l.kind === 'extra' || l.kind === 'iface') && !prefs.mapExtrasAll && !(G.path && G.path.links.has(l.sig))
+    // Every connection is drawn. Optionally (Display menu) redundant uplinks and port links are tucked away
+    // behind a "+N links" badge until one of their ends is selected or hovered.
+    const quiet = (l) => (l.kind === 'extra' || l.kind === 'iface') && prefs.mapExtrasOnSelect && !(G.path && G.path.links.has(l.sig))
       && l.a !== G.selected && l.b !== G.selected && !(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
     function linkGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
@@ -9812,7 +9855,8 @@
           const up = A.y < B.y ? A : B, dn = up === A ? B : A;
           const y1 = up.y + NODE_H / 2, y2 = dn.y - NODE_H / 2;
           if (y2 - y1 >= 40 && y2 - y1 <= GAP_Y * 1.25 && !dn.pod) {
-            const ux = up.x + (dn.x >= up.x ? OFF : -OFF), dx = dn.x + (up.x >= dn.x ? OFF : -OFF), laneY = y2 - LANE;
+            const lane = l.lane || 0;
+            const ux = up.x + (dn.x >= up.x ? OFF + lane * 6 : -OFF - lane * 6), dx = dn.x + (up.x >= dn.x ? OFF + lane * 6 : -OFF - lane * 6), laneY = y2 - LANE + 4 - lane * 7;
             const pts = [{ x: ux, y: y1 }, { x: ux, y: laneY }, { x: dx, y: laneY }, { x: dx, y: y2 }];
             return { type: 'p', pts, hit: null, top: up === A ? 'a' : 'b' };
           }
@@ -9833,14 +9877,78 @@
       }
       return pts[pts.length - 1];
     }
-    function tracePoly(c, pts, r) {
+    const HOP = 5;
+    function tracePoly(c, pts, r, hops) {
       c.moveTo(pts[0].x, pts[0].y);
+      const hopTo = (i, x, y) => { // along segment i (horizontal), before heading to x
+        const list = hops && hops.get(i);
+        if (!list) return;
+        const fwd = x > pts[i - 1].x;
+        for (const hx of fwd ? list : list.slice().reverse()) {
+          c.lineTo(fwd ? hx - HOP : hx + HOP, y);
+          if (fwd) c.arc(hx, y, HOP, Math.PI, 0, false); else c.arc(hx, y, HOP, 0, Math.PI, true);
+        }
+      };
       for (let i = 1; i < pts.length - 1; i++) {
         const a = pts[i - 1], b = pts[i], n = pts[i + 1];
+        if (a.y === b.y) hopTo(i, b.x, b.y);
         const rr = Math.min(r, (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 2, (Math.abs(n.x - b.x) + Math.abs(n.y - b.y)) / 2);
         if (rr < 0.5) c.lineTo(b.x, b.y); else c.arcTo(b.x, b.y, n.x, n.y, rr);
       }
-      c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      const last = pts[pts.length - 1], pen = pts[pts.length - 2];
+      if (pen.y === last.y) hopTo(pts.length - 1, last.x, last.y);
+      c.lineTo(last.x, last.y);
+    }
+    // Where cables cross without connecting: the horizontal one hops over. Returns Map(link → Map(segment → [x]))
+    function cableCrossings(geoms) {
+      const H = [], V = [];
+      for (const [l, g] of geoms) {
+        if (g.type !== 'p') continue;
+        for (let i = 1; i < g.pts.length; i++) {
+          const a = g.pts[i - 1], b = g.pts[i];
+          if (a.y === b.y && a.x !== b.x) H.push({ l, i, y: a.y, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x) });
+          else if (a.x === b.x && a.y !== b.y) V.push({ l, x: a.x, y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) });
+        }
+      }
+      const out = new Map();
+      for (const h of H) for (const v of V) {
+        if (v.l === h.l || v.x <= h.x0 + HOP + 6 || v.x >= h.x1 - HOP - 6 || h.y <= v.y0 + 2 || h.y >= v.y1 - 2) continue;
+        // a parent's own cables meet on its bus: same trunk start means connected, not crossing
+        const gh = geoms.get(h.l), gv = geoms.get(v.l);
+        if (gh.pts[0].x === gv.pts[0].x && gh.pts[0].y === gv.pts[0].y) continue;
+        if (!out.has(h.l)) out.set(h.l, new Map());
+        const m = out.get(h.l);
+        if (!m.has(h.i)) m.set(h.i, []);
+        m.get(h.i).push(v.x);
+      }
+      for (const m of out.values()) for (const [i, xs] of m) {
+        xs.sort((p, q) => p - q);
+        m.set(i, xs.filter((x, k) => !k || x - xs[k - 1] > HOP * 2 + 2)); // merge hops that would touch
+      }
+      return out;
+    }
+    // Junction dots: where a bus or spine branches (a T), so a split never looks like a crossing
+    function junctionDots(geoms) {
+      const groups = new Map();
+      const add = (key, at, v, end) => { if (!groups.has(key)) groups.set(key, { at, vals: [], ends: [] }); const g = groups.get(key); g.vals.push(v); if (end !== undefined) g.ends.push(end); };
+      for (const [l, g] of geoms) {
+        if (g.type !== 'p' || l.kind === 'extra' || l.kind === 'iface') continue;
+        const t = g.pts[0];
+        if (g.pts.length === 5) { // spine: trunk → bus → spine → leaf
+          const busY = g.pts[1].y, sx = g.pts[2].x;
+          add('b|' + t.x + '|' + busY, busY, t.x); add('b|' + t.x + '|' + busY, busY, sx);
+          add('s|' + sx + '|' + busY, sx, busY); add('s|' + sx + '|' + busY, sx, g.pts[3].y);
+        } else if (g.pts.length === 4) {
+          const busY = g.pts[1].y;
+          add('b|' + t.x + '|' + busY, busY, t.x); add('b|' + t.x + '|' + busY, busY, g.pts[2].x);
+        }
+      }
+      const dots = [];
+      for (const [k, g] of groups) {
+        const lo = Math.min(...g.vals), hi = Math.max(...g.vals);
+        for (const v of new Set(g.vals)) if (v > lo + 0.5 && v < hi - 0.5) dots.push(k[0] === 'b' ? { x: v, y: g.at } : { x: g.at, y: v });
+      }
+      return dots;
     }
     function pointAt(g, t) {
       if (g.type === 'p') return polyAt(g.pts, t);
@@ -10029,15 +10137,18 @@
       // links
       const lit = (l) => G.hoverLink === l || (G.path && G.path.links.has(l.sig)) ? 2 : (G.path || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)))) ? 0 : 1;
       const drawOrder = G.links.slice().sort((x, y) => lit(x) - lit(y)); // shared trunks: the highlighted cable is painted last
+      const geoms = new Map();
+      for (const l of drawOrder) if (!inPod(l) && !quiet(l)) geoms.set(l, linkGeom(l));
+      const hops = cableCrossings(geoms);
       for (const l of drawOrder) {
-        if (inPod(l) || quiet(l)) continue;
-        const g = linkGeom(l);
+        if (!geoms.has(l)) continue;
+        const g = geoms.get(l);
         const onPath = G.path && G.path.links.has(l.sig);
         const hover = G.hoverLink === l;
         const dim = (G.path && !onPath) || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)));
         c.globalAlpha = dim ? 0.12 : 1;
         c.beginPath();
-        if (g.type === 'p') tracePoly(c, g.pts, 10);
+        if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l));
         else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
         c.lineWidth = (hover || onPath ? 2.6 : 1.6) / Math.min(1, G.view.k) * Math.min(1, G.view.k);
         c.strokeStyle = hover || onPath ? col.accent : l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : l.kind === 'iface' ? col.text3 : col.border;
@@ -10083,6 +10194,20 @@
           const pt = pointAt(g, 1 - t);
           c.beginPath(); c.arc(pt.x, pt.y, 2.6, 0, Math.PI * 2);
           c.fillStyle = onPath ? col.accent : col.cat[1]; c.fill();
+        }
+      }
+      c.globalAlpha = 1;
+      // junction dots on buses and spines, and a small cap where each cable meets a device
+      c.globalAlpha = G.path || G.matches ? 0.35 : 1;
+      c.fillStyle = col.border;
+      for (const d of junctionDots(geoms)) { c.beginPath(); c.arc(d.x, d.y, 3.4, 0, Math.PI * 2); c.fill(); }
+      const caps = new Set();
+      for (const [l, g] of geoms) {
+        if (g.type !== 'p') continue;
+        for (const pt of [g.pts[0], g.pts[g.pts.length - 1]]) {
+          const k = pt.x + ',' + pt.y; if (caps.has(k)) continue; caps.add(k);
+          c.beginPath(); c.arc(pt.x, pt.y, 2.6, 0, Math.PI * 2);
+          c.fillStyle = l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : col.border; c.fill();
         }
       }
       c.globalAlpha = 1;
@@ -10315,7 +10440,7 @@
       });
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
-        { checkbox: true, label: 'Always show them (not only for the selected device)', checked: !!prefs.mapExtrasAll, disabled: !prefs.mapExtras, onToggle: (on) => { prefs.mapExtrasAll = on; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
+        { checkbox: true, label: 'Only for the selected device (+N badge otherwise)', checked: !!prefs.mapExtrasOnSelect, onToggle: (on) => { prefs.mapExtrasOnSelect = on; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));
@@ -10353,7 +10478,7 @@
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasAll ? '' : 'Shown when you select or hover one of its devices; the +N badge counts them'}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasAll ? '' : ' (on selection)'}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasOnSelect ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasOnSelect ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
