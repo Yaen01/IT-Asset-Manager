@@ -151,7 +151,13 @@ file are kept as they are. Licences are stored in the same file under
 Download a ready-made template from **Settings → Data & files → CSV template**
 (also in the Export menu and the command palette), or start from
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
-One row per asset; only **Hostname** is required. Column names are matched
+One row per asset; only **Hostname** is required.
+
+**The format is frozen for compatibility.** The original 31 columns, from
+*Hostname* to *Interfaces*, keep their names, order and meaning, and files in
+that format always import exactly as they did. Newer columns (*Ports*,
+*Power (W)*, the disposal columns) come after them and are optional; leave
+them out and nothing changes. Column names are matched
 loosely (`IP`, `Serial`, `Make` work too) and anything unrecognised can be
 matched by hand or added to notes during import.
 
@@ -165,18 +171,18 @@ matched by hand or added to notes during import.
 | IP Address, MAC Address | `10.0.0.2 (Management), 10.0.9.2 (iDRAC)`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas, each with an optional label in brackets; the first is the primary; `DHCP` allowed |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
-| Ports | `48` | Number of ports on a switch, router or firewall |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
 | Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
-| Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Owner, Assigned To, Due Back | `IT Department`, `Jane Doe`, `2027-06-30` | |
 | Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
 | Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
-| Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
 | Tags | `network, edge` | Comma-separated (quote the cell) |
 | Notes | | Free text |
 | Interfaces | `ge-0/0/1>FW-HQ-01:port2` | `port>peer-host:peer-port`, several separated by `;` |
+| Ports | `48` | Number of ports on a switch, router or firewall |
+| Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
+| Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | *Custom fields* | | One column per field, named by its label |
 
 ## Saving and teamwork

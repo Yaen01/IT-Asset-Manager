@@ -1603,7 +1603,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.30.000';
+  const VERSION = '2.31.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2877,9 +2877,13 @@
     return rows;
   }
 
-  const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
-    'parentId', 'additionalUplinks', 'portCount', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+  // The CSV format is frozen for compatibility: these 31 columns stay exactly as they are, in this order.
+  // A new field may only be added as an optional column at the end (CSV_ADDED_KEYS), never in between.
+  const CSV_LEGACY_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
+    'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
+    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+  const CSV_ADDED_KEYS = ['portCount', 'powerW', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
+  const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -4731,7 +4735,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);

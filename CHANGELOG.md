@@ -3,6 +3,16 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.31.000 (2026-12-14)
+
+- **CSV format restored and frozen.** Versions 2.24–2.28 had inserted the
+  *Ports*, *Power (W)* and disposal columns in the middle of the CSV export
+  and template. The original 31 columns (*Hostname* … *Interfaces*) are back
+  in their original order, with the newer columns after them. Files in the
+  original format still import exactly as before; a regression test now
+  imports the original template on every release and checks the columns and
+  values, so this cannot change again unnoticed.
+
 ## 2.30.000 (2026-12-14)
 
 - **Network map: easy to tell what is connected.** The tidy layout stays, and
