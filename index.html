@@ -1599,7 +1599,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.26.000';
+  const VERSION = '2.27.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1700,6 +1700,11 @@
     { key: 'purchaseCost',      label: 'Purchase cost',         group: 'lifecycle', csv: 'Purchase Cost', aliases: ['purchase cost', 'cost', 'price'], type: 'money' },
     { key: 'warrantyExpires',   label: 'Warranty expires',      group: 'lifecycle', csv: 'Warranty Expires', aliases: ['warranty expires', 'warranty expiration', 'warranty end', 'warranty'], type: 'date' },
     { key: 'eolDate',           label: 'End of life',           group: 'lifecycle', csv: 'End of Life', aliases: ['end of life', 'eol', 'eol date', 'end of support'], type: 'date' },
+    { key: 'disposedOn',        label: 'Disposed on',           group: 'lifecycle', csv: 'Disposed On', aliases: ['disposed on', 'disposal date', 'date disposed', 'disposed'], type: 'date' },
+    { key: 'disposalMethod',    label: 'Disposal method',       group: 'lifecycle', csv: 'Disposal Method', aliases: ['disposal method', 'disposed how', 'disposal'] },
+    { key: 'dataWipe',          label: 'Data wipe',             group: 'lifecycle', csv: 'Data Wipe', aliases: ['data wipe', 'data sanitisation', 'data sanitization', 'wipe', 'data destruction'] },
+    { key: 'disposalRef',       label: 'Disposal certificate',  group: 'lifecycle', csv: 'Disposal Reference', aliases: ['disposal reference', 'disposal certificate', 'certificate', 'destruction certificate', 'cod'] },
+    { key: 'disposalProceeds',  label: 'Disposal proceeds',     group: 'lifecycle', csv: 'Disposal Proceeds', aliases: ['disposal proceeds', 'sale price', 'sold for', 'proceeds'], type: 'money' },
     { key: 'lastAudited',       label: 'Last audited',          group: 'lifecycle', csv: 'Last Audited', aliases: ['last audited', 'audited', 'last verified'], type: 'date' },
     { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
     { key: 'tags',              label: 'Tags',                  group: 'identity',  csv: 'Tags', aliases: ['tags', 'labels'], type: 'tags' },
@@ -1716,7 +1721,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
+    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -1819,6 +1824,8 @@
     a.tags = normalizeTags(a.tags);
     for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
+    if (a.disposalMethod) a.disposalMethod = parseChoice(DISPOSAL_METHODS, a.disposalMethod) || a.disposalMethod;
+    if (a.dataWipe) a.dataWipe = parseChoice(DATA_WIPES, a.dataWipe) || a.dataWipe;
     for (const k of ['posX', 'posY']) {
       if (a[k] === undefined) continue;
       const n = Number(a[k]);
@@ -2178,6 +2185,9 @@
     for (const k of DATE_KEYS) {
       if (asset[k] && !isValidDate(asset[k])) errors.push({ field: k, message: FIELD_BY_KEY[k].label + ' must be a date (YYYY-MM-DD).' });
     }
+    if (asset.disposalProceeds && Number.isNaN(parseMoney(asset.disposalProceeds))) errors.push({ field: 'disposalProceeds', message: 'Disposal proceeds must be a number.' });
+    if (str(asset.disposalMethod).trim() && !DISPOSAL_METHODS.some((m) => m.key === asset.disposalMethod)) errors.push({ field: 'disposalMethod', message: 'Disposal method is one of: ' + DISPOSAL_METHODS.map((m) => m.label).join(', ') + '.' });
+    if (str(asset.dataWipe).trim() && !DATA_WIPES.some((m) => m.key === asset.dataWipe)) errors.push({ field: 'dataWipe', message: 'Data wipe is one of: ' + DATA_WIPES.map((m) => m.label).join(', ') + '.' });
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
@@ -2320,6 +2330,7 @@
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
     for (const loc of rackLocations(assets)) for (const [x, y] of rackLayout(assets, loc).overlaps) add('warning', 'rack-overlap', x.hostname + ' and ' + y.hostname + ' overlap in ' + loc + ' (U' + rackUnitOf(x) + ', U' + rackUnitOf(y) + ')', [x.id, y.id]);
+    for (const a of assets) if (needsWipe(a)) add('warning', 'no-wipe', a.hostname + ' was disposed of with no data wipe recorded', [a.id]);
     for (const loc of rackLocations(assets)) {
       const pw = rackPower(assets, loc);
       if (pw.state === 'over') add('critical', 'rack-power', loc + ' draws ' + pw.draw + ' W, more than its ' + pw.capacity + ' W of UPS / PDU capacity (' + pw.pct + '%)', pw.devices.map((d) => d.asset.id));
@@ -2837,7 +2848,7 @@
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -3029,6 +3040,7 @@
         else if (k === 'lifecycle') a.lifecycle = mapLifecycleLabel(v);
         else if (k === 'interfaces') { const p = parseInterfaceEntries(v); report.badInterfaces += p.errors.length; a.interfaces = p.entries; }
         else if (k === 'tags') a.tags = normalizeTags(v);
+        else if (k === 'disposalMethod' || k === 'dataWipe') a[k] = parseChoice(k === 'dataWipe' ? DATA_WIPES : DISPOSAL_METHODS, v) || v;
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') a.mac = normalizeMac(v) || v;
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
@@ -3292,6 +3304,7 @@
     licenses:    { label: 'Licence compliance', desc: 'Seats bought against seats assigned, renewal dates and annual cost.', opts: [] },
     summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
     spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] },
+    disposals:   { label: 'Disposal register', desc: 'Assets disposed of: date, method, data wipe and certificate, with book value at disposal, proceeds and gain or loss.', opts: ['site'] },
     racks:       { label: 'Rack space and power', desc: 'Units used and free, power draw against UPS / PDU capacity, and heat per rack.', opts: [] },
     spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many people are affected.', opts: ['site'] }
   };
@@ -3404,6 +3417,25 @@
       out.totals = { year: 'Total', count: out.rows.reduce((t, r) => t + r.count, 0), spend: money2(out.rows.reduce((t, r) => t + r.spend, 0)) };
       out.subtitle = site || 'All sites';
       if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
+    } else if (kind === 'disposals') {
+      ['date:Disposed on:date', 'hostname:Asset', 'assetTag:Asset tag', 'serial:Serial', 'type:Type', 'method:Method', 'wipe:Data wipe', 'ref:Certificate', 'book:Book value:money', 'proceeds:Proceeds:money', 'gain:Gain / loss:money'].forEach((x) => col(...x.split(':')));
+      let noWipe = 0;
+      for (const a of assets) {
+        if (effectiveLifecycle(a) !== 'disposed' || !inSite(a)) continue;
+        const at2 = isValidDate(a.disposedOn) ? Date.parse(a.disposedOn + 'T12:00:00Z') : at;
+        const bv = bookValue(a, at2);
+        const pr = parseMoney(a.disposalProceeds);
+        const proceeds = pr === null || Number.isNaN(pr) ? 0 : pr;
+        if (needsWipe(a)) noWipe++;
+        out.rows.push({ id: a.id, date: str(a.disposedOn), hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial), type: typeOf(a), method: a.disposalMethod ? choiceLabel(DISPOSAL_METHODS, a.disposalMethod) : '',
+          wipe: holdsData(a) ? (a.dataWipe ? choiceLabel(DATA_WIPES, a.dataWipe) : 'Not recorded') : '', ref: str(a.disposalRef), book: bv === null ? '' : bv, proceeds, gain: money2(proceeds - (bv || 0)) });
+      }
+      out.rows.sort((x, y) => (y.date || '').localeCompare(x.date || '') || naturalCompare(x.hostname, y.hostname));
+      const sum = (k) => money2(out.rows.reduce((t, r) => t + (Number(r[k]) || 0), 0));
+      out.totals = { date: plural0(out.rows.length, 'asset'), book: sum('book'), proceeds: sum('proceeds'), gain: sum('gain') };
+      out.subtitle = (site ? site + ' · ' : '') + 'To ' + asOf;
+      if (noWipe) out.notes.push(plural0(noWipe, 'data-bearing asset') + ' with no data wipe recorded.');
+      out.notes.push('Book value is straight-line depreciation on the disposal date; gain / loss is proceeds minus book value.');
     } else if (kind === 'racks') {
       ['rack:Rack', 'size:Size (U):int', 'used:Used (U):int', 'free:Free (U):int', 'devices:Devices:int', 'draw:Draw (W):int', 'capacity:Capacity (W):int', 'load:Power load', 'btu:Heat (BTU/h):int'].forEach((x) => col(...x.split(':')));
       let est = 0;
@@ -3474,6 +3506,68 @@
     const used = new Set();
     for (const p of placed) for (let u = p.bottom; u <= p.top; u++) used.add(u);
     return { location, size, placed, unplaced, overlaps, usedUnits: used.size, freeUnits: size - used.size };
+  }
+
+  /* ---------------------------------------------------------------------
+     Disposal: how an asset left (method, date, certificate, proceeds) and
+     what happened to its data. Devices that hold data need a recorded wipe.
+     --------------------------------------------------------------------- */
+  const DISPOSAL_METHODS = [
+    { key: 'recycled', label: 'Recycled (e-waste)' }, { key: 'sold', label: 'Sold' }, { key: 'donated', label: 'Donated' },
+    { key: 'returned', label: 'Returned to vendor / lessor' }, { key: 'destroyed', label: 'Destroyed' }, { key: 'lost', label: 'Lost or stolen' }, { key: 'other', label: 'Other' }
+  ];
+  const DATA_WIPES = [
+    { key: 'wiped', label: 'Wiped (software erase)' }, { key: 'shredded', label: 'Drives physically destroyed' }, { key: 'removed', label: 'Drives removed and kept' },
+    { key: 'nodata', label: 'No data on the device' }, { key: 'notdone', label: 'Not done' }
+  ];
+  function parseChoice(list, v) {
+    const t = lower(str(v).trim());
+    if (!t) return '';
+    const hit = list.find((x) => x.key === t || lower(x.label) === t || lower(x.label).startsWith(t + ' ') || lower(x.label).split(' (')[0] === t);
+    if (hit) return hit.key;
+    if (list === DISPOSAL_METHODS) { if (/recycl|e-?waste|weee/.test(t)) return 'recycled'; if (/sold|sale|resold/.test(t)) return 'sold'; if (/donat/.test(t)) return 'donated'; if (/return|lease|lessor/.test(t)) return 'returned'; if (/destr|shred|crush/.test(t)) return 'destroyed'; if (/lost|stolen|theft/.test(t)) return 'lost'; }
+    if (list === DATA_WIPES) { if (/shred|destr|crush|degauss/.test(t)) return 'shredded'; if (/wipe|erase|purge|clear|800-88|dban|blancco/.test(t)) return 'wiped'; if (/remov|kept|retain/.test(t)) return 'removed'; if (/^(no data|none|n\/a|na)$/.test(t)) return 'nodata'; if (/not|pending|^no$/.test(t)) return 'notdone'; }
+    return '';
+  }
+  const choiceLabel = (list, k) => { const x = list.find((m) => m.key === k); return x ? x.label : str(k); };
+  const HOLDS_DATA = new Set(['physical_server', 'storage', 'physical_workstation', 'laptop', 'mobile_device', 'printer']);
+  const holdsData = (a) => HOLDS_DATA.has(a.category);
+  const needsWipe = (a) => effectiveLifecycle(a) === 'disposed' && holdsData(a) && (!a.dataWipe || a.dataWipe === 'notdone');
+  // The asset after disposal: lifecycle disposed, offline, out of its rack and away from any person
+  function disposeAsset(a, rec) {
+    const c = clone(a);
+    c.lifecycle = 'disposed'; c.status = 'offline';
+    c.disposedOn = isValidDate(rec.date) ? rec.date : todayISO();
+    for (const k of ['disposalMethod', 'dataWipe', 'disposalRef']) if (rec[k] !== undefined) c[k] = str(rec[k]);
+    if (rec.proceeds !== undefined) c.disposalProceeds = str(rec.proceeds);
+    c.assignedTo = ''; c.dueBack = ''; c.rackUnit = '';
+    return c;
+  }
+  // What disposing these assets would affect: people holding them, devices uplinking to them, licences
+  function disposalCheck(assets, ids, licenses) {
+    const set = new Set(ids.map(lower));
+    const list = assets.filter((a) => set.has(lower(a.id)));
+    const idx = indexAssets(assets);
+    const dependants = assets.filter((a) => !set.has(lower(a.id)) && ((a.parentId && set.has(lower(a.parentId))) || uplinkNames(a, idx).some((h) => { const b = idx.host(h); return b && set.has(lower(b.id)); })));
+    return {
+      assets: list,
+      already: list.filter((a) => effectiveLifecycle(a) === 'disposed'),
+      assigned: list.filter((a) => str(a.assignedTo).trim()),
+      dependants,
+      dataBearing: list.filter(holdsData),
+      licenses: (licenses || []).filter((l) => (l.assets || []).some((x) => set.has(lower(x))))
+    };
+  }
+  function disposalCertificate(assets, info, now) {
+    info = info || {};
+    const date = isValidDate(info.date) ? info.date : todayISO(now);
+    return {
+      title: 'Certificate of asset disposal', org: str(info.org), by: str(info.by), date,
+      reference: str(info.reference).trim() || 'DSP-' + date.replace(/-/g, '') + '-' + String(assets.length).padStart(2, '0'),
+      method: choiceLabel(DISPOSAL_METHODS, info.method), rows: assets.map((a, i) => ({ n: i + 1, hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial),
+        type: getCategory(a.category).label, model: [a.manufacturer, a.model].filter(Boolean).join(' '), wipe: holdsData(a) ? choiceLabel(DATA_WIPES, a.dataWipe) || 'Not recorded' : 'No data storage' })),
+      statement: 'The assets listed were taken out of service and disposed of as stated. Where a device held data, the data was removed or destroyed as recorded against it.'
+    };
   }
 
   /* ---------------------------------------------------------------------
@@ -4498,7 +4592,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6340,6 +6434,7 @@
       <button type="button" class="btn sm" data-act="bulk-service" title="Log the same work on every selected asset, e.g. a firmware upgrade">${icon('tool')} Log service</button>
       <button type="button" class="btn sm" data-act="bulk-assign" aria-haspopup="menu">${icon('user')} Assign</button>
       <button type="button" class="btn sm" data-act="export-selected">${icon('download')} Export CSV</button>
+      <button type="button" class="btn sm" data-act="bulk-dispose" title="Record that these assets left the organisation: method, date, data wipe, certificate">${icon('trash')} Dispose</button>
       <button type="button" class="btn sm danger" data-act="bulk-delete">${icon('trash')} Delete</button>
       <button type="button" class="btn sm ghost icon" data-act="clear-selection" aria-label="Clear selection">${icon('x')}</button>` : '');
 
@@ -6524,6 +6619,9 @@
         case 'purchaseDate': case 'lastAudited': case 'lastSeen': return a[k] ? fmtDate(a[k]) + (k !== 'purchaseDate' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
+        case 'disposalMethod': return a.disposalMethod ? C.choiceLabel(C.DISPOSAL_METHODS, a.disposalMethod) : '';
+        case 'dataWipe': return a.dataWipe ? C.choiceLabel(C.DATA_WIPES, a.dataWipe) : (C.needsWipe(a) ? html`<span class="badge tone-warning">Not recorded</span>` : '');
+        case 'disposalProceeds': return a.disposalProceeds ? fmtMoney(C.parseMoney(a.disposalProceeds)) : '';
         case 'powerW': {
           if (a.category === 'power') return a.powerW ? fmtNum(+a.powerW) + ' W capacity' : '';
           const pw = C.powerOf(a);
@@ -6539,7 +6637,7 @@
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
-      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
+      ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
     const blocks = groups.map(([title, keys]) => {
@@ -6550,8 +6648,9 @@
         return html`<dt>${k === 'ip' && C.ipEntries(a.ip).length > 1 ? 'IP addresses' : f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] && !(k === 'ip' && (C.ipEntries(a.ip).length > 1 || (C.ipEntries(a.ip)[0] || {}).label)) ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
+    const disposedNote = C.effectiveLifecycle(a) === 'disposed' ? html`<div class="owner-note">${icon('trash')}<div><b>Disposed${a.disposedOn ? ' on ' + fmtDate(a.disposedOn) : ''}</b>${a.disposalMethod ? ' · ' + C.choiceLabel(C.DISPOSAL_METHODS, a.disposalMethod) : ''}<br>${C.needsWipe(a) ? html`<span style="color:var(--warn)">No data wipe recorded for a device that held data.</span> ` : ''}<button type="button" class="link-btn" data-act="dispose" data-id="${a.id}">${a.disposalMethod ? 'Edit disposal record' : 'Record the disposal'}</button></div></div>` : '';
     const note = isExternal(a) ? html`<div class="owner-note">${icon('lock')}<div><b>Owned by ${a.owner}</b><br>Not managed by ${defaultOwner()}. Coordinate any change to this asset with its owner.</div></div>` : '';
-    return html`${note}${blocks}
+    return html`${disposedNote}${note}${blocks}
       ${drawerLicenses(a)}
       ${a.notes ? html`<div class="section-title">Notes</div><p style="white-space:pre-wrap;margin:0 0 18px">${a.notes}</p>` : ''}
       ${empty ? html`<p class="faint" style="font-size:12.5px">${plural(empty, 'field')} not filled in. <button type="button" class="btn sm ghost" data-act="edit-asset" data-id="${a.id}">Add details</button></p>` : ''}
@@ -6628,6 +6727,7 @@
       { label: 'Show history', icon: 'history', fn: () => openDrawer(a.id, 'history') },
       { label: 'Log service…', icon: 'tool', fn: () => serviceDialog([a.id]) },
       { label: 'Outage impact…', icon: 'alert', fn: () => outageDialog([a.id]) },
+      { label: C.effectiveLifecycle(a) === 'disposed' ? 'Edit disposal record…' : 'Dispose…', icon: 'trash', fn: () => disposeDialog([a.id]) },
       { label: 'Print label…', icon: 'qr', fn: () => printLabels([a.id]) },
       { label: 'Copy as JSON', icon: 'file', fn: () => copyText(JSON.stringify(C.serializeAsset(a), null, 2), 'Asset JSON copied.') },
       { label: 'Find in inventory', icon: 'list', fn: () => { setInventoryQuery('host:' + a.hostname); go('inventory'); } },
@@ -6661,7 +6761,7 @@
     ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
-    ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
+    ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1], ['disposedOn', 1], ['disposalMethod', 1], ['dataWipe', 1], ['disposalRef', 1], ['disposalProceeds', 1]]],
     ['Notes', [['notes', 2]]]
   ];
   // The primary address, and a "+N" chip listing the rest with their labels
@@ -6671,7 +6771,7 @@
     const more = list.slice(1);
     return html`<span class="mono">${list[0].ip}</span>${more.length ? html` <span class="badge ip-more" title="${list.map((e) => e.ip + (e.label ? ' – ' + e.label : '')).join('\n')}">+${more.length}</span>` : ''}`;
   }
-  const PLACEHOLDERS = { powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
+  const PLACEHOLDERS = { disposalRef: 'e.g. certificate of destruction no.', disposalProceeds: 'Amount received, if sold', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
     os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk', assetTag: 'e.g. IT-1042',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
@@ -6704,6 +6804,7 @@
       if (f.custom) control = customControl(f.def, a[key], id);
       else if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>`;
       else if (key === 'status') control = html`<select class="select" id="${id}" name="${key}" required>${Object.entries(C.STATUSES).map(([k, s]) => html`<option value="${k}" ${a.status === k ? raw('selected') : ''}>${s.label}</option>`)}${a.status && !C.STATUSES[a.status] ? html`<option value="${a.status}" selected>${a.status} (custom)</option>` : ''}</select>`;
+      else if (key === 'disposalMethod' || key === 'dataWipe') { const list = key === 'dataWipe' ? C.DATA_WIPES : C.DISPOSAL_METHODS; control = html`<select class="select" id="${id}" name="${key}"><option value="">Not recorded</option>${list.map((m) => html`<option value="${m.key}" ${a[key] === m.key ? raw('selected') : ''}>${m.label}</option>`)}${a[key] && !list.some((m) => m.key === a[key]) ? html`<option value="${a[key]}" selected>${a[key]}</option>` : ''}</select>`; }
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
@@ -6737,6 +6838,16 @@
         const syncNext = () => { const sub = C.parseCidr(vlanEl.value); nextBtn.hidden = !sub; if (sub) nextBtn.title = 'Use the first free address in ' + sub.cidr; };
         vlanEl.addEventListener('input', syncNext); syncNext();
         // IP addresses: one row per address (address + optional label); the hidden "ip" input holds "a (label), b"
+        // Disposal fields only appear once the lifecycle is "Disposed" (or when they already hold something)
+        const DISP = ['disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
+        const syncDisposal = () => {
+          const lc = $('[name=lifecycle]', dlg);
+          const on = (lc && lc.value === 'disposed') || DISP.some((k) => { const el = $('[name=' + k + ']', dlg); return el && el.value; });
+          for (const k of DISP) { const f = $('.field[data-field=' + k + ']', dlg); if (f) f.hidden = !on; }
+        };
+        syncDisposal();
+        const lcSel = $('[name=lifecycle]', dlg);
+        if (lcSel) lcSel.addEventListener('change', () => { syncDisposal(); if (lcSel.value === 'disposed') { const d = $('[name=disposedOn]', dlg); if (d && !d.value) d.value = C.todayISO(); } });
         const ipHidden = $('#af-ip', dlg), ipRows = $('#ip-rows', dlg);
         const readIpRows = () => $$('.ip-row', ipRows).map((r) => ({ ip: $('[data-ipv]', r).value.trim(), label: $('[data-ipl]', r).value.trim() }));
         const syncIp = () => { ipHidden.value = C.formatIpEntries(readIpRows()); ipHidden.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -6823,7 +6934,7 @@
           out.parentId = pa ? pa.id : ph ? '\u0000' + ph : '';
           out.additionalUplinks = C.str(out.additionalUplinks).split(',').map((s) => s.trim()).filter(Boolean).join(', ');
           if (out.mac && C.normalizeMac(out.mac)) out.mac = C.normalizeMac(out.mac);
-          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited', 'dueBack']) out[k] = C.normalizeDateInput(out[k]);
+          for (const k of ['purchaseDate', 'warrantyExpires', 'eolDate', 'lastAudited', 'dueBack', 'disposedOn']) out[k] = C.normalizeDateInput(out[k]);
           if (!out.id) out.id = '\u0000new';
           return out;
         };
@@ -7803,6 +7914,75 @@
 
   /* ---- Handover forms ---- */
   const handoverTerms = () => (prefs.handoverTerms === undefined ? C.HANDOVER_DEFAULT_TERMS : prefs.handoverTerms);
+  /* ---------- Disposal ---------- */
+  function disposeDialog(ids) {
+    const chk = C.disposalCheck(S.assets, ids, licenses());
+    const list = chk.assets;
+    if (!list.length) return null;
+    const one = list.length === 1 ? list[0] : null;
+    const same = (k) => (list.every((a) => a[k] === list[0][k]) ? list[0][k] : '');
+    const warn = [];
+    if (chk.assigned.length) warn.push(plural(chk.assigned.length, 'asset') + ' still assigned (' + chk.assigned.map((a) => a.hostname + ' → ' + a.assignedTo).join(', ') + '): they will be checked in.');
+    if (chk.dependants.length) warn.push(plural(chk.dependants.length, 'device') + ' uplink to ' + (one ? one.hostname : 'these') + ' (' + chk.dependants.slice(0, 6).map((a) => a.hostname).join(', ') + (chk.dependants.length > 6 ? '…' : '') + '): re-point them.');
+    if (chk.licenses.length) warn.push('Licence seats are freed: ' + chk.licenses.map((l) => l.name).join(', ') + '.');
+    const m = openModal({ title: one ? (C.effectiveLifecycle(one) === 'disposed' ? 'Disposal record: ' : 'Dispose of ') + one.hostname : 'Dispose of ' + plural(list.length, 'asset'), focus: '#dp-method',
+      body: html`${one ? '' : html`<p class="faint" style="margin-top:0">${list.map((a) => a.hostname).join(', ')}</p>`}
+        ${warn.length ? html`<div class="rk-alert info" role="status" style="display:block">${warn.map((w) => html`<div>${w}</div>`)}</div>` : ''}
+        <div class="form-grid">
+          <div class="field"><label for="dp-date">Disposed on</label><input type="date" class="input" id="dp-date" value="${same('disposedOn') || C.todayISO()}" required /></div>
+          <div class="field"><label for="dp-method">Method</label><select class="select" id="dp-method">${C.DISPOSAL_METHODS.map((x) => html`<option value="${x.key}" ${same('disposalMethod') === x.key ? raw('selected') : ''}>${x.label}</option>`)}</select></div>
+          <div class="field"><label for="dp-wipe">Data wipe</label><select class="select" id="dp-wipe">${C.DATA_WIPES.map((x) => html`<option value="${x.key}" ${(same('dataWipe') || (chk.dataBearing.length ? 'wiped' : 'nodata')) === x.key ? raw('selected') : ''}>${x.label}</option>`)}</select>
+            <span class="faint" style="font-size:12px">${chk.dataBearing.length ? plural(chk.dataBearing.length, 'asset') + ' here can hold data (' + chk.dataBearing.slice(0, 4).map((a) => a.hostname).join(', ') + (chk.dataBearing.length > 4 ? '…' : '') + ').' : 'None of these hold data.'}</span></div>
+          <div class="field"><label for="dp-ref">Certificate / reference</label><input class="input" id="dp-ref" value="${same('disposalRef')}" placeholder="e.g. COD-2026-0142" autocomplete="off" /></div>
+          ${one ? html`<div class="field"><label for="dp-proceeds">Proceeds</label><input class="input" id="dp-proceeds" value="${one.disposalProceeds}" placeholder="Amount received, if sold" inputmode="decimal" /></div>` : ''}
+        </div>
+        <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" class="check" id="dp-print" ${prefs.disposalPrint ? raw('checked') : ''} /> Print a disposal certificate</label>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('check')} ${one && C.effectiveLifecycle(one) === 'disposed' ? 'Save record' : 'Dispose'}</button>`,
+      setup(dlg, close) {
+        const wipeHint = () => { const w = $('#dp-wipe', dlg).value; $('#dp-wipe', dlg).setAttribute('aria-invalid', chk.dataBearing.length > 0 && (w === 'notdone' || w === 'nodata') ? 'true' : 'false'); };
+        $('#dp-wipe', dlg).addEventListener('change', wipeHint); wipeHint();
+        $('[data-ok]', dlg).addEventListener('click', () => {
+          const date = $('#dp-date', dlg).value;
+          if (!C.isValidDate(date)) { toast('Enter the disposal date.', { tone: 'warn' }); $('#dp-date', dlg).focus(); return; }
+          const pr = $('#dp-proceeds', dlg);
+          if (pr && pr.value.trim() && Number.isNaN(C.parseMoney(pr.value))) { toast('Proceeds must be a number.', { tone: 'warn' }); pr.focus(); return; }
+          close({ date, disposalMethod: $('#dp-method', dlg).value, dataWipe: $('#dp-wipe', dlg).value, disposalRef: $('#dp-ref', dlg).value.trim(), proceeds: pr ? pr.value.trim() : undefined, print: $('#dp-print', dlg).checked });
+        });
+      } });
+    m.done.then((rec) => {
+      if (!rec) return;
+      prefs.disposalPrint = rec.print; savePrefs();
+      const set = new Set(list.map((a) => C.lower(a.id)));
+      commit((one ? 'Disposed of ' + one.hostname : 'Disposed of ' + plural(list.length, 'asset')) + ' (' + C.choiceLabel(C.DISPOSAL_METHODS, rec.disposalMethod).toLowerCase() + ')', () => {
+        S.assets = S.assets.map((a) => (set.has(C.lower(a.id)) ? C.disposeAsset(a, rec) : a));
+        if (chk.licenses.length) S.doc.licenses = licenses().map((l) => ((l.assets || []).some((x) => set.has(C.lower(x))) ? Object.assign(C.clone(l), { assets: l.assets.filter((x) => !set.has(C.lower(x))) }) : l));
+      }, { context: 'Disposal: ' + C.choiceLabel(C.DISPOSAL_METHODS, rec.disposalMethod) + ', data ' + C.choiceLabel(C.DATA_WIPES, rec.dataWipe).toLowerCase() + (rec.disposalRef ? ', ref ' + rec.disposalRef : '') });
+      if (rec.print) printDisposal(list.map((a) => a.id), rec);
+    });
+    return m;
+  }
+  function printDisposal(ids, rec) {
+    const list = ids.map(findAsset).filter(Boolean);
+    const f = C.disposalCertificate(list, { date: rec.date, method: rec.disposalMethod, reference: rec.disposalRef, org: S.doc.defaultOwner || '', by: getUser() });
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups to print the certificate.', { tone: 'warn' }); return false; }
+    const banner = (C.CLASSIFICATION_LEVELS[S.doc.classification] || {}).label || '';
+    const sig = (label, name) => '<div class="sig"><div class="sl">' + esc(label) + '</div><div class="line">' + (name ? esc(name) : '') + '</div><div class="cap">Name</div><div class="line"></div><div class="cap">Signature and date</div></div>';
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(f.title + ' ' + f.reference) + '</title><style>'
+      + 'body{font:12px system-ui,sans-serif;color:#111;margin:22px}h1{font-size:19px;margin:0}.top{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px}.meta{text-align:right;line-height:1.6}'
+      + 'table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eee}.mono{font-family:ui-monospace,monospace}'
+      + '.sigs{display:flex;gap:40px;margin-top:26px}.sig{flex:1}.sl{font-weight:700;margin-bottom:22px}.line{border-bottom:1px solid #111;height:20px}.cap{font-size:10.5px;color:#555;margin:3px 0 14px}.cls{text-align:center;font-weight:700;letter-spacing:.08em;margin-bottom:10px}@page{margin:14mm}tr{break-inside:avoid}</style></head><body>'
+      + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
+      + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(f.date) + '<br>Method ' + esc(f.method) + '</div></div>'
+      + '<p>' + esc(f.statement) + '</p>'
+      + '<table><thead><tr><th>#</th><th>Asset</th><th>Asset tag</th><th>Serial number</th><th>Type and model</th><th>Data</th></tr></thead><tbody>'
+      + f.rows.map((r) => '<tr><td>' + r.n + '</td><td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.assetTag) + '</td><td class="mono">' + esc(r.serial) + '</td><td>' + esc([r.type, r.model].filter(Boolean).join(' · ')) + '</td><td>' + esc(r.wipe) + '</td></tr>').join('')
+      + '</tbody></table><div class="sigs">' + sig('Released by (IT)', f.by && f.by !== 'Unknown' ? f.by : '') + sig('Received by (disposal company)', '') + '</div>'
+      + (banner ? '<div class="cls" style="margin-top:18px">' + esc(banner) + '</div>' : '') + '</body></html>');
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
+    return true;
+  }
+
   function printHandover(kind, person, ids, extra) {
     const list = ids.map(findAsset).filter(Boolean);
     if (!list.length) return false;
@@ -10159,6 +10339,8 @@
     'bulk-audit': () => markAudited(Array.from(inv.selection)),
     'export-selected': () => exportCsv('selected'),
     'bulk-delete': () => deleteAssets(Array.from(inv.selection)),
+    'bulk-dispose': () => disposeDialog(Array.from(inv.selection)),
+    'dispose': (el) => disposeDialog([el.getAttribute('data-id')]),
     'sort': (el) => {
       const k = el.getAttribute('data-key');
       if (inv.sort === k) inv.asc = !inv.asc; else { inv.sort = k; inv.asc = true; }
@@ -10370,7 +10552,7 @@
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, outageDialog, reportsDialog, handoverDialog, scanDialog, printHandover, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, outageDialog, disposeDialog, printDisposal, reportsDialog, handoverDialog, scanDialog, printHandover, Map: Map_ };
 })();
 </script>
 </body>

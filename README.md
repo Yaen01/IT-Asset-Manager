@@ -84,6 +84,13 @@ The first save asks for your name; it signs your log entries.
 - **Labels** – print QR asset labels for any selection on a label printer
   (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
   scanner and the Audit camera read it.
+- **Disposal** – dispose of one asset (asset menu) or many (*Dispose* in the
+  selection bar): date, method (recycled, sold, donated, returned, destroyed,
+  lost or stolen), data wipe and certificate number are recorded on each
+  asset; holders are checked in, rack units and licence seats freed; prints
+  a disposal certificate to sign. A disposed device that held data with no
+  wipe recorded is flagged, and the *Disposal register* report shows book
+  value at disposal, proceeds and gain or loss.
 - **Outage impact** – pick devices (asset menu, *If this fails…* on the
   Connections tab, *If it fails…* on the map, or the palette) to see what
   goes down, what only loses its redundant uplink, which people and VMs are
@@ -93,7 +100,7 @@ The first save asks for your name; it signs your log entries.
 - **Reports** – fixed asset register with depreciation on any date,
   expiring warranties / end of life / renewals, assignments, licence
   compliance, counts by site and type, spend by year and vendor, rack space and
-  power, and single points of failure; preview,
+  power, disposals, and single points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,
   due-back dates and licence renewals as an .ics file with reminders
@@ -150,6 +157,7 @@ matched by hand or added to notes during import.
 | Owner, Assigned To, Due Back | `IT Department`, `Jane Doe`, `2027-06-30` | |
 | Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
 | Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
+| Disposed On, Disposal Method, Data Wipe, Disposal Reference, Disposal Proceeds | `2026-06-01`, `Recycled`, `Wiped`, `COD-0142`, `0` | Method: Recycled, Sold, Donated, Returned, Destroyed, Lost or stolen, Other. Data wipe: Wiped, Drives physically destroyed, Drives removed and kept, No data, Not done |
 | Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
 | Tags | `network, edge` | Comma-separated (quote the cell) |
 | Notes | | Free text |

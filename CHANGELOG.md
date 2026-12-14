@@ -3,6 +3,26 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.27.000 (2026-12-14)
+
+- **Disposal records.** *Dispose…* in an asset's menu, or *Dispose* in the
+  selection bar for many at once: date, method (recycled, sold, donated,
+  returned to vendor / lessor, destroyed, lost or stolen), data wipe
+  (software erase, drives destroyed, drives removed and kept, no data, not
+  done), certificate number and, for one asset, proceeds.
+  - The dialog warns about what else changes: holders are checked in, the
+    rack unit is freed, licence seats are released, and devices that uplink
+    to it are listed so they can be re-pointed
+  - Prints a **certificate of asset disposal** (serials, data handling,
+    signatures for IT and the disposal company)
+  - Five new fields in *Purchase & lifecycle*, shown in the form once the
+    lifecycle is *Disposed*, and in CSV import / export
+  - A disposed laptop, server, storage, workstation, phone or printer with no
+    data wipe recorded is a warning on the dashboard
+  - New report **Disposal register**: method, data wipe, certificate, book
+    value on the disposal date, proceeds and gain or loss
+- CSV import template regenerated with the new columns
+
 ## 2.26.000 (2026-12-14)
 
 - **Rack power and capacity.** New field **Power (W)** (form, details,
