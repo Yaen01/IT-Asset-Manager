@@ -1606,7 +1606,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.33.000';
+  const VERSION = '2.34.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1715,21 +1715,21 @@
     { key: 'lastAudited',       label: 'Last audited',          group: 'lifecycle', csv: 'Last Audited', aliases: ['last audited', 'audited', 'last verified'], type: 'date' },
     { key: 'portCount',         label: 'Ports',                 group: 'network',   csv: 'Ports', aliases: ['ports', 'port count', 'number of ports', 'switch ports', 'total ports'] },
     { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
-    { key: 'tags',              label: 'Tags',                  group: 'identity',  csv: 'Tags', aliases: ['tags', 'labels'], type: 'tags' },
+    { key: 'network',           label: 'Network',               group: 'network',   csv: 'Network', aliases: ['network', 'network name', 'network tag', 'net', 'tags', 'tag', 'labels'] },
     { key: 'interfaces',        label: 'Interfaces',            group: 'network',   legacy: true, csv: 'Interfaces', aliases: ['interfaces', 'interface'], type: 'interfaces' },
     { key: 'createdAt',         label: 'Created',               group: 'system',    log: false },
     { key: 'updatedAt',         label: 'Last changed',          group: 'system',    log: false }
   ];
   const FIELD_BY_KEY = Object.fromEntries(FIELDS.map((f) => [f.key, f]));
   const LEGACY_TEXT = FIELDS.filter((f) => f.legacy && !f.type).map((f) => f.key);
-  const NEW_TEXT = FIELDS.filter((f) => !f.legacy && f.type !== 'tags').map((f) => f.key);
+  const NEW_TEXT = FIELDS.filter((f) => !f.legacy).map((f) => f.key);
   const TEXT_KEYS = LEGACY_TEXT.concat(NEW_TEXT);
   const LOG_FIELDS = FIELDS.filter((f) => f.log !== false).map((f) => f.key);
   const DATE_KEYS = FIELDS.filter((f) => f.type === 'date').map((f) => f.key);
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags',
+    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'network',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -1810,9 +1810,16 @@
     return JSON.stringify(arr.map((e) => [e.name, e.peer, e.peerInterface]));
   }
 
-  // Network membership comes from a tag "net:NAME" (or "network:NAME") in the Tags field; nothing else.
+  // Network membership: the Network field (one name per asset). Tags no longer exist: older files' tags are
+  // converted when read, "net:NAME" becoming the network and any other tag kept in the notes.
   const NET_TAG = /^(?:net|network)\s*:\s*(.+)$/i;
-  function networkTag(a) { for (const t of (a && a.tags) || []) { const m = NET_TAG.exec(str(t).trim()); if (m) return m[1].trim(); } return ''; }
+  const networkTag = (a) => str(a && a.network).trim();
+  function splitLegacyTags(v) {
+    let network = '';
+    const rest = [];
+    for (const t of normalizeTags(v)) { const m = NET_TAG.exec(t); if (m && !network) network = m[1].trim(); else if (!m) rest.push(t); }
+    return { network, rest };
+  }
   function normalizeTags(v) {
     const list = Array.isArray(v) ? v : str(v).split(/[,;]/);
     const out = [], seen = new Set();
@@ -1832,7 +1839,13 @@
     if (a.secondaryUplink && !a.additionalUplinks) a.additionalUplinks = str(a.secondaryUplink);
     delete a.secondaryUplink;
     a.interfaces = normalizeInterfaces(a.interfaces);
-    a.tags = normalizeTags(a.tags);
+    if ('tags' in a) {
+      const t = splitLegacyTags(a.tags);
+      if (!a.network.trim() && t.network) a.network = t.network;
+      if (t.rest.length) { const line = 'Tags: ' + t.rest.join(', '); if (!a.notes.includes(line)) a.notes = [a.notes, line].filter(Boolean).join('\n'); }
+      delete a.tags;
+    }
+    a.network = a.network.trim();
     for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
     if (a.disposalMethod) a.disposalMethod = parseChoice(DISPOSAL_METHODS, a.disposalMethod) || a.disposalMethod;
@@ -1908,7 +1921,6 @@
       const f = FIELD_BY_KEY[k];
       if (k === 'posX' || k === 'posY') { if (Number.isFinite(v)) out[k] = v; continue; }
       if (k === 'interfaces') { out[k] = normalizeInterfaces(v); continue; }
-      if (k === 'tags') { if (v && v.length) out[k] = v.slice(); continue; }
       if (f && !f.legacy && str(v) === '') continue; // optional and empty
       out[k] = str(v);
     }
@@ -2432,7 +2444,7 @@
     loc: 'location', location: 'location', rack: 'location', site: 'site',
     owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
-    serial: 'serial', sn: 'serial', tag: 'tags', tags: 'tags', assettag: 'assetTag', asset: 'assetTag',
+    serial: 'serial', sn: 'serial', network: 'network', net: 'network', assettag: 'assetTag', asset: 'assetTag',
     vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', ports: 'portCount', uplink: 'uplink', parent: 'uplink',
     iface: 'interfaces', interface: 'interfaces', family: 'family'
   };
@@ -2462,7 +2474,7 @@
     return [a.hostname, a.ip, a.mac, a.vlan, a.location, a.os, a.specs, a.owner, a.notes, a.assetTag, a.serial,
       a.manufacturer, a.model, a.assignedTo, a.vendor,
       getCategory(a.category).label, a.category, getStatus(a.status).label, getLifecycle(effectiveLifecycle(a)).label,
-      (a.tags || []).join(' '), encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' '), CUSTOM.map((d) => str(a[d.key])).join(' ')].join('\u0001').toLowerCase();
+      a.network, encodeInterfaces(a.interfaces, ' '), (a.service || []).map((r) => r.summary + ' ' + (r.ticket || '')).join(' '), CUSTOM.map((d) => str(a[d.key])).join(' ')].join('\u0001').toLowerCase();
   }
 
   function fieldText(a, field, idx) {
@@ -2470,7 +2482,6 @@
       case 'category': return lower(a.category) + ' ' + getCategory(a.category).label.toLowerCase();
       case 'status': return lower(a.status) + ' ' + getStatus(a.status).label.toLowerCase();
       case 'lifecycle': { const l = effectiveLifecycle(a); return l + ' ' + getLifecycle(l).label.toLowerCase(); }
-      case 'tags': return (a.tags || []).map((t) => t.toLowerCase()).join('\u0001');
       case 'interfaces': return encodeInterfaces(a.interfaces, '\u0001').toLowerCase();
       case 'site': return idx ? deriveSite(a, idx).toLowerCase() : '';
       case 'family': return getCategory(a.category).family;
@@ -2491,7 +2502,7 @@
     if (t.field === 'has' || t.field === 'no') {
       const cfh = CUSTOM.find((d) => customSearchName(d) === v);
       const f = cfh ? cfh.key : SEARCH_ALIASES[v] || v;
-      const val = f === 'tags' ? (a.tags || []).length : f === 'interfaces' ? (a.interfaces || []).length : f === 'service' ? (a.service || []).length : str(a[f]).trim();
+      const val = f === 'interfaces' ? (a.interfaces || []).length : f === 'service' ? (a.service || []).length : str(a[f]).trim();
       return t.field === 'has' ? !!val : !val;
     }
     if (t.field === 'is') {
@@ -2624,7 +2635,6 @@
      --------------------------------------------------------------------- */
   function logValue(a, key) {
     if (key === 'interfaces') return encodeInterfaces(a.interfaces);
-    if (key === 'tags') return (a.tags || []).join(', ');
     return str(a[key]);
   }
   const clip = (s) => (s.length > 200 ? s.slice(0, 197) + '...' : s);
@@ -2799,7 +2809,7 @@
     if (k === 'interfaces') return canonicalInterfaces(v);
     if (k === 'service') return JSON.stringify(normalizeService(v));
     if (isCustomKey(k)) return str(v);
-    if (v === undefined) return k === 'tags' ? '[]' : '';
+    if (v === undefined) return '';
     return typeof v === 'string' ? v : JSON.stringify(v);
   }
   const assetEqual = (x, y) => {
@@ -2915,7 +2925,7 @@
   // A new field may only be added as an optional column at the end (CSV_ADDED_KEYS), never in between.
   const CSV_LEGACY_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
   const CSV_ADDED_KEYS = ['portCount', 'powerW', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
   const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
 
@@ -2931,7 +2941,6 @@
           case 'lifecycle': return a.lifecycle ? getLifecycle(a.lifecycle).label : '';
           case 'parentId': { const p = idx.get(a.parentId); return p ? p.hostname : ''; }
           case 'additionalUplinks': return uplinkNames(a, idx).join(', ');
-          case 'tags': return (a.tags || []).join(', ');
           case 'interfaces': return encodeInterfaces(a.interfaces);
           default: return str(a[k]);
         }
@@ -2943,11 +2952,11 @@
   // A ready-to-fill CSV: every importable column (custom fields included) and example rows that import cleanly
   function csvTemplate() {
     const ex = [
-      { hostname: 'FW-HQ-01', assetTag: 'IT-0001', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', tags: ['network', 'edge'], notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
-      { hostname: 'SW-HQ-CORE-01', assetTag: 'IT-0002', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', tags: ['network'], interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
-      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', tags: ['compute'] },
-      { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', tags: ['app'] },
-      { hostname: 'LT-HQ-101', assetTag: 'IT-0101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', tags: ['endpoint'] }
+      { hostname: 'FW-HQ-01', assetTag: 'IT-0001', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1', mac: '00:1A:2B:3C:4D:01', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', network: 'HQ', notes: 'Internet edge firewall', interfaces: [{ name: 'port2', peer: 'SW-HQ-CORE-01', peerInterface: 'ge-0/0/1' }] },
+      { hostname: 'SW-HQ-CORE-01', assetTag: 'IT-0002', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', rackUnit: '40', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', network: 'HQ', interfaces: [{ name: 'ge-0/0/1', peer: 'FW-HQ-01', peerInterface: 'port2' }] },
+      { hostname: 'SRV-HQ-01', assetTag: 'IT-0003', serial: 'SVC7XQ1', category: 'physical_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0', specs: '2x Xeon Gold / 512 GB', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', network: 'HQ' },
+      { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', ip: '10.0.20.101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'IT Department', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB', network: 'HQ' },
+      { hostname: 'LT-HQ-101', assetTag: 'IT-0101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', location: 'HQ Floor 1', owner: 'IT Department', assignedTo: 'Jane Doe', dueBack: '2027-06-30', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', network: 'HQ' }
     ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o)));
     for (const a of ex) { const p = ex.find((x) => x.hostname === a.parentId); a.parentId = p ? p.id : ''; }
     return exportCsv(ex);
@@ -3101,6 +3110,7 @@
       const id = uniqueId(hostname, taken);
       taken.add(id.toLowerCase());
       const a = normalizeAsset({ id, hostname });
+      let tagNote = '';
       for (const k of present) {
         if (k === 'hostname' || k === 'parentId' || k === 'additionalUplinks') continue;
         const v = cell(cells, k);
@@ -3108,13 +3118,20 @@
         else if (k === 'status') { const m = mapStatusLabel(v); if (!m.recognized) report.defaultedStatus++; a.status = m.value; }
         else if (k === 'lifecycle') a.lifecycle = mapLifecycleLabel(v);
         else if (k === 'interfaces') { const p = parseInterfaceEntries(v); report.badInterfaces += p.errors.length; a.interfaces = p.entries; }
-        else if (k === 'tags') a.tags = normalizeTags(v);
+        else if (k === 'network') {
+          if (/^(tags?|labels)$/i.test(str(rows[0][col.network]).trim()) || /(^|[,;]\s*)(net|network)\s*:/i.test(v)) {
+            const t = splitLegacyTags(v);
+            a.network = t.network;
+            if (t.rest.length) tagNote = 'Tags: ' + t.rest.join(', '); // added after the Notes column is read
+          } else a.network = v;
+        }
         else if (k === 'disposalMethod' || k === 'dataWipe') a[k] = parseChoice(k === 'dataWipe' ? DATA_WIPES : DISPOSAL_METHODS, v) || v;
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') { const m = normalizeMacField(v); a.mac = m === null ? v : m; }
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
         else a[k] = v;
       }
+      if (tagNote) a.notes = [a.notes, tagNote].filter(Boolean).join('\n');
       const extraNotes = noteCols.map((i) => [str(rows[0][i]).trim(), unescapeCsvCell(str(cells[i]).trim())]).filter((x) => x[1]).map((x) => x[0] + ': ' + x[1]);
       if (extraNotes.length) a.notes = [a.notes].concat(extraNotes).filter(Boolean).join('\n');
       if (!a.category) { a.category = 'switch'; if (col.category === undefined) report.defaultedType++; }
@@ -3221,9 +3238,9 @@
     };
     // One small office, one of each kind of thing: easy to follow on the map.
     // Internet -> firewall -> router -> core switch -> two floor switches, one hypervisor with 3 VMs, storage and a UPS.
-    const fw = mk('FW-HQ-EDGE-01', 'firewall', { ip: '10.1.0.1', vlan: 'VLAN 1 / 10.1.0.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.5', owner: 'IT Security', vendor: 'NetSupply Co', purchaseDate: d(-700), purchaseCost: '3200', warrantyExpires: d(400), interfaces: [{ name: 'port2', peer: 'RT-HQ-EDGE-01', peerInterface: 'Gi0/0/0' }], tags: ['critical'], notes: 'Fictional demo asset. Managed by the security team, so it shows as "owned by others".' });
-    const rt = mk('RT-HQ-EDGE-01', 'router', { ip: '10.1.0.10', parentId: fw.id, vlan: 'VLAN 1 / 10.1.0.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Cisco', model: 'ISR 1100', os: 'IOS-XE 17.12', owner: 'Network Team', vendor: 'NetSupply Co', purchaseDate: d(-700), purchaseCost: '1800', warrantyExpires: d(400), tags: ['critical'], interfaces: [{ name: 'Gi0/0/0', peer: 'FW-HQ-EDGE-01', peerInterface: 'port2' }] });
-    const core = mk('SW-HQ-CORE-01', 'switch', { ip: '10.1.1.1', parentId: rt.id, vlan: 'VLAN 10 / 10.1.1.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 22.4R2', owner: 'Network Team', vendor: 'NetSupply Co', purchaseDate: d(-650), purchaseCost: '6400', warrantyExpires: d(450), tags: ['core'] });
+    const fw = mk('FW-HQ-EDGE-01', 'firewall', { ip: '10.1.0.1', vlan: 'VLAN 1 / 10.1.0.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.5', owner: 'IT Security', vendor: 'NetSupply Co', purchaseDate: d(-700), purchaseCost: '3200', warrantyExpires: d(400), interfaces: [{ name: 'port2', peer: 'RT-HQ-EDGE-01', peerInterface: 'Gi0/0/0' }], notes: 'Fictional demo asset. Managed by the security team, so it shows as "owned by others".' });
+    const rt = mk('RT-HQ-EDGE-01', 'router', { ip: '10.1.0.10', parentId: fw.id, vlan: 'VLAN 1 / 10.1.0.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Cisco', model: 'ISR 1100', os: 'IOS-XE 17.12', owner: 'Network Team', vendor: 'NetSupply Co', purchaseDate: d(-700), purchaseCost: '1800', warrantyExpires: d(400), interfaces: [{ name: 'Gi0/0/0', peer: 'FW-HQ-EDGE-01', peerInterface: 'port2' }] });
+    const core = mk('SW-HQ-CORE-01', 'switch', { ip: '10.1.1.1', parentId: rt.id, vlan: 'VLAN 10 / 10.1.1.0/24', location: 'HQ Server Room Rack A', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 22.4R2', owner: 'Network Team', vendor: 'NetSupply Co', purchaseDate: d(-650), purchaseCost: '6400', warrantyExpires: d(450) });
     const f1 = mk('SW-HQ-F1-01', 'switch', { ip: '10.1.11.1', parentId: core.id, vlan: 'VLAN 110 / 10.1.11.0/24', location: 'HQ Floor 1 Closet', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 21.4R3', owner: 'Network Team', purchaseDate: d(-1200), warrantyExpires: d(160) });
     const f2 = mk('SW-HQ-F2-01', 'switch', { ip: '10.1.12.1', parentId: core.id, vlan: 'VLAN 120 / 10.1.12.0/24', location: 'HQ Floor 2 Closet', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 21.4R3', owner: 'Network Team', status: 'warning', purchaseDate: d(-1200), warrantyExpires: d(160), notes: 'Fictional demo asset. Port 12 is flapping.' });
     const hv = mk('HV-HQ-01', 'physical_server', { ip: '10.1.20.11', parentId: core.id, vlan: 'VLAN 200 / 10.1.20.0/24', location: 'HQ Server Room Rack B', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0U2', specs: '2x Xeon Gold | 512 GB', owner: 'Network Team', vendor: 'Dell Direct', purchaseDate: d(-500), purchaseCost: '14800', warrantyExpires: d(595) });
@@ -3233,7 +3250,7 @@
     mk('UPS-HQ-01', 'power', { ip: '10.1.0.50', parentId: core.id, location: 'HQ Server Room Rack A', manufacturer: 'APC', model: 'Smart-UPS SRT 3kVA', owner: 'Network Team', purchaseDate: d(-1900), purchaseCost: '2300', warrantyExpires: d(-35), eolDate: d(-20), notes: 'Fictional demo asset. Past end of life and out of warranty; replacement due.' });
     mk('WAP-HQ-F1-01', 'access_point', { ip: '10.1.11.21', parentId: f1.id, location: 'HQ Floor 1 Open Office', manufacturer: 'Juniper Mist', model: 'AP45', owner: 'Network Team', purchaseDate: d(-400), warrantyExpires: d(700) });
     mk('LT-HQ-101', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'A. Rivera', purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
-    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), tags: ['loaner'], purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
+    mk('LT-HQ-102', 'laptop', { ip: 'DHCP', parentId: f1.id, location: 'HQ Floor 1', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'J. Chen', dueBack: d(-3), purchaseDate: d(-300), purchaseCost: '1450', warrantyExpires: d(795) });
     mk('WS-HQ-201', 'physical_workstation', { ip: '10.1.12.120', parentId: f2.id, location: 'HQ Floor 2 Reception', manufacturer: 'HP', model: 'Elite Mini 800 G9', os: 'Windows 11 Enterprise', owner: 'Network Team', assignedTo: 'Reception', purchaseDate: d(-800), purchaseCost: '980', warrantyExpires: d(295) });
     mk('PRN-HQ-F2-01', 'printer', { ip: '10.1.12.40', parentId: f2.id, location: 'HQ Floor 2 Copy Room', manufacturer: 'HP', model: 'LaserJet M611', owner: 'Network Team', status: 'offline', purchaseDate: d(-1600), purchaseCost: '1150', warrantyExpires: d(-200), notes: 'Fictional demo asset. Out of toner and unplugged.' });
     // Hosts with more than one address (labelled)
@@ -4086,7 +4103,7 @@
       reasons: Array.from(reasons.values()).filter((r) => find(Array.from(r.ids)[0]) === root).map((r) => 'same ' + r.label + ' ' + r.value)
     })).filter((g) => g.ids.every((id) => byId.has(lower(id)))).sort((x, y) => naturalCompare(byId.get(lower(x.ids[0])).hostname, byId.get(lower(y.ids[0])).hostname));
   }
-  const MERGE_SKIP = ['id', 'createdAt', 'updatedAt', 'posX', 'posY', 'tags', 'interfaces', 'service', 'notes', 'secondaryUplink', 'dueBack']; // dueBack follows the assignee
+  const MERGE_SKIP = ['id', 'createdAt', 'updatedAt', 'posX', 'posY', 'interfaces', 'service', 'notes', 'secondaryUplink', 'dueBack']; // dueBack follows the assignee
   const isBlank = (v) => v === undefined || v === null || (Array.isArray(v) ? !v.length : str(v).trim() === '');
   // Which fields differ (to choose), which are filled from the other record
   function mergePlan(keep, drop) {
@@ -4112,7 +4129,6 @@
     for (const k of plan.conflicts) if (choices[k] === 'drop') m[k] = clone(drop[k]);
     const loanFrom = !isBlank(keep.assignedTo) && choices.assignedTo !== 'drop' ? keep : !isBlank(drop.assignedTo) ? drop : keep;
     if (str(loanFrom.dueBack)) m.dueBack = loanFrom.dueBack; else delete m.dueBack;
-    m.tags = normalizeTags((keep.tags || []).concat(drop.tags || []));
     const ifNames = new Set((keep.interfaces || []).map((e) => lower(e.name)));
     m.interfaces = (keep.interfaces || []).concat((drop.interfaces || []).filter((e) => !ifNames.has(lower(e.name))));
     const svc = normalizeService((keep.service || []).concat(drop.service || []));
@@ -6387,7 +6403,7 @@
     serviceCost: { label: 'Service cost', sort: (a) => C.serviceCost(a), cell: (a) => (a.service || []).length ? html`<span class="num">${fmtMoney(C.serviceCost(a))}</span>` : '' },
     tco: { label: 'Total cost', sort: (a) => C.totalCostOfOwnership(a) ?? -1, cell: (a) => { const v = C.totalCostOfOwnership(a); return v === null ? '' : html`<span class="num" title="Purchase plus service">${fmtMoney(v)}</span>`; } },
     bookValue: { label: 'Book value', sort: (a) => C.bookValue(a, Date.now()) ?? -1, cell: (a) => { const v = C.bookValue(a, Date.now()); return v === null ? '' : html`<span class="num">${fmtMoney(v)}</span>`; } },
-    tags: { label: 'Tags', sort: (a) => (a.tags || []).join(','), cell: (a) => html`${(a.tags || []).map((t) => html`<span class="chip">${t}</span> `)}` },
+    network: { label: 'Network', sort: (a) => C.lower(a.network || '\uffff'), cell: (a) => (a.network ? html`<span class="chip">${a.network}</span>` : '') },
     notes: { label: 'Notes', cell: (a) => html`<span class="ellipsis" style="display:block;max-width:280px">${a.notes}</span>` },
     updatedAt: { label: 'Last changed', sort: (a) => a.updatedAt || '', cell: (a) => (a.updatedAt ? timeAgo(a.updatedAt) : '') }
   };
@@ -6402,7 +6418,7 @@
       if (inv.status !== 'all' && a.status !== inv.status) return false;
       if (inv.lifecycle !== 'all' && C.effectiveLifecycle(a) !== inv.lifecycle) return false;
       if (inv.site !== 'all' && C.deriveSite(a, index) !== inv.site) return false;
-      if (inv.tag !== 'all' && !(a.tags || []).some((t) => C.lower(t) === inv.tag)) return false;
+      if (inv.tag !== 'all' && C.lower(a.network) !== inv.tag) return false;
       return pred(a);
     });
     const key = COLUMNS[inv.sort] ? inv.sort : 'hostname';
@@ -6525,7 +6541,7 @@
             <select class="select sm" id="f-status" aria-label="Filter by status"></select>
             <select class="select sm" id="f-lifecycle" aria-label="Filter by lifecycle"></select>
             <select class="select sm" id="f-site" aria-label="Filter by site"></select>
-            <select class="select sm" id="f-tag" aria-label="Filter by tag"></select>
+            <select class="select sm" id="f-tag" aria-label="Filter by network"></select>
           </div>
           <div class="grow"></div>
           <button type="button" class="btn sm" data-act="columns-menu" aria-haspopup="menu">${icon('columns')} Columns</button>
@@ -6553,7 +6569,7 @@
   }
 
   function refreshFacets() {
-    // A filter whose every asset shares one value would filter nothing: hide it (tags filter a subset, so one is enough)
+    // A filter whose every asset shares one value would filter nothing: hide it (networks: one is enough, unset assets are left)
     const fill = (id, allLabel, opts, current, min = 2) => {
       const sel = $('#' + id);
       if (!sel) return;
@@ -6565,13 +6581,13 @@
     };
     const count = (fn) => { const m = new Map(); for (const a of S.assets) for (const k of [].concat(fn(a))) m.set(k, (m.get(k) || 0) + 1); return m; };
     const cats = count((a) => a.category), sts = count((a) => a.status), lcs = count((a) => C.effectiveLifecycle(a));
-    const sites = count((a) => C.deriveSite(a, idx())), tags = count((a) => (a.tags || []).map(C.lower));
+    const sites = count((a) => C.deriveSite(a, idx())), tags = count((a) => (a.network ? [C.lower(a.network)] : []));
     const orderBy = (m, keys) => keys.filter((k) => m.has(k)).concat(Array.from(m.keys()).filter((k) => !keys.includes(k)));
     fill('f-category', 'All types', orderBy(cats, Object.keys(C.CATEGORIES)).map((k) => [k, C.getCategory(k).label + ' (' + cats.get(k) + ')']), inv.category);
     fill('f-status', 'All statuses', orderBy(sts, Object.keys(C.STATUSES)).map((k) => [k, C.getStatus(k).label + ' (' + sts.get(k) + ')']), inv.status);
     fill('f-lifecycle', 'All lifecycle stages', orderBy(lcs, Object.keys(C.LIFECYCLE)).map((k) => [k, C.getLifecycle(k).label + ' (' + lcs.get(k) + ')']), inv.lifecycle);
     fill('f-site', 'All sites', Array.from(sites.keys()).sort(C.naturalCompare).map((k) => [k, (k || 'No site') + ' (' + sites.get(k) + ')']), inv.site);
-    fill('f-tag', 'All tags', Array.from(tags.keys()).sort(C.naturalCompare).map((k) => [k, k + ' (' + tags.get(k) + ')']), inv.tag, 1);
+    fill('f-tag', 'All networks', Array.from(tags.keys()).sort(C.naturalCompare).map((k) => [k, k + ' (' + tags.get(k) + ')']), inv.tag, 1);
   }
 
   let lastRows = [];
@@ -6600,7 +6616,7 @@
     if (inv.status !== 'all') chips.push(chip('Status: ' + C.getStatus(inv.status).label, 'status'));
     if (inv.lifecycle !== 'all') chips.push(chip('Lifecycle: ' + C.getLifecycle(inv.lifecycle).label, 'lifecycle'));
     if (inv.site !== 'all') chips.push(chip('Site: ' + (inv.site || 'none'), 'site'));
-    if (inv.tag !== 'all') chips.push(chip('Tag: ' + inv.tag, 'tag'));
+    if (inv.tag !== 'all') chips.push(chip('Network: ' + inv.tag, 'tag'));
     if (chips.length > 1) chips.push(html`<button type="button" class="btn sm ghost" data-act="clear-filter" data-f="all">Clear all</button>`);
     setHTML($('#inv-chips'), html`${chips}`);
 
@@ -6763,7 +6779,7 @@
           <button type="button" class="btn ghost sm icon" data-act="drawer-step" data-dir="1" title="Next asset (J)" aria-label="Next asset">${icon('chevron-down')}</button>
           <button type="button" class="btn ghost sm icon" data-act="drawer-close" title="Close (Esc)" aria-label="Close details">${icon('x')}</button></div>
         <div class="drawer-title"><span class="type-icon" style="width:40px;height:40px;color:${familyColor(a.category)}">${icon(typeIconName(a.category), 'i-lg')}</span>
-          <div style="min-width:0"><h2>${a.hostname}</h2><div class="row" style="margin-top:4px;flex-wrap:wrap">${statusBadge(a.status)}<span class="badge">${C.getLifecycle(C.effectiveLifecycle(a)).label}</span>${(a.tags || []).map((t) => html`<span class="chip">${t}</span>`)}</div></div></div>
+          <div style="min-width:0"><h2>${a.hostname}</h2><div class="row" style="margin-top:4px;flex-wrap:wrap">${statusBadge(a.status)}<span class="badge">${C.getLifecycle(C.effectiveLifecycle(a)).label}</span>${a.network ? html`<span class="chip" title="Network">${a.network}</span>` : ''}</div></div></div>
         <div class="drawer-actions">
           <button type="button" class="btn sm primary" data-act="edit-asset" data-id="${a.id}">${icon('edit')} Edit</button>
           <button type="button" class="btn sm" data-act="show-on-map" data-id="${a.id}">${icon('target')} Map</button>
@@ -6803,7 +6819,7 @@
         case 'tco': { const v = C.totalCostOfOwnership(a); return v === null || !(a.service || []).length ? '' : fmtMoney(v); }
         case 'purchaseDate': case 'lastAudited': case 'lastSeen': return a[k] ? fmtDate(a[k]) + (k !== 'purchaseDate' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
-        case 'tags': case 'interfaces': return '';
+        case 'interfaces': return '';
         case 'os': {
           const o = memoized('outdated', () => C.outdatedMap(S.assets)).get(C.lower(a.id));
           return o ? html`${a.os} <span class="badge tone-warning">behind</span> <span class="faint" style="font-size:12.5px">${plural(o.newestCount, 'asset')} of this type run ${o.newest}</span>` : a.os;
@@ -6830,7 +6846,7 @@
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
-    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
+    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['network', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
@@ -6963,8 +6979,8 @@
     return Array.from(set).sort(C.naturalCompare).slice(0, limit || 300);
   }
   const FORM_LAYOUT = [
-    ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
-    ['Network', [['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
+    ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1]]],
+    ['Network', [['network', 1], ['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1], ['disposedOn', 1], ['disposalMethod', 1], ['dataWipe', 1], ['disposalRef', 1], ['disposalProceeds', 1]]],
@@ -7014,7 +7030,6 @@
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
-      else if (key === 'tags') control = html`<div class="tag-input" id="${id}-box"><input id="${id}" list="dl-tags" placeholder="Type a tag and press Enter" autocomplete="off" /></div>`;
       else if (key === 'interfaces') control = html`<div class="if-rows" id="if-rows"></div><div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="if-add">${icon('plus')} Add interface</button><button type="button" class="btn sm ghost" id="if-text">Edit as text</button></div>
         <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port"></textarea>`;
       else if (f.type === 'date') control = html`<input class="input" type="date" id="${id}" name="${key}" value="${a[key]}" />`;
@@ -7024,14 +7039,14 @@
         <span class="faint" style="font-size:12px">One row per interface: its IP, its MAC, or both. The first row is the primary. Label the others (Management, iDRAC, Storage…) so each MAC stays with its IP.</span></div>
         <datalist id="dl-iplabels">${C.IP_LABELS.concat(uniqueIpLabels()).filter((v, i, x) => x.indexOf(v) === i).map((v) => html`<option value="${v}"></option>`)}</datalist>`;
       else {
-        const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].includes(key) ? 'dl-' + key : '';
+        const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan', 'network'].includes(key) ? 'dl-' + key : '';
         control = html`<input class="input ${f.mono ? 'mono' : ''}" id="${id}" name="${key}" value="${a[key]}" placeholder="${PLACEHOLDERS[key] || ''}" ${dl ? raw('list="' + dl + '"') : ''} ${key === 'purchaseCost' ? raw('inputmode="decimal"') : ''} autocomplete="off" ${key === 'hostname' ? raw('required spellcheck="false"') : ''} />`;
       }
       return html`<div class="field ${span === 2 ? 'full' : ''}" data-field="${key}"><label for="${key === 'interfaces' ? 'if-add' : key === 'ip' ? 'ip-v-0' : id}">${key === 'ip' ? 'IP and MAC addresses' : f.label}${req ? html` <span class="req">*</span>` : ''}</label>${control}<div class="msg"></div></div>`;
     };
     function uniqueIpLabels() { const out = new Set(); for (const x of S.assets) for (const e of C.ipEntries(x.ip)) if (e.label) out.add(e.label); return Array.from(out).sort(C.naturalCompare); }
     const datalists = html`<datalist id="dl-hosts">${hostOptions.map((h) => html`<option value="${h}"></option>`)}</datalist>
-      <datalist id="dl-tags">${Array.from(new Set(S.assets.flatMap((x) => x.tags || []))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>
+      <datalist id="dl-network">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>
       ${['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].map((k) => html`<datalist id="dl-${k}">${uniqueValues(k).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
     const title = editing ? 'Edit ' + editing.hostname : opts.duplicateOf ? 'Duplicate asset' : 'Add asset';
     let acknowledged = '';
@@ -7080,30 +7095,6 @@
           if (slot >= 0) list[slot].ip = ip; else list.push({ ip, mac: '', label: '' });
           drawRows(list); syncIp(); $$('[data-ipv]', ipRows)[slot >= 0 ? slot : list.length - 1].focus();
         });
-        // tags
-        const tags = (a.tags || []).slice();
-        const tagBox = $('#af-tags-box', dlg), tagInput = $('#af-tags', dlg);
-        const drawTags = () => {
-          $$('.chip', tagBox).forEach((c) => c.remove());
-          tags.forEach((t, i) => {
-            const c = document.createElement('span');
-            c.className = 'chip';
-            c.textContent = t;
-            const x = document.createElement('button');
-            x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove tag ' + t);
-            x.addEventListener('click', () => { tags.splice(i, 1); drawTags(); });
-            c.appendChild(x);
-            tagBox.insertBefore(c, tagInput);
-          });
-        };
-        const addTag = () => { for (const t of C.normalizeTags(tagInput.value)) if (!tags.some((x) => C.lower(x) === C.lower(t))) tags.push(t); tagInput.value = ''; drawTags(); };
-        tagInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(); }
-          else if (e.key === 'Backspace' && !tagInput.value && tags.length) { tags.pop(); drawTags(); }
-        });
-        tagInput.addEventListener('blur', () => { if (tagInput.value.trim()) addTag(); });
-        tagBox.addEventListener('click', () => tagInput.focus());
-        drawTags();
         // interfaces
         const rowsEl = $('#if-rows', dlg), ta = $('#if-textarea', dlg);
         const addRow = (e) => {
@@ -7137,8 +7128,6 @@
             if (v) out[d.key] = v; else delete out[d.key];
           }
           out.hostname = out.hostname.trim();
-          if (tagInput.value.trim()) addTag();
-          out.tags = tags.slice();
           out.interfaces = ta.hidden ? readRows() : C.parseInterfaceEntries(ta.value).entries;
           const ph = $('#af-parentId', dlg).value.trim();
           const pa = ph ? idx().host(ph) || findAsset(ph) : null;
@@ -7530,7 +7519,7 @@
         <div class="stack" style="gap:12px">
           ${opt('stamp', seen.length > 0, html`Set <b>Last audited</b> to today on ${plural(seen.length, 'asset')} that turned up`, !seen.length)}
           ${target ? opt('move', movable.length > 0, html`Move ${plural(movable.length, 'asset')} found here to <b>${target}</b>`, !movable.length) : ''}
-          ${sum.missing.length ? opt('tag', false, html`Tag ${plural(sum.missing.length, 'missing asset')} <span class="chip">missing</span> so they are easy to chase`) : ''}
+          ${sum.missing.length ? opt('tag', false, html`Add a note "Missing at audit on ${fmtDate(C.todayISO())}" to ${plural(sum.missing.length, 'missing asset')} so they are easy to chase`) : ''}
           ${opt('report', false, html`Download the audit report (CSV)`)}
         </div>
         ${sum.unknown.length ? html`<p class="faint" style="font-size:12.5px;margin:14px 0 0">${sum.unknown.length === 1 ? 'The unknown code is' : 'The ' + sum.unknown.length + ' unknown codes are'} only kept in the report. To add ${sum.unknown.length === 1 ? 'it' : 'them'} to the inventory, keep auditing and use Add asset next to ${sum.unknown.length === 1 ? 'it' : 'each one'} first.</p>` : ''}`,
@@ -7557,7 +7546,7 @@
           const c = C.clone(a);
           if (stampIds.has(k)) c.lastAudited = today;
           if (moveIds.has(k)) c.location = target;
-          if (tagIds.has(k) && !(c.tags || []).some((t) => C.lower(t) === 'missing')) c.tags = (c.tags || []).concat('missing');
+          if (tagIds.has(k)) { const line = 'Missing at audit on ' + C.todayISO() + '.'; if (!C.str(c.notes).includes(line)) c.notes = [C.str(c.notes), line].filter(Boolean).join('\n'); }
           return c;
         });
       }, { layout: moveIds.size > 0, context: 'Audit: ' + label, toast: 'Audit of ' + label + ' recorded: ' + parts.join(', ') + '. Save to keep it.' });
@@ -8552,13 +8541,12 @@
       const seenIds = new Set(r.matched.map((x) => x.asset.id)), unseenIds = new Set(sel.tagUnseen ? r.unseen.map((a) => a.id) : []);
       const taken = new Set(S.assets.map((a) => C.lower(a.hostname)));
       const added = sel.add.map((h) => C.normalizeAsset({ id: 'ast-disc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7), hostname: C.discoveredHostname(h, taken), category: 'other', status: 'online',
-        ip: h.ip, mac: h.mac, manufacturer: h.vendor, os: h.os, lastSeen: today, tags: ['discovered'], notes: 'Found by a network scan on ' + today + (h.hostname ? ' as ' + h.hostname : '') + '.' }));
+        ip: h.ip, mac: h.mac, manufacturer: h.vendor, os: h.os, lastSeen: today, notes: 'Found by a network scan on ' + today + (h.hostname ? ' as ' + h.hostname : '') + '.' }));
       commit('Network scan: ' + plural(seenIds.size, 'seen asset') + (added.length ? ', ' + plural(added.length, 'new device') : ''), () => {
         S.assets = S.assets.map((a) => {
           if (!seenIds.has(a.id) && !unseenIds.has(a.id)) return a;
           const c = C.clone(a);
-          if (seenIds.has(a.id)) { c.lastSeen = today; Object.assign(c, chg.get(a.id) || {}); if ((c.tags || []).some((t) => C.lower(t) === 'not-seen')) c.tags = c.tags.filter((t) => C.lower(t) !== 'not-seen'); }
-          if (unseenIds.has(a.id)) c.tags = C.normalizeTags((c.tags || []).concat('not-seen'));
+          if (seenIds.has(a.id)) { c.lastSeen = today; Object.assign(c, chg.get(a.id) || {}); }
           return c;
         }).concat(added);
       }, { context: 'Network scan (' + scan.format + '): ' + r.matched.length + ' known, ' + r.unknown.length + ' unknown, ' + r.unseen.length + ' not seen' });
@@ -8772,7 +8760,7 @@
           const res = C.mergeAssets(S.assets, licenses(), keep.id, drop.id, choices);
           const extras = [plan.filled.length ? (plan.filled.length <= 3 ? plan.filled.map(C.fieldLabel).join(', ') : plural(plan.filled.length, 'empty field')) + ' filled in from ' + drop.hostname : '',
             (drop.service || []).length ? plural(drop.service.length, 'service record') + ' moved' : '',
-            (drop.tags || []).length ? 'tags combined' : '', C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim() ? 'notes appended' : '',
+C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim() ? 'notes appended' : '',
             res.repointed ? plural(res.repointed, 'connected asset') + ' re-pointed' : '',
             licenses().some((l) => l.assets.some((x) => C.lower(x) === C.lower(drop.id))) ? 'licence seats moved' : ''].filter(Boolean);
           setHTML($('#mg-body', dlg), html`
@@ -8933,10 +8921,9 @@
         ${row('vendor', 'Vendor', html`<input class="input" name="vendor" disabled />`)}
         ${row('warrantyExpires', 'Warranty expires', html`<input class="input" type="date" name="warrantyExpires" disabled />`)}
         ${row('eolDate', 'End of life', html`<input class="input" type="date" name="eolDate" disabled />`)}
-        ${row('addTags', 'Add tags', html`<input class="input" name="addTags" placeholder="comma-separated" disabled />`)}
-        ${row('removeTags', 'Remove tags', html`<input class="input" name="removeTags" placeholder="comma-separated" disabled />`)}
+        ${row('network', 'Network', html`<input class="input" name="network" list="dl-network-b" placeholder="Network name (empty to clear)" disabled />`)}
         ${C.customFields().map((d) => row(d.key, d.label, customControl(d, '', 'bulk-' + d.key, 'disabled')))}
-      </div>${customDatalists()}<datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist>`,
+      </div>${customDatalists()}<datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist><datalist id="dl-network-b">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Apply to ${plural(ids.length, 'asset')}</button>`,
       setup: (dlg, close) => {
         dlg.addEventListener('change', (e) => {
@@ -8960,15 +8947,12 @@
     m.done.then((changes) => {
       if (!changes) return;
       const set = new Set(ids);
-      const addT = C.normalizeTags(changes.addTags || ''), remT = new Set(C.normalizeTags(changes.removeTags || '').map(C.lower));
       commit('Bulk edit of ' + plural(ids.length, 'asset'), () => {
         S.assets = S.assets.map((a) => {
           if (!set.has(a.id)) return a;
           const c = C.clone(a);
           for (const k of Object.keys(changes)) {
-            if (k === 'addTags') c.tags = C.normalizeTags(c.tags.concat(addT));
-            else if (k === 'removeTags') c.tags = c.tags.filter((t) => !remT.has(C.lower(t)));
-            else if (k === 'parentId' && changes.parentId === a.id) continue;
+            if (k === 'parentId' && changes.parentId === a.id) continue;
             else if (C.isCustomKey(k) && !changes[k]) delete c[k];
             else c[k] = changes[k];
           }
@@ -9259,7 +9243,7 @@
     return Object.keys(e.fields).every((k) => {
       const pair = e.fields[k];
       if (!Array.isArray(pair) || clipped(pair[0]) || clipped(pair[1]) || !C.FIELD_BY_KEY[k]) return false;
-      const cur = k === 'interfaces' ? C.encodeInterfaces(a.interfaces) : k === 'tags' ? (a.tags || []).join(', ') : C.str(a[k]);
+      const cur = k === 'interfaces' ? C.encodeInterfaces(a.interfaces) : C.str(a[k]);
       return cur === C.str(pair[1]);
     });
   }
@@ -9273,7 +9257,6 @@
       for (const k of Object.keys(e.fields)) {
         const v = C.str(e.fields[k][0]);
         if (k === 'interfaces') c.interfaces = C.parseInterfaceEntries(v).entries;
-        else if (k === 'tags') c.tags = C.normalizeTags(v);
         else c[k] = v;
       }
       if (c.hostname !== oldName && idx().host(c.hostname)) return false;
@@ -9582,7 +9565,7 @@
       const byId = new Map(list.map((a) => [C.lower(a.id), a]));
       const kids = new Map();
       const realParent = (a) => (a.parentId && ids.has(C.lower(a.parentId)) && C.lower(a.parentId) !== C.lower(a.id) ? byId.get(C.lower(a.parentId)) : null);
-      // Networks come from "net:NAME" tags. An untagged device is in the network of the device it uplinks to.
+      // Networks come from the Network field. A device without one is in the network of the device it uplinks to.
       // Where the network changes along an uplink, the device below starts a new block of its network; the
       // blocks of one network share one frame, and that uplink becomes a cable between two networks.
       const hasKids = new Set(list.map(realParent).filter(Boolean).map((p) => C.lower(p.id)));

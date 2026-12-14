@@ -44,7 +44,7 @@ The first save asks for your name; it signs your log entries.
   uplinks stay short; every connection drawn, redundant uplinks on their
   own lanes; cables that only cross hop over each other and real branches get
   a junction dot; boxes as wide as their own labels; **networks from
-  `net:` tags** (see below), each in its own titled frame; cables that are not
+  the *Network* field** (see below), each in its own titled frame; cables that are not
   a plain parent-to-child connection are routed through the gaps, never
   through a device; a device linked only by a backup uplink or a port link
   sits next to the device it links to) or a by-site layout, pan/zoom/pinch, drag
@@ -89,10 +89,10 @@ The first save asks for your name; it signs your log entries.
   end-of-support dates with 60-day warnings, licence keys and contract numbers,
   CSV export. Asset details list each asset's licences.
 - **Audit** – a stocktake mode: choose a site or room, scan labels with a
-  barcode scanner or the camera (or type tags, serials, hostnames, MACs), and
+  barcode scanner or the camera (or type asset tags, serials, hostnames, MACs), and
   see what is missing, what turned up in the wrong room and what is not in
   the inventory. Finishing stamps *Last audited*, can move misplaced assets
-  and tag missing ones, all as one undoable change, with a CSV report. Audit
+  and add a dated note to missing ones, all as one undoable change, with a CSV report. Audit
   coverage per site shows what is overdue.
 - **Scan** – the scan button in the top bar reads an asset label with the
   camera, a USB / Bluetooth scanner or a typed code and opens that asset,
@@ -145,7 +145,7 @@ The first save asks for your name; it signs your log entries.
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP addresses (each with an optional label), MAC,
 VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
-warranty end, end of life, last audited, tags, notes and service history,
+warranty end, end of life, last audited, network, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
 file are kept as they are. Licences are stored in the same file under
 `licenses`.
@@ -157,9 +157,11 @@ Download a ready-made template from **Settings → Data & files → CSV template
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
 One row per asset; only **Hostname** is required.
 
-**The format is frozen for compatibility** (and so is the structure of the JSON data files). The original 31 columns, from
-*Hostname* to *Interfaces*, keep their names, order and meaning, and files in
-that format always import exactly as they did. Newer columns (*Ports*,
+**The format is frozen for compatibility** (and so is the structure of the JSON data files). The 31 original columns, from
+*Hostname* to *Interfaces*, keep their order and meaning. The one change, in
+2.34, replaced *Tags* with *Network* in the same place: a file that still
+has a *Tags* column imports with `net:NAME` as the network and any other
+tags added to the notes. Newer columns (*Ports*,
 *Power (W)*, the disposal columns) come after them and are optional; leave
 them out and nothing changes.
 
@@ -183,7 +185,7 @@ anything unrecognised can be matched by hand or added to notes during import.
 | Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
 | Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
 | Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
-| Tags | `network, edge` | Comma-separated (quote the cell) |
+| Network | `OT` | The network the device belongs to (one name). Empty: the network of the device it uplinks to. See *Networks* below |
 | Notes | | Free text |
 | Interfaces | `ge-0/0/1>FW-HQ-01:port2` | `port>peer-host:peer-port`, several separated by `;` |
 | Ports | `48` | Number of ports on a switch, router or firewall |
@@ -193,24 +195,25 @@ anything unrecognised can be matched by hand or added to notes during import.
 
 ### Networks (map frames)
 
-Put a device in a network with a tag `net:NAME` in its **Tags** cell, for
-example `net:OT` or `net:Guest Wi-Fi` (`network:NAME` works too; the name is
-matched ignoring case). On the uplink map each network gets its own titled
-frame with its address range and device count.
+Give a device a **Network** (one name per device, e.g. `OT`, `Guest Wi-Fi`,
+`HQ`; matched ignoring case). On the uplink map each network gets its own
+titled frame with its address range and device count.
 
 ```csv
-Hostname,Primary Uplink,Tags
-FW-OT-01,,"net:OT, firewall"
+Hostname,Primary Uplink,Network
+FW-OT-01,,OT
 SW-OT-CORE-01,FW-OT-01,
 PLC-L1-01,SW-OT-CORE-01,
 ```
 
-- A device without a `net:` tag is in the network of the device it uplinks
-  to, so tagging the top device of a network is usually enough (above, both
-  untagged devices are in *OT*).
-- Tag a device to put it in another network than its uplink; its uplink is
-  then drawn as a cable between the two networks.
-- With no `net:` tags at all the map looks as it always has.
+- A device with no Network is in the network of the device it uplinks to,
+  so setting it on the top device of a network is usually enough (above, the
+  switch and the PLC are in *OT*).
+- Give a device another network than its uplink's and its uplink is drawn as
+  a cable between the two networks.
+- With no networks set the map looks as it always has.
+- The inventory has a *Network* column and filter, bulk edit can set it, and
+  search takes `network:OT`.
 
 ### Several IP and MAC addresses
 

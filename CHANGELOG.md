@@ -3,6 +3,22 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.34.000 (2026-12-14)
+
+- **Network field instead of tags.** Tags are gone; each asset has one
+  *Network* (form, details, inventory column and filter, bulk edit, search
+  `network:OT`). The network map groups devices by it.
+- **CSV:** the *Tags* column is now *Network*, in the same place (column 29,
+  between *Last Seen* and *Notes*); no other column moved. A file that still
+  has a *Tags* column imports with `net:NAME` as the network and other tags
+  added to the notes.
+- **Data file:** assets have `network` instead of `tags`. An older file is
+  converted when opened: a `net:NAME` tag becomes the network, other tags are
+  kept in the notes ("Tags: …"), so nothing is lost.
+- Audit now adds a dated note ("Missing at audit on …") to missing assets
+  instead of a *missing* tag; network scans no longer add *discovered* /
+  *not-seen* tags (their note and *Last seen* already say it).
+
 ## 2.33.000 (2026-12-14)
 
 - **Separate networks on the uplink map, from tags.** Tag a device
