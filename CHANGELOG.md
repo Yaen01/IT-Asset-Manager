@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.26.000 (2026-12-14)
+
+- **Rack power and capacity.** New field **Power (W)** (form, details,
+  *Power* column, CSV `Power (W)`): what a device draws; on a UPS / PDU it is
+  the capacity it supplies, which becomes the rack's budget. Devices without
+  a figure count at a typical draw for their type (switch 120 W, server
+  450 W…), shown as `~120 W` so you know it is an estimate.
+  - Each rack on the Racks page shows draw against capacity with a meter,
+    heat in BTU/h and the biggest draws; the rack list shows the load %
+  - A rack above 80% of its capacity is a warning, above 100% a critical
+    issue on the dashboard
+  - New report **Rack space and power**: units used and free, draw,
+    capacity, load and heat per rack
+  - Search `power:>300`, `watts:<100`
+- Fixed: the outage impact dialog's *Go down* and *People affected* numbers
+  were not shown in red (wrong colour variable)
+
 ## 2.25.000 (2026-12-14)
 
 - **A cleaner network map.** The uplink tree is redrawn to keep cables apart:

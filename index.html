@@ -492,6 +492,14 @@
     .rk-dev[style*="span 1"] .rk-meta { display: none; }
     .rk-slot { background: var(--accent-soft); border: 1px dashed var(--accent); color: var(--text); font-size: 11.5px; }
     .rk-slot:hover, .rk-slot:focus-visible { background: var(--accent); color: #fff; }
+    .rk-power { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 6px; font-size: 13px; }
+    .rk-power[data-rk-power="over"] { border-color: var(--crit); }
+    .rk-power[data-rk-power="high"] { border-color: var(--warn); }
+    .rk-meter { display: block; height: 8px; }
+    .rk-meter.tone-warn > span { background: var(--warn); }
+    .rk-meter.tone-crit > span { background: var(--crit); }
+    .rk-meter.tone-good > span { background: var(--good); }
+    .rk-power-list { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
     .rk-alert { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; background: var(--crit-soft, rgba(220,38,38,.12)); color: var(--text); font-size: 13px; }
     .rk-alert.info { background: var(--accent-soft); }
     .rk-unplaced { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
@@ -1591,7 +1599,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.25.000';
+  const VERSION = '2.26.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1685,6 +1693,7 @@
     { key: 'assignedTo',        label: 'Assigned to',           group: 'location',  csv: 'Assigned To', aliases: ['assigned to', 'assignee', 'user', 'custodian'] },
     { key: 'rackUnit',          label: 'Rack position (U)',     group: 'location',  csv: 'Rack U', aliases: ['rack u', 'rack unit', 'u position', 'rack position', 'position (u)', 'ru'] },
     { key: 'rackHeight',        label: 'Height (U)',            group: 'location',  csv: 'Rack Height', aliases: ['rack height', 'height (u)', 'u height', 'height u'] },
+    { key: 'powerW',            label: 'Power (W)',             group: 'hardware',  csv: 'Power (W)', aliases: ['power (w)', 'power', 'power draw', 'watts', 'wattage', 'power w', 'capacity (w)', 'load (w)'] },
     { key: 'dueBack',           label: 'Due back',              group: 'location',  csv: 'Due Back', aliases: ['due back', 'due date', 'return date', 'loan due'], type: 'date' },
     { key: 'vendor',            label: 'Vendor',                group: 'lifecycle', csv: 'Vendor', aliases: ['vendor', 'supplier', 'reseller'] },
     { key: 'purchaseDate',      label: 'Purchase date',         group: 'lifecycle', csv: 'Purchase Date', aliases: ['purchase date', 'purchased', 'acquired'], type: 'date' },
@@ -1707,7 +1716,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
+    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -2173,6 +2182,7 @@
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
     if (str(asset.rackUnit).trim() && !/^\d{1,2}$/.test(str(asset.rackUnit).trim()) || Number(asset.rackUnit) === 0 && str(asset.rackUnit).trim()) errors.push({ field: 'rackUnit', message: 'Rack position is a unit number from 1 (bottom) to 99.' });
+    if (str(asset.powerW).trim() && !/^\d{1,5}$/.test(str(asset.powerW).trim())) errors.push({ field: 'powerW', message: 'Power is a whole number of watts (0 to 99999).' });
     if (str(asset.rackHeight).trim() && !/^([1-9]|1\d|20)$/.test(str(asset.rackHeight).trim())) errors.push({ field: 'rackHeight', message: 'Height is a number of units from 1 to 20.' });
     if (ipOutsideSubnet(asset)) warnings.push({ field: 'ip', message: 'This address is outside ' + declaredSubnet(asset).cidr + ' (VLAN / subnet).' });
     const dupe = (key, label) => {
@@ -2310,6 +2320,11 @@
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
     for (const loc of rackLocations(assets)) for (const [x, y] of rackLayout(assets, loc).overlaps) add('warning', 'rack-overlap', x.hostname + ' and ' + y.hostname + ' overlap in ' + loc + ' (U' + rackUnitOf(x) + ', U' + rackUnitOf(y) + ')', [x.id, y.id]);
+    for (const loc of rackLocations(assets)) {
+      const pw = rackPower(assets, loc);
+      if (pw.state === 'over') add('critical', 'rack-power', loc + ' draws ' + pw.draw + ' W, more than its ' + pw.capacity + ' W of UPS / PDU capacity (' + pw.pct + '%)', pw.devices.map((d) => d.asset.id));
+      else if (pw.state === 'high') add('warning', 'rack-power', loc + ' is at ' + pw.pct + '% of its power capacity (' + pw.draw + ' of ' + pw.capacity + ' W)', pw.supplies.map((d) => d.asset.id));
+    }
     for (const a of assets) if (ipOutsideSubnet(a)) add('warning', 'ip-outside-subnet', a.hostname + ' has ' + a.ip + ', outside its subnet ' + declaredSubnet(a).cidr, [a.id]);
     dupes('serial', (a) => (a.serial && !isPlaceholderId(a.serial) ? [lower(a.serial.trim())] : []));
     dupes('asset tag', (a) => (a.assetTag && !isPlaceholderId(a.assetTag) ? [lower(a.assetTag.trim())] : []));
@@ -2354,7 +2369,7 @@
     owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
     serial: 'serial', sn: 'serial', tag: 'tags', tags: 'tags', assettag: 'assetTag', asset: 'assetTag',
-    vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', uplink: 'uplink', parent: 'uplink',
+    vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', uplink: 'uplink', parent: 'uplink',
     iface: 'interfaces', interface: 'interfaces', family: 'family'
   };
 
@@ -2426,6 +2441,11 @@
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
       return false;
+    }
+    if (SEARCH_ALIASES[t.field] === 'powerW') {
+      const m = /^([<>])=?(\d+)$/.exec(v);
+      if (m) { const p = a.category === 'power' ? (/^\d+$/.test(str(a.powerW).trim()) ? { watts: +a.powerW } : null) : powerOf(a); return !!p && (m[1] === '<' ? p.watts <= +m[2] : p.watts >= +m[2]); }
+      return v === 'none' ? !str(a.powerW).trim() : str(a.powerW).trim() === v;
     }
     if (t.field === 'down' || t.field === 'behind') {
       // down:SW-1,SW-2 = what goes offline if they fail; behind: also counts lost redundancy
@@ -2817,7 +2837,7 @@
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -3139,6 +3159,8 @@
     for (const [h, extra] of [['HV-HQ-01', ' (Management), 10.1.20.211 (iDRAC)'], ['NAS-HQ-01', ' (Data), 10.1.40.9 (Storage)'], ['FW-HQ-EDGE-01', ' (Inside), 203.0.113.10 (Outside)']]) { const a = A.find((x) => x.hostname === h); if (a && a.ip) a.ip = a.ip + extra; }
     // Rack positions (NAS-HQ-01 left unplaced to show the Place flow)
     for (const [h, u] of [['FW-HQ-EDGE-01', '42'], ['RT-HQ-EDGE-01', '41'], ['SW-HQ-CORE-01', '39'], ['UPS-HQ-01', '1'], ['HV-HQ-01', '20']]) { const a = A.find((x) => x.hostname === h); if (a) a.rackUnit = u; }
+    // Power: the UPS supplies the rack's budget; two devices have measured draws, the rest use typical figures
+    for (const [h, w] of [['UPS-HQ-01', '1500'], ['HV-HQ-01', '520'], ['SW-HQ-CORE-01', '180']]) { const a = A.find((x) => x.hostname === h); if (a) a.powerW = w; }
     // Fictional service history
     const svc = (host, recs) => { const a = A.find((x) => x.hostname === host); if (a) a.service = normalizeService(recs.map((r, i) => Object.assign({ id: 'svc-demo-' + lower(host) + '-' + i }, r))); };
     svc('NAS-HQ-01', [{ date: d(-210), type: 'repair', summary: 'Replaced failed drive in bay 3, array rebuilt', cost: '289', by: 'Network Team', ticket: 'INC-1042', downtime: 'none' },
@@ -3270,6 +3292,7 @@
     licenses:    { label: 'Licence compliance', desc: 'Seats bought against seats assigned, renewal dates and annual cost.', opts: [] },
     summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
     spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] },
+    racks:       { label: 'Rack space and power', desc: 'Units used and free, power draw against UPS / PDU capacity, and heat per rack.', opts: [] },
     spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many people are affected.', opts: ['site'] }
   };
   const money2 = (n) => Math.round(n * 100) / 100;
@@ -3381,6 +3404,19 @@
       out.totals = { year: 'Total', count: out.rows.reduce((t, r) => t + r.count, 0), spend: money2(out.rows.reduce((t, r) => t + r.spend, 0)) };
       out.subtitle = site || 'All sites';
       if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
+    } else if (kind === 'racks') {
+      ['rack:Rack', 'size:Size (U):int', 'used:Used (U):int', 'free:Free (U):int', 'devices:Devices:int', 'draw:Draw (W):int', 'capacity:Capacity (W):int', 'load:Power load', 'btu:Heat (BTU/h):int'].forEach((x) => col(...x.split(':')));
+      let est = 0;
+      for (const loc of rackLocations(assets)) {
+        const L = rackLayout(assets, loc), pw = rackPower(assets, loc);
+        est += pw.estimated;
+        out.rows.push({ rack: loc, size: L.size, used: L.usedUnits, free: L.freeUnits, devices: L.placed.length + L.unplaced.length, draw: pw.draw, capacity: pw.capacity === null ? '' : pw.capacity,
+          load: pw.pct === null ? 'No UPS / PDU capacity' : pw.pct + '%' + (pw.state === 'over' ? ' (over)' : pw.state === 'high' ? ' (high)' : ''), btu: pw.btu });
+      }
+      out.totals = { rack: plural0(out.rows.length, 'rack'), used: out.rows.reduce((t, r) => t + r.used, 0), free: out.rows.reduce((t, r) => t + r.free, 0), draw: out.rows.reduce((t, r) => t + r.draw, 0), btu: out.rows.reduce((t, r) => t + r.btu, 0) };
+      out.subtitle = 'On ' + asOf;
+      if (est) out.notes.push(plural0(est, 'device') + ' without a power figure counted at a typical draw for their type.');
+      out.notes.push('Capacity is the sum of "Power (W)" on the UPS / PDU assets in each rack.');
     } else if (kind === 'spof') {
       ['hostname:Device', 'type:Type', 'site:Site', 'down:Go down:int', 'degraded:Lose redundancy:int', 'people:People affected:int', 'vms:VMs down:int'].forEach((x) => col(...x.split(':')));
       for (const r of singlePointsOfFailure(assets)) {
@@ -3438,6 +3474,38 @@
     const used = new Set();
     for (const p of placed) for (let u = p.bottom; u <= p.top; u++) used.add(u);
     return { location, size, placed, unplaced, overlaps, usedUnits: used.size, freeUnits: size - used.size };
+  }
+
+  /* ---------------------------------------------------------------------
+     Rack power: "Power (W)" is what a device draws; on a UPS / PDU it is
+     the capacity it supplies, which makes the rack's budget. Devices with
+     no figure get a typical draw for their type, marked as estimated.
+     --------------------------------------------------------------------- */
+  const TYPICAL_POWER_W = { firewall: 60, router: 60, switch: 120, access_point: 15, physical_server: 450, storage: 350, physical_workstation: 150, printer: 50, phone: 6, other: 50 };
+  function powerOf(a) {
+    if (getCategory(a.category).virtual || a.category === 'power') return null;
+    const v = str(a.powerW).trim();
+    if (/^\d{1,5}$/.test(v)) return { watts: +v, estimated: false };
+    const t = TYPICAL_POWER_W[a.category];
+    return t ? { watts: t, estimated: true } : null;
+  }
+  const wattsToBtu = (w) => Math.round(w * 3.412);
+  function rackPower(assets, location) {
+    const here = assets.filter((a) => lower(a.location) === lower(location) && rackable(a));
+    const devices = [], supplies = [];
+    let draw = 0, estimated = 0, capacity = 0;
+    for (const a of here) {
+      if (a.category === 'power') { const c = /^\d{1,5}$/.test(str(a.powerW).trim()) ? +a.powerW : null; supplies.push({ asset: a, watts: c }); if (c) capacity += c; continue; }
+      const p = powerOf(a);
+      if (!p) continue;
+      devices.push({ asset: a, watts: p.watts, estimated: p.estimated });
+      draw += p.watts;
+      if (p.estimated) estimated++;
+    }
+    devices.sort((x, y) => y.watts - x.watts || naturalCompare(x.asset.hostname, y.asset.hostname));
+    const cap = capacity || null;
+    return { location, draw, capacity: cap, pct: cap ? Math.round(draw / cap * 100) : null, btu: wattsToBtu(draw), estimated, devices, supplies,
+      state: !cap ? 'unknown' : draw > cap ? 'over' : draw > cap * 0.8 ? 'high' : 'ok' };
   }
   // Bottom units (ascending) where a device of this height fits without overlapping
   function rackFreeSlots(layout, height) {
@@ -4430,7 +4498,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -4505,6 +4573,7 @@
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
     rack: 'M5 2h14v20H5zM8 6h8M8 10h8M8 14h8M8 18h8',
+    zap: 'M13 2L4 14h7l-1 8 9-12h-7z',
     subnet: 'M3 4h18v6H3zM3 14h8v6H3zM13 14h8v6h-8zM7 7h.01M7 17h.01M17 17h.01',
     tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
     key: 'M15.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM12 11v10M12 15h3M12 18h2',
@@ -6017,6 +6086,9 @@
     location: { label: 'Location' },
     owner: { label: 'Owner / unit' },
     assignedTo: { label: 'Assigned to' },
+    power: { label: 'Power', sort: (a) => { const p = C.powerOf(a); return p ? p.watts : a.category === 'power' ? Number(a.powerW) || 0 : -1; }, cell: (a) => {
+      if (a.category === 'power') return a.powerW ? html`<span title="Capacity">${fmtNum(+a.powerW)} W cap.</span>` : '';
+      const p = C.powerOf(a); return p ? html`<span class="${p.estimated ? 'faint' : ''}" title="${p.estimated ? 'Typical for the type, not measured' : ''}">${p.estimated ? '~' : ''}${fmtNum(p.watts)} W</span>` : ''; } },
     model: { label: 'Make / model', sort: (a) => (a.manufacturer + ' ' + a.model).trim(), cell: (a) => [a.manufacturer, a.model].filter(Boolean).join(' ') || a.specs },
     os: { label: 'OS / firmware' },
     serial: { label: 'Serial', cell: (a) => html`<span class="mono">${a.serial}</span>` },
@@ -6452,6 +6524,11 @@
         case 'purchaseDate': case 'lastAudited': case 'lastSeen': return a[k] ? fmtDate(a[k]) + (k !== 'purchaseDate' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
+        case 'powerW': {
+          if (a.category === 'power') return a.powerW ? fmtNum(+a.powerW) + ' W capacity' : '';
+          const pw = C.powerOf(a);
+          return pw && (a.powerW || C.str(a.location).trim()) ? fmtNum(pw.watts) + ' W' + (pw.estimated ? ' (typical for the type, not measured)' : '') + ' · ' + fmtNum(C.wattsToBtu(pw.watts)) + ' BTU/h' : '';
+        }
         case 'ip': {
           const list = C.ipEntries(a.ip);
           if (list.length < 2 && !(list[0] && list[0].label)) return a.ip;
@@ -6461,7 +6538,7 @@
       }
     };
     const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
-      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
+      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
@@ -6582,7 +6659,7 @@
   const FORM_LAYOUT = [
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
     ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
-    ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1]]],
+    ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
     ['Notes', [['notes', 2]]]
@@ -6594,7 +6671,7 @@
     const more = list.slice(1);
     return html`<span class="mono">${list[0].ip}</span>${more.length ? html` <span class="badge ip-more" title="${list.map((e) => e.ip + (e.label ? ' – ' + e.label : '')).join('\n')}">+${more.length}</span>` : ''}`;
   }
-  const PLACEHOLDERS = { rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
+  const PLACEHOLDERS = { powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
     os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk', assetTag: 'e.g. IT-1042',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
@@ -7808,7 +7885,7 @@
           for (const b of ['#ot-map', '#ot-inv', '#ot-copy']) $(b, dlg).disabled = !picked.length;
           if (!picked.length) { setHTML($('#ot-result', dlg), html`<p class="faint">No device picked yet.${hosts.length ? '' : ' Nothing in the inventory has anything uplinking to it.'}</p>`); return; }
           const tile = (label, n, tone) => html`<div class="kpi" style="cursor:default"><span class="kpi-label">${label}</span><span class="kpi-value" style="${tone && n ? 'color:var(--' + tone + ')' : ''}">${n}</span></div>`;
-          setHTML($('#ot-result', dlg), html`<div class="kpis" data-ot-stats>${tile('Go down', r.down.length, 'danger')}${tile('Lose redundancy', r.degraded.length, 'warn')}${tile('People affected', r.people.length, 'danger')}${tile('VMs down', r.vms)}</div>
+          setHTML($('#ot-result', dlg), html`<div class="kpis" data-ot-stats>${tile('Go down', r.down.length, 'crit')}${tile('Lose redundancy', r.degraded.length, 'warn')}${tile('People affected', r.people.length, 'crit')}${tile('VMs down', r.vms)}</div>
             ${r.down.length ? html`<div class="section-title">Go down (${r.down.length})${r.sites.length ? ' · ' + r.sites.join(', ') : ''}</div><div class="chips" data-ot-down>${r.down.map(hostLink)}</div>`
               : html`<p style="margin-top:14px">${icon('check-circle')} Nothing loses its connection: every asset below ${names().join(', ')} has another path.</p>`}
             ${r.degraded.length ? html`<div class="section-title">Still connected, but without a spare path (${r.degraded.length})</div><div class="chips" data-ot-degraded>${r.degraded.map(hostLink)}</div>` : ''}
@@ -7930,6 +8007,7 @@
     const locs = C.rackLocations(S.assets);
     if (!locs.includes(rk.loc)) rk.loc = locs[0] || '';
     const layouts = new Map(locs.map((l) => [l, C.rackLayout(S.assets, l)]));
+    const power = new Map(locs.map((l) => [l, C.rackPower(S.assets, l)]));
     if (!locs.length) {
       setHTML(el, html`<div class="card"><div class="empty">${icon('rack')}<br><strong>No racks yet.</strong><br>A rack is a location: give rack-mounted assets a location such as <span class="mono">HQ Server Room Rack A</span> and a <b>Rack position (U)</b>, or any location with "Rack" in its name shows up here.</div></div>`);
       return;
@@ -7952,11 +8030,12 @@
     });
     setHTML(el, html`<div class="rk-wrap">
       <nav class="rk-list" aria-label="Racks">${locs.map((l) => { const x = layouts.get(l); return html`<button type="button" class="rk-pick ${l === rk.loc ? 'on' : ''}" data-act="rack-pick" data-loc="${l}" aria-current="${l === rk.loc ? 'true' : 'false'}">
-        <span class="ellipsis" style="font-weight:600">${l}</span><span class="faint" style="font-size:12px">${x.placed.length} placed${x.unplaced.length ? ' · ' + x.unplaced.length + ' unplaced' : ''} · ${x.freeUnits}U free${x.overlaps.length ? ' · ' : ''}${x.overlaps.length ? html`<b style="color:var(--crit)">${plural(x.overlaps.length, 'overlap')}</b>` : ''}</span>
+        <span class="ellipsis" style="font-weight:600">${l}</span><span class="faint" style="font-size:12px">${x.placed.length} placed${x.unplaced.length ? ' · ' + x.unplaced.length + ' unplaced' : ''}${(() => { const pw = power.get(l); return pw.pct !== null ? ' · ' + pw.pct + '% power' : ''; })()} · ${x.freeUnits}U free${x.overlaps.length ? ' · ' : ''}${x.overlaps.length ? html`<b style="color:var(--crit)">${plural(x.overlaps.length, 'overlap')}</b>` : ''}</span>
         <span class="meter" aria-hidden="true"><span style="width:${Math.round(x.usedUnits / x.size * 100)}%"></span></span></button>`; })}</nav>
       <div class="rk-main">
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:10px"><h2 class="card-title" style="margin:0">${L.location}</h2><span class="faint">${L.size}U · ${L.usedUnits}U used · ${L.freeUnits}U free</span><span class="grow"></span>
           <button type="button" class="btn sm" data-act="rack-print">${icon('printer')} Print</button></div>
+        ${rackPowerPanel(power.get(rk.loc))}
         ${L.overlaps.length ? html`<div class="rk-alert" role="alert">${icon('alert')} ${L.overlaps.map(([x, y]) => x.hostname + ' and ' + y.hostname).join('; ')} overlap. Edit their rack positions.</div>` : ''}
         ${placing ? html`<div class="rk-alert info" role="status">${icon('target')} Choose a free unit for <b>${placing.hostname}</b> (${C.rackHeightOf(placing)}U).${slots.size ? '' : ' There is no free space for it.'} <button type="button" class="btn sm ghost" data-act="rack-cancel">Cancel</button></div>` : ''}
         <div class="rk-cols">
@@ -7967,6 +8046,21 @@
               : html`<p class="faint" style="font-size:13px;margin:0">Every rackable asset here has a position.</p>`}
             <p class="faint" style="font-size:12.5px;margin:14px 0 0">Positions count from the bottom (U1). Change a device's position or height in its details, or click Place for one that is not placed yet.</p></div></div></div></div>`);
     if (rk.focus) { const f = $('.rk-dev.focus', el); if (f) f.scrollIntoView({ block: 'center' }); rk.focus = ''; }
+  }
+  function rackPowerPanel(pw) {
+    const kw = (w) => (w >= 1000 ? (w / 1000).toFixed(w >= 10000 ? 0 : 1) + ' kW' : w + ' W');
+    const tone = pw.state === 'over' ? 'crit' : pw.state === 'high' ? 'warn' : 'good';
+    const pct = pw.capacity ? Math.min(100, Math.round(pw.draw / pw.capacity * 100)) : 0;
+    return html`<div class="rk-power" data-rk-power="${pw.state}">
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:baseline">
+        <b style="display:inline-flex;gap:4px;align-items:center">${icon('zap')} Power</b>
+        <span>${kw(pw.draw)} drawn${pw.capacity ? html` of <b>${kw(pw.capacity)}</b> UPS / PDU capacity · <b style="color:var(--${tone})">${pw.pct}%</b>` : html` <span class="faint">· no capacity: set "Power (W)" on the rack's UPS / PDU</span>`}</span>
+        <span class="faint">${fmtNum(pw.btu)} BTU/h of heat${pw.estimated ? ' · ' + plural(pw.estimated, 'device') + ' at a typical figure' : ''}</span>
+      </div>
+      ${pw.capacity ? html`<span class="meter rk-meter tone-${tone}" role="img" aria-label="${pw.pct + '% of power capacity'}"><span style="width:${pct}%"></span></span>` : ''}
+      ${pw.state === 'over' ? html`<div class="faint" style="color:var(--crit)">Over capacity: if the mains fail the UPS cannot carry this rack. Move load or add capacity.</div>` : pw.state === 'high' ? html`<div class="faint">Above 80%: little headroom for another device or for battery runtime.</div>` : ''}
+      ${pw.devices.length ? html`<div class="rk-power-list"><span class="faint">Biggest draws:</span> ${pw.devices.slice(0, 5).map((d) => html`<button type="button" class="link-btn mono" data-act="open-asset" data-id="${d.asset.id}">${d.asset.hostname}</button> <span class="${d.estimated ? 'faint' : ''}">${d.estimated ? '~' : ''}${fmtNum(d.watts)} W</span>`)}</div>` : ''}
+    </div>`;
   }
   function printRack() {
     const L = C.rackLayout(S.assets, rk.loc);

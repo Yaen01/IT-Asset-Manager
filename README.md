@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -52,7 +52,10 @@ The first save asks for your name; it signs your log entries.
   without conflicts.
 - **Racks** – front elevations of every rack from each asset's location,
   rack position and height; place devices by clicking a free unit, spot
-  overlaps, print a rack.
+  overlaps, print a rack. Each rack shows its power draw against the
+  capacity of its UPS / PDU (the *Power (W)* field; devices without a figure
+  count at a typical draw for their type), heat in BTU/h, the biggest
+  draws, and warns at 80% and over capacity.
 - **Subnets** – IP address management from the VLAN / subnet field: usage
   per subnet, next free addresses, an address map, conflicts and addresses
   outside their subnet; "Next free" fills the IP in the asset form.
@@ -89,8 +92,8 @@ The first save asks for your name; it signs your log entries.
   down.
 - **Reports** – fixed asset register with depreciation on any date,
   expiring warranties / end of life / renewals, assignments, licence
-  compliance, counts by site and type, spend by year and vendor, and single
-  points of failure; preview,
+  compliance, counts by site and type, spend by year and vendor, rack space and
+  power, and single points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,
   due-back dates and licence renewals as an .ics file with reminders
@@ -143,6 +146,7 @@ matched by hand or added to notes during import.
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
 | Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
+| Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Owner, Assigned To, Due Back | `IT Department`, `Jane Doe`, `2027-06-30` | |
 | Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
 | Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
