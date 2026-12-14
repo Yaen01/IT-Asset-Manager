@@ -3,6 +3,34 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.25.000 (2026-12-14)
+
+- **A cleaner network map.** The uplink tree is redrawn to keep cables apart:
+  - every device sits centred over the devices that uplink to it, so primary
+    uplinks never cross;
+  - cables are square with rounded corners and a switch's cables share one
+    trunk and bus (like an org chart) instead of fanning out as curves;
+  - a switch with many endpoints stacks them in columns hanging off one spine
+    line, so wires no longer pass behind other devices;
+  - branches are re-ordered so redundant (additional) uplinks run as short as
+    possible, and those uplinks route on their own lane just above the device;
+  - redundant uplinks and port links show as a **+N links** badge and are
+    drawn when you select or hover one of their devices; *Display → Always
+    show them* draws them all. A meshed test network (dual cores, every
+    switch dual-homed) went from 40 cable crossings to none.
+- **Network tiers removed** (from 2.24): the CN / CDN / DN / AN / Servers
+  bands, the *Network tier* field, column, `tier:` search and CSV column are
+  gone; the map has two layouts again, *Uplink tree* and *By site*.
+- **Outage impact** (asset menu, *If this fails…* on the Connections tab,
+  *If it fails…* on the map, or the palette): pick one or more devices and
+  see what goes down, what stays up only on a redundant uplink, the people
+  and VMs affected and the sites hit. *Show on map* highlights it, *List in
+  inventory* filters to it, *Copy summary* for a change ticket.
+  - Search `down:SW-HQ-CORE-01` (or several, comma-separated) and
+    `behind:…` (also counts assets that only lose redundancy)
+  - New report **Single points of failure**: every device whose failure
+    alone takes others offline, worst first, with people and VMs affected
+
 ## 2.24.000 (2026-12-14)
 
 - **Network map: the original tiered structure is back.** The default layout

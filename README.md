@@ -33,13 +33,16 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `tier:cdn`, `is:multihomed`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `due:overdue`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
   overview, connections and history tabs.
-- **Network map** – network tiers (CN · CDN · DN · AN · Servers / Devices,
-  from the hostname or the *Network tier* field), uplink tree or by-site layout, pan/zoom/pinch, drag
+- **Network map** – a tidy uplink tree (each device centred over what uplinks
+  to it, square cables sharing one bus per switch like an org chart, busy
+  switches' endpoints stacked on a spine, branches ordered so redundant
+  uplinks stay short; redundant uplinks appear when you select a device, or
+  always from *Display*) or a by-site layout, pan/zoom/pinch, drag
   to pin a device (pins are saved in the file), click to trace upstream and
   downstream paths, click a wire to edit its ports, highlight search, PNG
   export and full screen.
@@ -78,9 +81,16 @@ The first save asks for your name; it signs your log entries.
 - **Labels** – print QR asset labels for any selection on a label printer
   (2 × 1 in) or Letter/A4 label sheets. The code holds the asset tag, so any
   scanner and the Audit camera read it.
+- **Outage impact** – pick devices (asset menu, *If this fails…* on the
+  Connections tab, *If it fails…* on the map, or the palette) to see what
+  goes down, what only loses its redundant uplink, which people and VMs are
+  affected; show it on the map or list it in the inventory. The *Single
+  points of failure* report ranks every device by what its failure takes
+  down.
 - **Reports** – fixed asset register with depreciation on any date,
   expiring warranties / end of life / renewals, assignments, licence
-  compliance, counts by site and type, and spend by year and vendor; preview,
+  compliance, counts by site and type, spend by year and vendor, and single
+  points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,
   due-back dates and licence renewals as an .ics file with reminders
@@ -105,7 +115,7 @@ The first save asks for your name; it signs your log entries.
   in the inventory and details panel, and searchable with `is:external`.
 
 Fields per asset: hostname, asset tag, type, status, lifecycle, IP addresses (each with an optional label), MAC,
-network tier, VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
+VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, assigned to, due back, vendor, cost, purchase date,
 warranty end, end of life, last audited, tags, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
@@ -129,7 +139,6 @@ matched by hand or added to notes during import.
 | Status | `Online` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
 | IP Address, MAC Address | `10.0.0.2 (Management), 10.0.9.2 (iDRAC)`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas, each with an optional label in brackets; the first is the primary; `DHCP` allowed |
-| Network Tier | `CDN` | CN, CDN, DN, AN or Servers / Devices; empty = from the type and hostname |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |

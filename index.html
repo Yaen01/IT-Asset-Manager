@@ -445,6 +445,9 @@
     .sc-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .sc-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface-2); }
     .sc-card.miss { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-color: var(--warn); }
+    .plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .chip-x { border: 0; background: none; color: inherit; padding: 0 0 0 2px; cursor: pointer; display: inline-flex; opacity: .7; }
+    .chip-x:hover { opacity: 1; }
     .ip-rows { display: grid; gap: 6px; }
     .ip-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
     .ip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
@@ -1588,7 +1591,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.24.000';
+  const VERSION = '2.25.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1682,7 +1685,6 @@
     { key: 'assignedTo',        label: 'Assigned to',           group: 'location',  csv: 'Assigned To', aliases: ['assigned to', 'assignee', 'user', 'custodian'] },
     { key: 'rackUnit',          label: 'Rack position (U)',     group: 'location',  csv: 'Rack U', aliases: ['rack u', 'rack unit', 'u position', 'rack position', 'position (u)', 'ru'] },
     { key: 'rackHeight',        label: 'Height (U)',            group: 'location',  csv: 'Rack Height', aliases: ['rack height', 'height (u)', 'u height', 'height u'] },
-    { key: 'netTier',           label: 'Network tier',          group: 'network',   csv: 'Network Tier', aliases: ['network tier', 'tier', 'net tier', 'layer', 'network layer'] },
     { key: 'dueBack',           label: 'Due back',              group: 'location',  csv: 'Due Back', aliases: ['due back', 'due date', 'return date', 'loan due'], type: 'date' },
     { key: 'vendor',            label: 'Vendor',                group: 'lifecycle', csv: 'Vendor', aliases: ['vendor', 'supplier', 'reseller'] },
     { key: 'purchaseDate',      label: 'Purchase date',         group: 'lifecycle', csv: 'Purchase Date', aliases: ['purchase date', 'purchased', 'acquired'], type: 'date' },
@@ -1705,7 +1707,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'netTier', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
+    'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -1806,7 +1808,6 @@
     delete a.secondaryUplink;
     a.interfaces = normalizeInterfaces(a.interfaces);
     a.tags = normalizeTags(a.tags);
-    if (a.netTier) a.netTier = parseNetTier(a.netTier) || a.netTier; // CSV "CN", "Core network" → cn; anything else is reported by validation
     for (const k of Object.keys(a)) if (isCustomKey(k)) { if (a[k] === null || a[k] === undefined || str(a[k]).trim() === '') delete a[k]; else a[k] = str(a[k]); }
     if ('service' in a) { a.service = normalizeService(a.service); if (!a.service.length) delete a.service; }
     for (const k of ['posX', 'posY']) {
@@ -1857,7 +1858,7 @@
       meta: {
         schemaVersion: Number(parsed.schemaVersion) || 1,
         theme: parsed.theme === 'light' ? 'light' : 'dark',
-        layoutMode: parsed.layoutMode === 'location' || parsed.layoutMode === 'tree' ? parsed.layoutMode : 'hierarchy',
+        layoutMode: parsed.layoutMode === 'location' ? 'location' : 'hierarchy',
         classification: Object.prototype.hasOwnProperty.call(CLASSIFICATION_LEVELS, parsed.classification) ? parsed.classification : 'none',
         defaultOwner: str(parsed.defaultOwner).trim(),
         lastSaved: str(parsed.lastSaved),
@@ -1896,7 +1897,7 @@
     const payload = Object.assign({
       schemaVersion: SCHEMA_VERSION,
       theme: doc.theme === 'light' ? 'light' : 'dark',
-      layoutMode: doc.layoutMode === 'location' || doc.layoutMode === 'tree' ? doc.layoutMode : 'hierarchy',
+      layoutMode: doc.layoutMode === 'location' ? 'location' : 'hierarchy',
       classification: doc.classification || 'none',
       ...(str(doc.defaultOwner).trim() ? { defaultOwner: str(doc.defaultOwner).trim() } : {}), // only written once set
       lastSaved: doc.lastSaved || '',
@@ -1956,57 +1957,6 @@
     const p = idx.get(asset.parentId);
     if (p) list.push(p.hostname);
     return list.concat(uplinkNames(asset, idx)).join(', ');
-  }
-
-  // Tier hint from naming conventions (CN/CDN/DN/AN/LCS) and type; used by the map & CSV import
-  const NET_TIERS = [
-    { key: 'cn',  short: 'CN',  label: 'Core network' },
-    { key: 'cdn', short: 'CDN', label: 'Core distribution' },
-    { key: 'dn',  short: 'DN',  label: 'Distribution' },
-    { key: 'an',  short: 'AN',  label: 'Access' },
-    { key: 'dev', short: 'Servers / Devices', label: 'Servers and devices' }
-  ];
-  const NET_TIER_KEYS = NET_TIERS.map((t) => t.key);
-  function parseNetTier(v) {
-    const t = lower(str(v).trim()).replace(/[^a-z/ ]/g, '');
-    if (!t) return '';
-    if (NET_TIER_KEYS.includes(t)) return t;
-    const hit = NET_TIERS.find((x) => lower(x.short) === t || lower(x.label) === t);
-    if (hit) return hit.key;
-    if (/^core( network)?$/.test(t)) return 'cn';
-    if (/core dist/.test(t)) return 'cdn';
-    if (/^dist|distribution/.test(t)) return 'dn';
-    if (/^acc|access/.test(t)) return 'an';
-    if (/server|device|endpoint/.test(t)) return 'dev';
-    return '';
-  }
-  // The tier an asset belongs to: the "Network tier" field if set, else from its type and name
-  // (CN-, CDN-, DN-, AN- / LCS- prefixes as in the original naming, then role words like CORE, DIST, MDF, IDF).
-  // Switches with neither: distribution when other switches hang off them, else access.
-  function networkTier(asset, switchParents) {
-    const set = parseNetTier(asset.netTier);
-    if (set) return set;
-    const cat = asset.category;
-    if (cat === 'firewall' || cat === 'router') return 'cn';
-    if (cat !== 'switch') return 'dev';
-    const h = str(asset.hostname).trim().toUpperCase();
-    if (h.startsWith('CN-')) return 'cn';
-    if (h.startsWith('CDN-')) return 'cdn';
-    if (h.startsWith('DN-')) return 'dn';
-    if (h.startsWith('AN-') || h.startsWith('LCS-')) return 'an';
-    if (/(^|-)CORE(-|\d|$)/.test(h)) return 'cn';
-    if (/(^|-)C(ORE)?DIST(-|\d|$)/.test(h)) return 'cdn';
-    if (/(^|-)(DIST|MDF|BDF|AGG)(-|\d|$)/.test(h)) return 'dn';
-    if (/(^|-)(ACC|IDF|F\d+|FL\d+|FLOOR\d*)(-|$)/.test(h)) return 'an';
-    return switchParents && switchParents.has(lower(asset.id)) ? 'dn' : 'an';
-  }
-  // id (lower case) → tier for a whole inventory
-  function networkTiers(assets) {
-    const switchParents = new Set();
-    for (const a of assets) if (a.category === 'switch' && a.parentId) switchParents.add(lower(a.parentId));
-    const m = new Map();
-    for (const a of assets) m.set(lower(a.id), networkTier(a, switchParents));
-    return m;
   }
 
   function classifyTier(asset) {
@@ -2220,7 +2170,6 @@
       if (asset[k] && !isValidDate(asset[k])) errors.push({ field: k, message: FIELD_BY_KEY[k].label + ' must be a date (YYYY-MM-DD).' });
     }
     if (asset.purchaseCost && Number.isNaN(parseMoney(asset.purchaseCost))) errors.push({ field: 'purchaseCost', message: 'Purchase cost must be a number.' });
-    if (str(asset.netTier).trim() && !NET_TIER_KEYS.includes(asset.netTier)) errors.push({ field: 'netTier', message: 'Network tier is one of CN, CDN, DN, AN or Servers / Devices (or empty for automatic).' });
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
     if (str(asset.rackUnit).trim() && !/^\d{1,2}$/.test(str(asset.rackUnit).trim()) || Number(asset.rackUnit) === 0 && str(asset.rackUnit).trim()) errors.push({ field: 'rackUnit', message: 'Rack position is a unit number from 1 (bottom) to 99.' });
@@ -2401,7 +2350,7 @@
     ip: 'ip', mac: 'mac', vlan: 'vlan', subnet: 'vlan',
     type: 'category', cat: 'category', category: 'category',
     status: 'status', life: 'lifecycle', lifecycle: 'lifecycle', stage: 'lifecycle',
-    loc: 'location', location: 'location', rack: 'location', site: 'site', tier: 'netTier', layer: 'netTier',
+    loc: 'location', location: 'location', rack: 'location', site: 'site',
     owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
     serial: 'serial', sn: 'serial', tag: 'tags', tags: 'tags', assettag: 'assetTag', asset: 'assetTag',
@@ -2420,7 +2369,7 @@
       let value = (m[3] !== undefined ? m[3] : m[4] || '').toLowerCase();
       const cf = field && !SEARCH_ALIASES[field] ? CUSTOM.find((d) => customSearchName(d) === field) : null;
       if (cf) field = cf.key;
-      if (field && !cf && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace', 'seen'].includes(field)) {
+      if (field && !cf && !SEARCH_ALIASES[field] && !['has', 'no', 'is', 'warranty', 'eol', 'audited', 'due', 'replace', 'seen', 'down', 'behind'].includes(field)) {
         value = field + ':' + value; // not a field, e.g. "ge-0/0/1:" or a URL
         field = '';
       }
@@ -2446,13 +2395,6 @@
       case 'interfaces': return encodeInterfaces(a.interfaces, '\u0001').toLowerCase();
       case 'site': return idx ? deriveSite(a, idx).toLowerCase() : '';
       case 'family': return getCategory(a.category).family;
-      case 'netTier': {
-        if (idx && !idx.__tiers && idx.byId) idx.__tiers = networkTiers(Array.from(idx.byId.values()));
-        const k = (idx && idx.__tiers && idx.__tiers.get(lower(a.id))) || networkTier(a);
-        const t = NET_TIERS.find((x) => x.key === k);
-        return k + ' ' + lower(t.short) + ' ' + lower(t.label);
-      }
-      case 'uplink': { const p = idx && idx.get(a.parentId); return ((p ? p.hostname : '') + ',' + str(a.additionalUplinks)).toLowerCase(); }
       default: return lower(a[field]);
     }
   }
@@ -2484,6 +2426,18 @@
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
       return false;
+    }
+    if (t.field === 'down' || t.field === 'behind') {
+      // down:SW-1,SW-2 = what goes offline if they fail; behind: also counts lost redundancy
+      if (!ctx.outage) ctx.outage = new Map();
+      if (!ctx.outage.has(v)) {
+        const all = Array.from(ctx.idx.byId.values());
+        const ids = v.split(',').map((h) => ctx.idx.host(h) || ctx.idx.get(h)).filter(Boolean).map((x) => x.id);
+        const r = outageImpact(all, ids);
+        ctx.outage.set(v, { down: new Set(r.down.map((x) => lower(x.id))), degraded: new Set(r.degraded.map((x) => lower(x.id))) });
+      }
+      const o = ctx.outage.get(v), k = lower(a.id);
+      return o.down.has(k) || (t.field === 'behind' && o.degraded.has(k));
     }
     if (t.field === 'replace') {
       const r = replacementDue(a);
@@ -2863,7 +2817,7 @@
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
-    'rackUnit', 'rackHeight', 'netTier', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
+    'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -2878,7 +2832,6 @@
           case 'parentId': { const p = idx.get(a.parentId); return p ? p.hostname : ''; }
           case 'additionalUplinks': return uplinkNames(a, idx).join(', ');
           case 'tags': return (a.tags || []).join(', ');
-          case 'netTier': { const t = NET_TIERS.find((x) => x.key === a.netTier); return t ? t.short : str(a.netTier); }
           case 'interfaces': return encodeInterfaces(a.interfaces);
           default: return str(a[k]);
         }
@@ -3056,7 +3009,6 @@
         else if (k === 'lifecycle') a.lifecycle = mapLifecycleLabel(v);
         else if (k === 'interfaces') { const p = parseInterfaceEntries(v); report.badInterfaces += p.errors.length; a.interfaces = p.entries; }
         else if (k === 'tags') a.tags = normalizeTags(v);
-        else if (k === 'netTier') a.netTier = parseNetTier(v) || v;
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') a.mac = normalizeMac(v) || v;
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
@@ -3243,6 +3195,69 @@
     };
   }
 
+
+  /* ---------------------------------------------------------------------
+     Outage impact: if these devices fail, which assets lose every path to
+     the top of the network (down) and which only lose a redundant uplink
+     (degraded)? Paths follow the primary and additional uplinks; an asset
+     with no uplink is a top (it reaches nothing through anything).
+     --------------------------------------------------------------------- */
+  function uplinkGraph(assets) {
+    const idx = indexAssets(assets);
+    const ups = new Map(), downs = new Map();
+    for (const a of assets) {
+      const k = lower(a.id);
+      const set = ups.get(k) || new Set();
+      const p = a.parentId && idx.get(a.parentId);
+      if (p && lower(p.id) !== k) set.add(lower(p.id));
+      for (const h of uplinkNames(a, idx)) { const b = idx.host(h); if (b && lower(b.id) !== k) set.add(lower(b.id)); }
+      ups.set(k, set);
+    }
+    for (const [k, set] of ups) for (const u of set) { if (!downs.has(u)) downs.set(u, new Set()); downs.get(u).add(k); }
+    return { idx, ups, downs };
+  }
+  function outageImpact(assets, failedIds, g) {
+    g = g || uplinkGraph(assets);
+    const failed = new Set((failedIds || []).map((x) => lower(x)).filter((k) => g.ups.has(k)));
+    const walk = (start, skip) => {
+      const seen = new Set(), st = start.slice();
+      while (st.length) { const k = st.pop(); for (const d of g.downs.get(k) || []) if (!seen.has(d) && !skip.has(d)) { seen.add(d); st.push(d); } }
+      return seen;
+    };
+    const affected = walk(Array.from(failed), failed);
+    const reachFrom = (skip) => { const roots = Array.from(g.ups.keys()).filter((k) => !g.ups.get(k).size && !skip.has(k)); const r = walk(roots, skip); for (const k of roots) r.add(k); return r; };
+    const reach = reachFrom(failed);
+    // only assets that had a path to the top before count (an uplink loop with no top is a data problem, not an outage)
+    if (!g.reach) g.reach = reachFrom(new Set());
+    for (const k of Array.from(affected)) if (!g.reach.has(k)) affected.delete(k);
+    const get = (k) => g.idx.get(k);
+    const byName = (x, y) => naturalCompare(x.hostname, y.hostname);
+    const down = Array.from(affected).filter((k) => !reach.has(k)).map(get).sort(byName);
+    const degraded = Array.from(affected).filter((k) => reach.has(k)).map(get).sort(byName);
+    const failedList = Array.from(failed).map(get).sort(byName);
+    const people = new Map();
+    for (const a of failedList.concat(down)) {
+      const who = str(a.assignedTo).trim();
+      if (!who) continue;
+      if (!people.has(lower(who))) people.set(lower(who), { name: who, assets: [] });
+      people.get(lower(who)).assets.push(a);
+    }
+    const sites = Array.from(new Set(down.map((a) => deriveSite(a, g.idx)).filter(Boolean))).sort(naturalCompare);
+    return { failed: failedList, down, degraded, people: Array.from(people.values()).sort((x, y) => naturalCompare(x.name, y.name)),
+      sites, vms: down.filter((a) => getCategory(a.category).virtual).length };
+  }
+  // Every device whose failure alone takes something down, worst first
+  function singlePointsOfFailure(assets) {
+    const g = uplinkGraph(assets);
+    const out = [];
+    for (const a of assets) {
+      if (!(g.downs.get(lower(a.id)) || new Set()).size) continue;
+      const r = outageImpact(assets, [a.id], g);
+      if (r.down.length) out.push({ asset: a, down: r.down.length, degraded: r.degraded.length, people: r.people.length, vms: r.vms });
+    }
+    return out.sort((x, y) => y.down - x.down || y.people - x.people || naturalCompare(x.asset.hostname, y.asset.hostname));
+  }
+
   /* ---------------------------------------------------------------------
      Reports: tables for finance, compliance and management, each with
      columns ({ key, label, type: 'text'|'date'|'money'|'int' }), rows and
@@ -3254,7 +3269,8 @@
     assignments: { label: 'Assignments', desc: 'Who holds which asset, with due-back dates and overdue returns.', opts: ['site'] },
     licenses:    { label: 'Licence compliance', desc: 'Seats bought against seats assigned, renewal dates and annual cost.', opts: [] },
     summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
-    spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] }
+    spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] },
+    spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many people are affected.', opts: ['site'] }
   };
   const money2 = (n) => Math.round(n * 100) / 100;
   const addDaysISO = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -3365,6 +3381,15 @@
       out.totals = { year: 'Total', count: out.rows.reduce((t, r) => t + r.count, 0), spend: money2(out.rows.reduce((t, r) => t + r.spend, 0)) };
       out.subtitle = site || 'All sites';
       if (undated) out.notes.push(plural0(undated, 'priced asset') + ' without a purchase date not included.');
+    } else if (kind === 'spof') {
+      ['hostname:Device', 'type:Type', 'site:Site', 'down:Go down:int', 'degraded:Lose redundancy:int', 'people:People affected:int', 'vms:VMs down:int'].forEach((x) => col(...x.split(':')));
+      for (const r of singlePointsOfFailure(assets)) {
+        if (!inSite(r.asset)) continue;
+        out.rows.push({ id: r.asset.id, hostname: r.asset.hostname, type: typeOf(r.asset), site: deriveSite(r.asset, idx), down: r.down, degraded: r.degraded, people: r.people, vms: r.vms });
+      }
+      out.totals = { hostname: plural0(out.rows.length, 'device') };
+      out.subtitle = site || 'All sites';
+      out.notes.push('Paths follow primary and additional uplinks. Record a second uplink on an asset to make it redundant.');
     }
     return out;
   }
@@ -4402,8 +4427,8 @@
     duplicateGroups, mergePlan, mergeAssets,
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
-    REPORTS, buildReport, reportCsv, csvTemplate,
-    IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp, NET_TIERS, parseNetTier, networkTier, networkTiers,
+    REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
+    IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
     RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
@@ -4572,7 +4597,7 @@
   const PREFS_KEY = 'itam_prefs';
   const DEFAULT_COLUMNS = ['category', 'status', 'lifecycle', 'ip', 'location', 'assignedTo', 'model', 'warranty'];
   const prefs = Object.assign({ columns: DEFAULT_COLUMNS.slice(), density: 'comfortable', collapsed: false, pageSize: 50,
-    mapExtras: true, mapPackets: motionOK, mapLabels: true }, (() => {
+    mapExtras: true, mapExtrasAll: false, mapPackets: motionOK, mapLabels: true }, (() => {
     try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch (e) { return {}; }
   })());
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } };
@@ -5666,6 +5691,7 @@
       { title: 'Go to Settings', icon: 'settings', hint: 'G S', fn: () => go('settings') },
       { title: 'Import a network scan…', sub: 'nmap XML, ARP table or DHCP leases: find new and missing devices', icon: 'scan', fn: () => discoveryImport() },
       { title: 'Import CSV or JSON…', sub: 'Merge or replace from a spreadsheet or backup', icon: 'upload', fn: () => startImport() },
+      { title: 'Outage impact…', sub: 'What goes down if a device fails; single points of failure', icon: 'alert', fn: () => outageDialog(S.drawerId ? [S.drawerId] : []) },
       { title: 'Scan an asset label…', sub: 'Camera, USB scanner or typed tag: open the asset, check it in or out, mark it audited', icon: 'scan', fn: () => scanDialog() },
       { title: 'Download a CSV import template', sub: 'Every column the import understands, with example rows', icon: 'download', fn: () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); } },
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
@@ -5983,7 +6009,6 @@
     status: { label: 'Status', cls: 'c-status', sort: (a) => Object.keys(C.STATUSES).indexOf(a.status), cell: (a) => statusBadge(a.status) },
     lifecycle: { label: 'Lifecycle', sort: (a) => Object.keys(C.LIFECYCLE).indexOf(C.effectiveLifecycle(a)), cell: (a) => C.getLifecycle(C.effectiveLifecycle(a)).label },
     ip: { label: 'IP address', sort: (a) => ipKey(a.ip), cell: (a) => ipCell(a) },
-    netTier: { label: 'Network tier', sort: (a) => C.NET_TIERS.findIndex((t) => t.key === tierOf(a)), cell: (a) => tierBadge(a) },
     mac: { label: 'MAC', cell: (a) => html`<span class="mono">${a.mac}</span>` },
     vlan: { label: 'VLAN / subnet' },
     uplink: { label: 'Uplink', sort: (a) => { const p = findAsset(a.parentId); return p ? p.hostname : ''; },
@@ -6432,11 +6457,10 @@
           if (list.length < 2 && !(list[0] && list[0].label)) return a.ip;
           return html`<ul class="ip-list">${list.map((e, i) => { const sub = C.parseCidr(a.vlan); return html`<li><span class="mono">${e.ip}</span>${copyBtn(e.ip)} ${e.label ? html`<span class="badge">${e.label}</span>` : ''}${i === 0 ? html` <span class="faint" style="font-size:12px">primary</span>` : ''}</li>`; })}</ul>`;
         }
-        case 'netTier': { const t = C.NET_TIERS.find((x) => x.key === tierOf(a)); return t ? t.short + ' · ' + t.label + (a.netTier ? '' : ' (automatic)') : ''; }
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
-    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'netTier', 'parentId', 'additionalUplinks', 'lastSeen']],
+    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
@@ -6480,7 +6504,7 @@
       <div class="section-title">Upstream</div>
       <div class="conn-list">${conn.parent ? row('Primary uplink', conn.parent) : a.parentId ? row('Primary uplink', null, a.parentId) : html`<div class="faint">No primary uplink.</div>`}
         ${conn.uplinksOut.map((u) => row('Also uplinks to', u.asset, u.name))}</div>
-      <div class="section-title">Downstream ${kids.length ? '(' + kids.length + ')' : ''}</div>
+      <div class="section-title">Downstream ${kids.length ? '(' + kids.length + ')' : ''}${kids.length ? html` <button type="button" class="btn sm ghost" data-act="outage" data-id="${a.id}" style="margin-left:6px">${icon('alert')} If this fails…</button>` : ''}</div>
       <div class="conn-list">${kids.length ? kids.map((k) => row(C.getCategory(k.category).virtual ? 'Hosts VM' : 'Connected', k)) : html`<div class="faint">Nothing uplinks to this asset.</div>`}
         ${conn.uplinksIn.map((b) => row('Peer uplink', b))}</div>
       ${ifOnly.length ? html`<div class="section-title">Other port links</div><div class="conn-list">${ifOnly.map((e) => row('Port ' + e.name, index.host(e.peer), e.peer))}</div>` : ''}
@@ -6526,6 +6550,7 @@
       { label: 'Add connected asset', icon: 'plus', fn: () => openAssetForm(null, { preset: { parentId: a.id, location: a.location, vlan: a.vlan } }) },
       { label: 'Show history', icon: 'history', fn: () => openDrawer(a.id, 'history') },
       { label: 'Log service…', icon: 'tool', fn: () => serviceDialog([a.id]) },
+      { label: 'Outage impact…', icon: 'alert', fn: () => outageDialog([a.id]) },
       { label: 'Print label…', icon: 'qr', fn: () => printLabels([a.id]) },
       { label: 'Copy as JSON', icon: 'file', fn: () => copyText(JSON.stringify(C.serializeAsset(a), null, 2), 'Asset JSON copied.') },
       { label: 'Find in inventory', icon: 'list', fn: () => { setInventoryQuery('host:' + a.hostname); go('inventory'); } },
@@ -6556,7 +6581,7 @@
   }
   const FORM_LAYOUT = [
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
-    ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['netTier', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
+    ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
@@ -6568,11 +6593,6 @@
     if (!list.length) return '';
     const more = list.slice(1);
     return html`<span class="mono">${list[0].ip}</span>${more.length ? html` <span class="badge ip-more" title="${list.map((e) => e.ip + (e.label ? ' – ' + e.label : '')).join('\n')}">+${more.length}</span>` : ''}`;
-  }
-  const tierOf = (a) => memoized('tiers', () => C.networkTiers(S.assets)).get(C.lower(a.id)) || C.networkTier(a);
-  function tierBadge(a) {
-    const t = C.NET_TIERS.find((x) => x.key === tierOf(a));
-    return t ? html`<span class="badge" title="${t.label + (a.netTier ? '' : ' (automatic)')}">${t.short}</span>` : '';
   }
   const PLACEHOLDERS = { rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
@@ -6618,7 +6638,6 @@
         <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="ip-add">${icon('plus')} Add address</button><button type="button" class="btn sm" id="af-nextip" hidden title="Use the first free address in the VLAN / subnet">Next free</button>
         <span class="faint" style="font-size:12px">The first address is the primary one. Label the others (Management, iDRAC, Storage…) so you know what each is for.</span></div>
         <datalist id="dl-iplabels">${C.IP_LABELS.concat(uniqueIpLabels()).filter((v, i, x) => x.indexOf(v) === i).map((v) => html`<option value="${v}"></option>`)}</datalist>`;
-      else if (key === 'netTier') control = html`<select class="select" id="${id}" name="netTier"><option value="">Automatic (${(C.NET_TIERS.find((t) => t.key === C.networkTier(Object.assign({}, a, { netTier: '' }))) || {}).short || ''} from type and name)</option>${C.NET_TIERS.map((t) => html`<option value="${t.key}" ${a.netTier === t.key ? raw('selected') : ''}>${t.short} · ${t.label}</option>`)}</select>`;
       else {
         const dl = ['location', 'owner', 'assignedTo', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].includes(key) ? 'dl-' + key : '';
         control = html`<input class="input ${f.mono ? 'mono' : ''}" id="${id}" name="${key}" value="${a[key]}" placeholder="${PLACEHOLDERS[key] || ''}" ${dl ? raw('list="' + dl + '"') : ''} ${key === 'purchaseCost' ? raw('inputmode="decimal"') : ''} autocomplete="off" ${key === 'hostname' ? raw('required spellcheck="false"') : ''} />`;
@@ -7765,6 +7784,68 @@
     if (c.type === 'int' && typeof v === 'number') return fmtNum(v);
     return String(v);
   }
+  /* ---------- Outage impact: "what goes down if this fails?" ---------- */
+  function outageDialog(ids) {
+    let picked = (ids || []).map(findAsset).filter(Boolean).map((a) => a.id);
+    const g = C.uplinkGraph(S.assets);
+    const hosts = S.assets.filter((a) => (g.downs.get(C.lower(a.id)) || new Set()).size).map((a) => a.hostname).sort(C.naturalCompare);
+    const names = () => picked.map((id) => findAsset(id)).filter(Boolean).map((a) => a.hostname);
+    const hostLink = (a) => html`<button type="button" class="host-link" data-ot-open="${a.id}">${a.hostname}</button>`;
+    const m = openModal({ title: 'Outage impact', size: 'wide', focus: '#ot-add',
+      body: html`<p class="faint" style="margin-top:0">Pick one or more devices to see what loses its connection if they fail. Paths follow each asset's primary and additional uplinks, so an asset with a second uplink only loses redundancy.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <input class="input mono" id="ot-add" list="dl-ot-hosts" placeholder="Device that fails, e.g. ${hosts[0] || 'SW-CORE-01'}" autocomplete="off" aria-label="Add a device that fails" style="max-width:320px" />
+          <datalist id="dl-ot-hosts">${hosts.map((h) => html`<option value="${h}"></option>`)}</datalist>
+          <button type="button" class="btn sm" id="ot-addbtn">${icon('plus')} Add</button>
+          <div class="chips" id="ot-chips"></div>
+        </div>
+        <div id="ot-result" style="margin-top:14px" aria-live="polite"></div>`,
+      foot: html`<button type="button" class="btn" id="ot-map">${icon('target')} Show on map</button><button type="button" class="btn" id="ot-inv">${icon('list')} List in inventory</button><button type="button" class="btn" id="ot-copy">${icon('copy')} Copy summary</button><span class="grow"></span><button type="button" class="btn primary" data-close>Close</button>`,
+      setup(dlg, close) {
+        const draw = () => {
+          setHTML($('#ot-chips', dlg), html`${names().map((h, i) => html`<span class="chip mono">${h} <button type="button" class="chip-x" data-ot-del="${i}" aria-label="${'Remove ' + h}">${icon('x')}</button></span>`)}`);
+          const r = C.outageImpact(S.assets, picked, g);
+          for (const b of ['#ot-map', '#ot-inv', '#ot-copy']) $(b, dlg).disabled = !picked.length;
+          if (!picked.length) { setHTML($('#ot-result', dlg), html`<p class="faint">No device picked yet.${hosts.length ? '' : ' Nothing in the inventory has anything uplinking to it.'}</p>`); return; }
+          const tile = (label, n, tone) => html`<div class="kpi" style="cursor:default"><span class="kpi-label">${label}</span><span class="kpi-value" style="${tone && n ? 'color:var(--' + tone + ')' : ''}">${n}</span></div>`;
+          setHTML($('#ot-result', dlg), html`<div class="kpis" data-ot-stats>${tile('Go down', r.down.length, 'danger')}${tile('Lose redundancy', r.degraded.length, 'warn')}${tile('People affected', r.people.length, 'danger')}${tile('VMs down', r.vms)}</div>
+            ${r.down.length ? html`<div class="section-title">Go down (${r.down.length})${r.sites.length ? ' · ' + r.sites.join(', ') : ''}</div><div class="chips" data-ot-down>${r.down.map(hostLink)}</div>`
+              : html`<p style="margin-top:14px">${icon('check-circle')} Nothing loses its connection: every asset below ${names().join(', ')} has another path.</p>`}
+            ${r.degraded.length ? html`<div class="section-title">Still connected, but without a spare path (${r.degraded.length})</div><div class="chips" data-ot-degraded>${r.degraded.map(hostLink)}</div>` : ''}
+            ${r.people.length ? html`<div class="section-title">People affected (${r.people.length})</div><ul class="plain-list" data-ot-people>${r.people.map((p) => html`<li><b>${p.name}</b> <span class="faint">· ${p.assets.map((a) => a.hostname).join(', ')}</span></li>`)}</ul>` : ''}`);
+        };
+        const add = () => {
+          const el = $('#ot-add', dlg), v = el.value.trim();
+          if (!v) return;
+          const a = idx().host(v) || findAsset(v);
+          if (!a) { toast('No asset called ' + v + '.', { tone: 'warn' }); return; }
+          if (!picked.some((x) => C.lower(x) === C.lower(a.id))) picked.push(a.id);
+          el.value = ''; draw();
+        };
+        $('#ot-addbtn', dlg).addEventListener('click', add);
+        $('#ot-add', dlg).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+        $('#ot-add', dlg).addEventListener('change', (e) => { if (idx().host(e.target.value.trim())) add(); });
+        dlg.addEventListener('click', (e) => {
+          const d = e.target.closest('[data-ot-del]');
+          if (d) { picked.splice(Number(d.getAttribute('data-ot-del')), 1); draw(); return; }
+          const o = e.target.closest('[data-ot-open]');
+          if (o) { close(); openDrawer(o.getAttribute('data-ot-open')); }
+        });
+        const q = () => names().map((h) => /[\s,"]/.test(h) ? '"' + h + '"' : h).join(',');
+        $('#ot-map', dlg).addEventListener('click', () => { const v = 'behind:' + q(); close(); go('map'); Map_.highlight(v); });
+        $('#ot-inv', dlg).addEventListener('click', () => { const v = 'down:' + q(); close(); setInventoryQuery(v); go('inventory'); });
+        $('#ot-copy', dlg).addEventListener('click', () => {
+          const r = C.outageImpact(S.assets, picked, g);
+          copyText(['If ' + names().join(', ') + ' fail' + (picked.length === 1 ? 's' : '') + ':',
+            plural(r.down.length, 'asset') + ' go down' + (r.down.length ? ': ' + r.down.map((a) => a.hostname).join(', ') : ''),
+            plural(r.degraded.length, 'asset') + ' lose redundancy' + (r.degraded.length ? ': ' + r.degraded.map((a) => a.hostname).join(', ') : ''),
+            plural(r.people.length, 'person', 'people') + ' affected' + (r.people.length ? ': ' + r.people.map((p) => p.name).join(', ') : '')].join('\n'), 'Summary copied.');
+        });
+        draw();
+      } });
+    return m;
+  }
+
   function reportsDialog(kind) {
     const idx = C.indexAssets(S.assets);
     const sites = Array.from(new Set(S.assets.map((a) => C.deriveSite(a, idx)).filter(Boolean))).sort(C.naturalCompare);
@@ -8984,6 +9065,11 @@
     }
 
     /* ---------- layout ---------- */
+    // Uplink tree, drawn to keep cables apart:
+    //  - every device sits centred over the devices that uplink to it (a tidy tree: primary uplinks never cross);
+    //  - endpoints hanging off a busy switch stack in columns with one spine line instead of a fan of wires;
+    //  - branches are re-ordered so additional (redundant) uplinks run as short as possible, which removes most
+    //    of the crossings they would otherwise cause. A few passes; the shortest arrangement wins.
     function layoutHierarchy(list) {
       const ids = new Set(list.map((a) => C.lower(a.id)));
       const byId = new Map(list.map((a) => [C.lower(a.id), a]));
@@ -8991,51 +9077,89 @@
       const parentOf = (a) => (a.parentId && ids.has(C.lower(a.parentId)) && C.lower(a.parentId) !== C.lower(a.id) ? byId.get(C.lower(a.parentId)) : null);
       for (const a of list) { const p = parentOf(a); if (p) { const k = C.lower(p.id); if (!kids.has(k)) kids.set(k, []); kids.get(k).push(a); } }
       const sortKids = (arr) => arr.sort((x, y) => C.classifyTier(x) - C.classifyTier(y) || C.naturalCompare(x.hostname, y.hostname));
-      const pos = new Map();
-      const placed = new Set();
-      G.hostPods = [];
-      let cursor = 0;
+      for (const arr of kids.values()) sortKids(arr);
+      // additional uplinks between visible devices (only when they are drawn)
+      const partners = new Map();
+      const pairs = [];
+      if (prefs.mapExtras) {
+        const index = idx();
+        for (const a of list) for (const h of C.uplinkNames(a, index)) {
+          const b = index.host(h);
+          if (!b || !ids.has(C.lower(b.id)) || C.lower(b.id) === C.lower(a.id)) continue;
+          const ka = C.lower(a.id), kb = C.lower(b.id);
+          pairs.push([ka, kb]);
+          for (const [x, y] of [[ka, kb], [kb, ka]]) { if (!partners.has(x)) partners.set(x, []); partners.get(x).push(y); }
+        }
+      }
+      const roots = sortKids(list.filter((a) => !parentOf(a)));
+      let trees = roots.filter((r) => (kids.get(C.lower(r.id)) || []).length);
+      const loners = roots.filter((r) => !(kids.get(C.lower(r.id)) || []).length);
+      let pos, placed, cursor, pods;
       function place(a, depth) {
         const key = C.lower(a.id);
         if (placed.has(key)) return null;
         placed.add(key);
-        const children = sortKids((kids.get(key) || []).slice()).filter((c) => !placed.has(C.lower(c.id)));
-        // Leaves (no children of their own) stack in a compact pod under the parent once there are more than three,
-        // so a switch with 20 endpoints stays narrow. VMs always go in a pod.
+        const children = (kids.get(key) || []).filter((c) => !placed.has(C.lower(c.id)));
+        // Leaves stack in columns under the parent once there are more than three; VMs always do (in a framed pod)
         const leaves = children.filter((c) => !(kids.get(C.lower(c.id)) || []).length);
-        const vms = leaves.length > 3 ? leaves : leaves.filter((c) => C.getCategory(c.category).virtual);
-        const others = children.filter((c) => !vms.includes(c));
+        const stack = leaves.length > 3 ? leaves : leaves.filter((c) => C.getCategory(c.category).virtual);
+        const others = children.filter((c) => !stack.includes(c));
         const y = depth * GAP_Y;
         const spans = [];
-        for (const c of others) { const s = place(c, depth + 1); if (s) spans.push(s); }
-        let left, right;
-        if (vms.length) {
-          // VM pod: columns under the host, to the right of other children
-          const cols = Math.min(vms.length > 6 ? 3 : VM_COLS, vms.length);
-          const start = cursor;
-          // A hypervisor and its guests: drawn as one framed group ("Hosted on ...") instead of separate wires
-          const hostPod = !C.getCategory(a.category).virtual && vms.every((v) => C.getCategory(v.category).virtual);
-          vms.forEach((vm, i) => {
-            placed.add(C.lower(vm.id));
-            pos.set(C.lower(vm.id), { x: (start + (i % cols)) * GAP_X, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true });
+        for (const c of others) { const sp = place(c, depth + 1); if (sp) spans.push(sp); }
+        if (stack.length) {
+          const cols = Math.min(stack.length > 6 ? 3 : VM_COLS, stack.length);
+          const hostPod = !C.getCategory(a.category).virtual && stack.every((v) => C.getCategory(v.category).virtual);
+          const start = cursor + (hostPod ? 0 : 0.12); // room for the spine line left of the first column
+          stack.forEach((c, i) => {
+            placed.add(C.lower(c.id));
+            pos.set(C.lower(c.id), { x: (start + (i % cols)) * GAP_X, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true, spine: !hostPod });
           });
-          if (hostPod) G.hostPods.push({ host: key, vms: vms.map((v) => C.lower(v.id)) });
-          cursor += cols + (hostPod ? 0.18 : 0); // breathing room so neighbouring frames don't touch
+          if (hostPod) pods.push({ host: key, vms: stack.map((v) => C.lower(v.id)) });
+          cursor = start + cols + 0.18;
           spans.push([start * GAP_X, (start + cols - 1) * GAP_X]);
         }
-        if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; }
-        else { left = right = cursor * GAP_X; cursor++; }
+        let left, right;
+        if (spans.length) { left = spans[0][0]; right = spans[spans.length - 1][1]; } else { left = right = cursor * GAP_X; cursor++; }
         const x = (left + right) / 2;
         pos.set(key, { x, y });
         return [Math.min(left, x), Math.max(right, x)];
       }
-      // Roots: no visible parent. Connected trees first, then loners in a row underneath.
-      const roots = sortKids(list.filter((a) => !parentOf(a)));
-      const trees = roots.filter((r) => (kids.get(C.lower(r.id)) || []).length);
-      const loners = roots.filter((r) => !(kids.get(C.lower(r.id)) || []).length);
-      for (const r of trees) { place(r, 0); cursor += 0.6; }
-      // Anything left is part of an uplink loop: break it at an arbitrary node
-      for (const a of list) if (!placed.has(C.lower(a.id))) { place(a, 0); cursor += 0.6; }
+      function run() {
+        pos = new Map(); placed = new Set(); cursor = 0; pods = [];
+        for (const r of trees) { place(r, 0); cursor += 0.6; }
+        for (const a of list) if (!placed.has(C.lower(a.id)) && !loners.includes(a)) { place(a, 0); cursor += 0.6; } // uplink loops
+        let len = 0;
+        for (const [a, b] of pairs) { const p = pos.get(a), q = pos.get(b); if (p && q) len += Math.abs(p.x - q.x); }
+        return len;
+      }
+      // subtree members, for "where do this branch's redundant uplinks go?"
+      const subtree = (a, out) => { out.add(C.lower(a.id)); for (const c of kids.get(C.lower(a.id)) || []) if (!out.has(C.lower(c.id))) subtree(c, out); return out; };
+      const pull = (a) => {
+        const mine = subtree(a, new Set());
+        const xs = [];
+        for (const k of mine) for (const o of partners.get(k) || []) if (!mine.has(o) && pos.get(o)) xs.push(pos.get(o).x);
+        const own = (pos.get(C.lower(a.id)) || { x: 0 }).x;
+        return xs.length ? (own + 2 * (xs.reduce((t, v) => t + v, 0) / xs.length)) / 3 : own;
+      };
+      let best = run();
+      if (pairs.length) {
+        const snapshot = () => ({ trees: trees.slice(), kids: new Map(Array.from(kids, ([k, v]) => [k, v.slice()])) });
+        let bestOrder = snapshot();
+        for (let pass = 0; pass < 4 && best > 0; pass++) {
+          const key = new Map();
+          for (const arr of kids.values()) for (const c of arr) key.set(c, pull(c));
+          for (const r of trees) key.set(r, pull(r));
+          for (const arr of kids.values()) arr.sort((x, y) => key.get(x) - key.get(y));
+          trees = trees.slice().sort((x, y) => key.get(x) - key.get(y));
+          const len = run();
+          if (len < best - 0.5) { best = len; bestOrder = snapshot(); } else break;
+        }
+        trees = bestOrder.trees; for (const [k, v] of bestOrder.kids) kids.set(k, v);
+        run();
+      }
+      G.hostPods = pods;
+      // centre the drawing on x = 0
       let maxY = 0;
       for (const p of pos.values()) maxY = Math.max(maxY, p.y);
       if (loners.length) {
@@ -9047,69 +9171,21 @@
       } else G.zones = [];
       return pos;
     }
-
-    // The original structure: horizontal bands CN → CDN → DN → AN → servers and devices. Inside a band, devices sit
-    // under their uplink (ordered by the parent's position) and wrap onto more rows; VMs go in a pod under their host.
-    function layoutTiers(list) {
-      const tiers = C.networkTiers(S.assets);
-      const keyOf = (a) => C.lower(a.id);
-      const byKey = new Map(list.map((a) => [keyOf(a), a]));
-      const parentKey = (a) => { const k = C.lower(a.parentId || ''); return k && k !== keyOf(a) && byKey.has(k) ? k : null; };
-      const pos = new Map();
-      G.zones = []; G.hostPods = [];
-      const podOf = new Map(); // host key → its VMs
-      const bands = C.NET_TIERS.map((t) => ({ t, members: [] }));
-      for (const a of list) {
-        const p = parentKey(a);
-        if (C.getCategory(a.category).virtual && p && !C.getCategory(byKey.get(p).category).virtual) { if (!podOf.has(p)) podOf.set(p, []); podOf.get(p).push(a); continue; }
-        (bands.find((b) => b.t.key === (tiers.get(keyOf(a)) || 'dev')) || bands[4]).members.push(a);
-      }
-      const catOrder = (a) => ({ firewall: 0, router: 1, switch: 2, physical_server: 3, storage: 4, power: 9 })[a.category] ?? 6;
-      const PER_ROW = Math.max(8, Math.min(14, Math.ceil(Math.sqrt(list.length) * 2)));
-      const ROW_H = NODE_H + 34, POD_TOP = GAP_Y * 0.9 + 22;
-      let y = 0, minX = Infinity, maxX = -Infinity;
-      const placedBands = [];
-      for (const band of bands) {
-        if (!band.members.length) continue;
-        const px = (a) => { const p = parentKey(a); const q = p && pos.get(p); return q ? q.x : Infinity; };
-        const order = band.members.slice().sort((a, b) => px(a) - px(b) || catOrder(a) - catOrder(b) || C.naturalCompare(a.hostname, b.hostname));
-        // rows of slots; a host with VMs takes as many columns as its pod
-        const slots = (a) => { const v = podOf.get(keyOf(a)); return v ? Math.min(v.length > 6 ? 3 : VM_COLS, v.length) + 0.2 : 1; };
-        const rows = [[]];
-        let used = 0;
-        for (const a of order) { const w = slots(a); if (used + w > PER_ROW && rows[rows.length - 1].length) { rows.push([]); used = 0; } rows[rows.length - 1].push(a); used += w; }
-        const top = y;
-        let cy = y + 44 + NODE_H / 2;
-        for (const row of rows) {
-          const total = row.reduce((t, a) => t + slots(a), 0);
-          let cx = -((total - 1) * GAP_X) / 2;
-          let podRows = 0;
-          for (const a of row) {
-            const w = slots(a), vms = podOf.get(keyOf(a));
-            const x = cx + ((w - 1) * GAP_X) / 2;
-            pos.set(keyOf(a), { x, y: cy });
-            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-            if (vms) {
-              const cols = Math.min(vms.length > 6 ? 3 : VM_COLS, vms.length);
-              vms.sort((p, q) => C.naturalCompare(p.hostname, q.hostname)).forEach((vm, i) => {
-                const vx = cx + (i % cols) * GAP_X;
-                pos.set(keyOf(vm), { x: vx, y: cy + POD_TOP + Math.floor(i / cols) * VM_GAP_Y, pod: true });
-                minX = Math.min(minX, vx); maxX = Math.max(maxX, vx);
-              });
-              G.hostPods.push({ host: keyOf(a), vms: vms.map(keyOf) });
-              podRows = Math.max(podRows, Math.ceil(vms.length / cols));
-            }
-            cx += w * GAP_X;
-          }
-          cy += ROW_H + (podRows ? POD_TOP + (podRows - 1) * VM_GAP_Y + NODE_H / 2 - 10 : 0);
-        }
-        const h = cy - ROW_H + NODE_H / 2 + 18 - top;
-        placedBands.push({ band, top, h });
-        y = top + h + 30;
-      }
-      const x0 = minX - NODE_W / 2 - 24, w = maxX - minX + NODE_W + 48;
-      for (const b of placedBands) G.zones.push({ label: b.band.t.key === 'dev' ? 'Servers / Devices' : b.band.t.short + ' · ' + b.band.t.label, sub: plural(b.band.members.length, b.band.t.key === 'dev' ? 'device' : 'device'), x: x0, y: b.top, w, h: b.h, band: true });
-      return pos;
+    // Total horizontal run of the additional uplinks and number of crossings between all drawn cables (for tests)
+    function cableStats() {
+      const segs = [];
+      for (const l of G.links) { if (inPod(l) || quiet(l)) continue; const g = linkGeom(l); const pts = g.type === 'p' ? g.pts : null; if (!pts) continue; for (let i = 1; i < pts.length; i++) segs.push([l.sig, pts[i - 1], pts[i]]); }
+      const cross = (a, b) => { // proper crossings of an horizontal and a vertical segment
+        const isH = (q) => q[1].y === q[2].y && q[1].x !== q[2].x, isV = (q) => q[1].x === q[2].x && q[1].y !== q[2].y;
+        const h = isH(a) && isV(b) ? a : isH(b) && isV(a) ? b : null, v = h === a ? b : a;
+        if (!h) return false;
+        const x = v[1].x, y = h[1].y;
+        const hx0 = Math.min(h[1].x, h[2].x), hx1 = Math.max(h[1].x, h[2].x), vy0 = Math.min(v[1].y, v[2].y), vy1 = Math.max(v[1].y, v[2].y);
+        return x > hx0 + 1 && x < hx1 - 1 && y > vy0 + 1 && y < vy1 - 1;
+      };
+      let n = 0;
+      for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (segs[i][0] !== segs[j][0] && cross(segs[i], segs[j])) n++;
+      return { crossings: n, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
     }
 
     function layoutSites(list) {
@@ -9144,9 +9220,9 @@
       if (!S.loaded) return;
       G.built = true;
       const list = visibleAssets();
-      const mode = ['location', 'tree'].includes(S.doc.layoutMode) ? S.doc.layoutMode : 'hierarchy';
+      const mode = S.doc.layoutMode === 'location' ? 'location' : 'hierarchy';
       const widths = measureNodes(list);
-      const pos = mode === 'location' ? layoutSites(list) : mode === 'tree' ? layoutHierarchy(list) : layoutTiers(list);
+      const pos = mode === 'location' ? layoutSites(list) : layoutHierarchy(list);
       const old = G.nodes;
       G.nodes = new Map();
       for (const a of list) {
@@ -9155,7 +9231,7 @@
         const pinned = mode !== 'location' && Number.isFinite(a.posX) && Number.isFinite(a.posY);
         const tx = pinned ? a.posX : p.x, ty = pinned ? a.posY : p.y;
         const prev = old.get(key);
-        G.nodes.set(key, { key, asset: a, w: Math.max(NODE_W, widths.get(key) || 0), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod });
+        G.nodes.set(key, { key, asset: a, w: Math.max(NODE_W, widths.get(key) || 0), tx, ty, x: prev && !snap ? prev.x : tx, y: prev && !snap ? prev.y : ty, pinned, pod: !!p.pod, spine: !!p.spine && !pinned });
       }
       // Links
       const index = idx();
@@ -9268,21 +9344,68 @@
       for (const n of ms) { x0 = Math.min(x0, n.x - n.w / 2); x1 = Math.max(x1, n.x + n.w / 2); y0 = Math.min(y0, n.y - NODE_H / 2); y1 = Math.max(y1, n.y + NODE_H / 2); }
       return { x: x0 - 12, y: y0 - 36, w: x1 - x0 + 24, h: y1 - y0 + 48, n: ms.length };
     }
+    // Cables: square, rounded corners. A parent's cables share one trunk and one horizontal bus just below it
+    // (like an org chart), so they lie on top of each other instead of fanning out; stacked endpoints hang off a
+    // spine down the left of their column. Redundant uplinks run on their own lane just above the device.
+    const BUS = 26, LANE = 16, OFF = 18;
+    // Redundant uplinks and port links stay hidden (a "+N" badge on the device) until one of their ends is
+    // selected or hovered, unless "always show" is on: a meshed network otherwise turns into a web of dashes.
+    const quiet = (l) => (l.kind === 'extra' || l.kind === 'iface') && !prefs.mapExtrasAll && !(G.path && G.path.links.has(l.sig))
+      && l.a !== G.selected && l.b !== G.selected && !(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
     function linkGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
-      if (S.doc.layoutMode !== 'location' && (l.kind === 'primary' || l.kind === 'virtual')) {
-        // parent bottom -> child top, smooth S-curve
-        const top = A.y <= B.y ? A : B, bot = top === A ? B : A;
-        const x1 = top.x, y1 = top.y + NODE_H / 2, x2 = bot.x, y2 = bot.y - NODE_H / 2;
-        const my = (y1 + y2) / 2;
-        return { type: 'c', p: [x1, y1, x1, my, x2, my, x2, y2] };
+      if (S.doc.layoutMode !== 'location') {
+        if (l.kind === 'primary' || l.kind === 'virtual') {
+          const top = A.y <= B.y ? A : B, bot = top === A ? B : A;
+          const y1 = top.y + NODE_H / 2, y2 = bot.y - NODE_H / 2;
+          if (bot.spine && !bot.pinned && !top.pinned) {
+            const sx = bot.x - bot.w / 2 - 12, busY = y1 + Math.min(BUS, Math.max(8, (bot.y - y1) / 3));
+            const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: sx, y: busY }, { x: sx, y: bot.y }, { x: bot.x - bot.w / 2, y: bot.y }];
+            return { type: 'p', pts, hit: [pts[3], pts[4]], top: top === A ? 'a' : 'b' };
+          }
+          if (y2 - y1 >= 20) {
+            const busY = Math.min(y1 + BUS, (y1 + y2) / 2);
+            const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: bot.x, y: busY }, { x: bot.x, y: y2 }];
+            return { type: 'p', pts, hit: [pts[2], pts[3]], top: top === A ? 'a' : 'b' };
+          }
+        }
+        if (l.kind === 'extra') {
+          // B is the asset that has the additional uplink, A the device it goes to
+          const up = A.y < B.y ? A : B, dn = up === A ? B : A;
+          const y1 = up.y + NODE_H / 2, y2 = dn.y - NODE_H / 2;
+          if (y2 - y1 >= 40 && y2 - y1 <= GAP_Y * 1.25 && !dn.pod) {
+            const ux = up.x + (dn.x >= up.x ? OFF : -OFF), dx = dn.x + (up.x >= dn.x ? OFF : -OFF), laneY = y2 - LANE;
+            const pts = [{ x: ux, y: y1 }, { x: ux, y: laneY }, { x: dx, y: laneY }, { x: dx, y: y2 }];
+            return { type: 'p', pts, hit: null, top: up === A ? 'a' : 'b' };
+          }
+        }
       }
       const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
       const bend = l.kind === 'extra' ? Math.min(60, len * 0.18) : l.kind === 'iface' ? Math.min(30, len * 0.1) : 0;
       const cx = (A.x + B.x) / 2 - (dy / len) * bend, cy = (A.y + B.y) / 2 + (dx / len) * bend;
       return { type: 'q', p: [A.x, A.y, cx, cy, B.x, B.y] };
     }
+    function polyLen(pts) { let t = 0; for (let i = 1; i < pts.length; i++) t += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y); return t; }
+    function polyAt(pts, t) {
+      let d = polyLen(pts) * t;
+      for (let i = 1; i < pts.length; i++) {
+        const sl = Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+        if (d <= sl || i === pts.length - 1) { const f = sl ? Math.min(1, d / sl) : 0; return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f }; }
+        d -= sl;
+      }
+      return pts[pts.length - 1];
+    }
+    function tracePoly(c, pts, r) {
+      c.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const a = pts[i - 1], b = pts[i], n = pts[i + 1];
+        const rr = Math.min(r, (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 2, (Math.abs(n.x - b.x) + Math.abs(n.y - b.y)) / 2);
+        if (rr < 0.5) c.lineTo(b.x, b.y); else c.arcTo(b.x, b.y, n.x, n.y, rr);
+      }
+      c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    }
     function pointAt(g, t) {
+      if (g.type === 'p') return polyAt(g.pts, t);
       const p = g.p, u = 1 - t;
       if (g.type === 'q') return { x: u * u * p[0] + 2 * u * t * p[2] + t * t * p[4], y: u * u * p[1] + 2 * u * t * p[3] + t * t * p[5] };
       return { x: u * u * u * p[0] + 3 * u * u * t * p[2] + 3 * u * t * t * p[4] + t * t * t * p[6], y: u * u * u * p[1] + 3 * u * u * t * p[3] + 3 * u * t * t * p[5] + t * t * t * p[7] };
@@ -9298,8 +9421,14 @@
       const tol = 7 / G.view.k;
       let best = null, bestD = tol;
       for (const l of G.links) {
-        if (inPod(l)) continue;
+        if (inPod(l) || quiet(l)) continue;
         const g = linkGeom(l);
+        if (g.type === 'p') {
+          // shared trunk and bus belong to no single cable: only a cable's own last leg picks it
+          const pts = g.hit || g.pts;
+          for (let i = 1; i < pts.length; i++) { const d = segDist(w.x, w.y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y); if (d < bestD) { bestD = d; best = l; } }
+          continue;
+        }
         let prev = pointAt(g, 0);
         for (let i = 1; i <= 24; i++) {
           const pt = pointAt(g, i / 24);
@@ -9460,16 +9589,18 @@
       }
       c.globalAlpha = 1;
       // links
-      for (const l of G.links) {
-        if (inPod(l)) continue;
+      const lit = (l) => G.hoverLink === l || (G.path && G.path.links.has(l.sig)) ? 2 : (G.path || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)))) ? 0 : 1;
+      const drawOrder = G.links.slice().sort((x, y) => lit(x) - lit(y)); // shared trunks: the highlighted cable is painted last
+      for (const l of drawOrder) {
+        if (inPod(l) || quiet(l)) continue;
         const g = linkGeom(l);
         const onPath = G.path && G.path.links.has(l.sig);
         const hover = G.hoverLink === l;
         const dim = (G.path && !onPath) || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)));
         c.globalAlpha = dim ? 0.12 : 1;
         c.beginPath();
-        c.moveTo(g.p[0], g.p[1]);
-        if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]);
+        if (g.type === 'p') tracePoly(c, g.pts, 10);
+        else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
         c.lineWidth = (hover || onPath ? 2.6 : 1.6) / Math.min(1, G.view.k) * Math.min(1, G.view.k);
         c.strokeStyle = hover || onPath ? col.accent : l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : l.kind === 'iface' ? col.text3 : col.border;
         c.setLineDash(l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
@@ -9489,9 +9620,24 @@
             c.fillStyle = col.text2; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, pt.x, pt.y + 0.5);
             c.textAlign = 'left'; c.textBaseline = 'alphabetic';
           };
-          const aIsTop = g.type === 'c' ? G.nodes.get(l.a).y <= G.nodes.get(l.b).y : true;
-          lab(l.ifA, aIsTop ? 0.22 : 0.78);
-          lab(l.ifB, aIsTop ? 0.78 : 0.22);
+          if (g.type === 'p') {
+            // one label on the cable's own leg: "top port ↔ bottom port"
+            const topIf = g.top === 'a' ? l.ifA : l.ifB, botIf = g.top === 'a' ? l.ifB : l.ifA;
+            const name = (list) => (list.length ? list[0].name + (list.length > 1 ? ' +' + (list.length - 1) : '') : '');
+            const own = g.hit || g.pts.slice(-2);
+            const mid = { x: (own[0].x + own[own.length - 1].x) / 2, y: (own[0].y + own[own.length - 1].y) / 2 };
+            const txt = [name(topIf) || '?', name(botIf) || '?'].join(' ↔ ');
+            const w = c.measureText(txt).width + 8;
+            roundRect(c, mid.x - w / 2, mid.y - 8, w, 16, 4);
+            c.fillStyle = col.surface; c.fill();
+            c.strokeStyle = hover || onPath ? col.accent : col.border; c.lineWidth = 1 / G.view.k; c.stroke();
+            c.fillStyle = col.text2; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, mid.x, mid.y + 0.5);
+            c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+          } else {
+            const aIsTop = g.type === 'c' ? G.nodes.get(l.a).y <= G.nodes.get(l.b).y : true;
+            lab(l.ifA, aIsTop ? 0.22 : 0.78);
+            lab(l.ifB, aIsTop ? 0.78 : 0.22);
+          }
         }
         // traffic
         if (G.packets && !dim && (l.kind === 'primary' || l.kind === 'virtual')) {
@@ -9557,6 +9703,14 @@
           c.strokeStyle = col.cat[5]; c.lineWidth = 1.4; c.stroke();
           c.save(); c.translate(bx + 6, by + 3.5); c.scale(11 / 24, 11 / 24); c.strokeStyle = col.cat[5]; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('layers')); c.restore();
           c.fillStyle = col.text; c.textBaseline = 'middle'; c.fillText(txt, bx + 20, by + 9.5); c.textBaseline = 'alphabetic';
+        }
+        const hiddenLinks = G.links.reduce((t, l) => t + ((l.a === n.key || l.b === n.key) && quiet(l) ? 1 : 0), 0);
+        if (hiddenLinks) {
+          const txt = '+' + hiddenLinks + (hiddenLinks === 1 ? ' link' : ' links'); c.font = '700 10px ' + font;
+          const bw = c.measureText(txt).width + 12, bx = x + W - bw - 22, by = y - 9;
+          roundRect(c, bx, by, bw, 17, 8.5); c.fillStyle = col.surface; c.fill();
+          c.setLineDash([3, 2]); c.strokeStyle = col.cat[3]; c.lineWidth = 1.3; c.stroke(); c.setLineDash([]);
+          c.fillStyle = col.text2; c.textBaseline = 'middle'; c.fillText(txt, bx + 6, by + 9); c.textBaseline = 'alphabetic';
         }
         if (n.pinned) { c.fillStyle = col.text3; c.font = '600 9px ' + font; c.textAlign = 'right'; c.fillText('PIN', x + W - 8, y + 33); c.textAlign = 'left'; }
         if (ext) {
@@ -9694,13 +9848,14 @@
       const tb = $('#map-toolbar');
       if ($('#map-search', tb)) { $('#map-layout').value = S.doc.layoutMode; return; }
       setHTML(tb, html`
-        <select class="select sm" id="map-layout" style="width:auto" aria-label="Layout"><option value="hierarchy">Layout: Network tiers (CN · CDN · DN · AN)</option><option value="tree">Layout: Uplink tree</option><option value="location">Layout: By site</option></select>
+        <select class="select sm" id="map-layout" style="width:auto" aria-label="Layout"><option value="hierarchy">Layout: Uplink tree</option><option value="location">Layout: By site</option></select>
         <select class="select sm" id="map-filter" style="width:auto" aria-label="Show">
           <option value="all">Show: everything</option><option value="infra">Show: infrastructure</option><option value="network">Show: network gear</option>
           <option value="physical">Show: physical only</option><option value="active">Show: active only</option>
           <option value="mine">Show: ours (default owner)</option><option value="external">Show: other owners</option></select>
         <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" /></div>
         <span class="grow"></span>
+        <button type="button" class="btn sm" id="map-outage" title="What goes down if a device fails" aria-label="Outage impact">${icon('alert')} <span class="btn-text">If it fails…</span></button>
         <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu" aria-label="Display options">${icon('layers')} <span class="btn-text">Display</span></button>
         <button type="button" class="btn sm" id="map-reset" title="Clear all manual positions" aria-label="Re-layout">${icon('refresh')} <span class="btn-text">Re-layout</span></button>
         <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG" aria-label="Download PNG">${icon('image')} <span class="btn-text">PNG</span></button>
@@ -9709,10 +9864,11 @@
       $('#map-filter').value = G.filter;
       $('#map-layout').addEventListener('change', (e) => {
         const v = e.target.value;
-        commit('Map layout: ' + ({ location: 'by site', tree: 'uplink tree' }[v] || 'network tiers'), () => { S.doc.layoutMode = v; }, { toast: false, snap: true });
+        commit('Map layout: ' + (v === 'location' ? 'by site' : 'uplink tree'), () => { S.doc.layoutMode = v; }, { toast: false, snap: true });
         fitSoon();
       });
       $('#map-filter').addEventListener('change', (e) => { G.filter = e.target.value; rebuild(true, true); });
+      $('#map-outage').addEventListener('click', () => outageDialog(G.selected ? [G.selected] : []));
       let t;
       $('#map-search').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { G.query = e.target.value.trim(); updateMatches(); G.dirty = true; kick(); }, 120); });
       $('#map-search').addEventListener('keydown', (e) => {
@@ -9721,6 +9877,7 @@
       });
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
+        { checkbox: true, label: 'Always show them (not only for the selected device)', checked: !!prefs.mapExtrasAll, disabled: !prefs.mapExtras, onToggle: (on) => { prefs.mapExtrasAll = on; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));
@@ -9758,7 +9915,7 @@
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span><span class="ln mesh"></span>Additional uplink</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${G.links.some((l) => l.kind === 'extra') ? html`<span title="${prefs.mapExtrasAll ? '' : 'Shown when you select or hover one of its devices; the +N badge counts them'}"><span class="ln mesh"></span>Additional uplink${prefs.mapExtrasAll ? '' : ' (on selection)'}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
@@ -9796,6 +9953,9 @@
       themeChanged() { readColors(); kick(); },
       zoom: (f) => zoomAt(G.w / 2, G.h / 2, f),
       zones: () => G.zones.map((z) => z.label),
+      cableStats: () => cableStats(),
+      highlight(q) { G.query = q; const el = $('#map-search'); if (el) el.value = q; updateMatches(); G.dirty = true; kick(); },
+      matches: () => (G.matches ? Array.from(G.matches) : null),
       nodeY: (id) => { const n = G.nodes.get(C.lower(id)); return n ? n.ty : null; },
       _debug: G
     };
@@ -9805,6 +9965,7 @@
      EVENTS
      ===================================================================== */
   const ACT = {
+    'outage': (el) => outageDialog(el.getAttribute('data-id') ? [el.getAttribute('data-id')] : []),
     'add-asset': () => openAssetForm(),
     'audit-start': startAudit,
     'bulk-labels': () => printLabels(Array.from(inv.selection)),
@@ -10115,7 +10276,7 @@
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, reportsDialog, handoverDialog, scanDialog, printHandover, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, outageDialog, reportsDialog, handoverDialog, scanDialog, printHandover, Map: Map_ };
 })();
 </script>
 </body>
