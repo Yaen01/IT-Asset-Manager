@@ -3,6 +3,18 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.44.000 (2026-12-14)
+
+- **The CSV template has 13 example rows, and every column is filled in.** They cover
+  network gear, a server and the VM it hosts, a Wi-Fi access point, laptops deployed and
+  in stock, a UPS, a branch printer out for repair, an OT controller, a firewall still on
+  order and a retired switch. Together they show every status, five lifecycle states,
+  labelled, IPv6 and DHCP addresses, labelled MACs, redundant uplinks, rack positions,
+  copper and fibre links, port counts and power draw. Columns are unchanged.
+- **The README column table** has one row per column, with several real examples each
+  drawn from the template, and clearer notes (rack height defaults, who sets
+  *Last Audited* and *Last Seen*, cost without a currency sign).
+
 ## 2.43.000 (2026-12-14)
 
 - **Assignment and disposal are gone, fields and features** (a format change made on request).

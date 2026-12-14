@@ -149,11 +149,15 @@ file are kept as they are. Licences are stored in the same file under
 Download a ready-made template from **Settings → Data & files → CSV template**
 (also in the Export menu and the command palette), or start from
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
-One row per asset; only **Hostname** is required.
+One row per asset; only **Hostname** is required. The template's 13 example
+rows (delete them before you fill it in) show every column in use: network
+gear, a server and the VM it hosts, a Wi-Fi access point, laptops deployed
+and in stock, a UPS, a branch printer out for repair, an OT controller, a
+firewall still on order and a retired switch.
 
 **The format is frozen for compatibility** (and so is the structure of the JSON data files). The original columns, from
-*Hostname* to *Interfaces*, keep their order and meaning. Two changes were
-made on request: in 2.34 *Tags* was replaced by *Network* in the same place
+*Hostname* to *Interfaces*, keep their order and meaning. A few changes
+were made on request: in 2.34 *Tags* was replaced by *Network* in the same place
 (a file that still has a *Tags* column imports with `net:NAME` as the network
 and any other tags added to the notes), in 2.42 *Asset Tag* was removed, and in 2.43 *Assigned To*, *Due Back* and
 the disposal columns (*Disposed On*, *Disposal Method*, *Data Wipe*,
@@ -171,28 +175,38 @@ names. Column names in your file are matched loosely (`IP`, `Serial`, `Make`
 work too), and anything unrecognised can be matched by hand to one of these
 columns, added to notes, or left out.
 
-| Column | Example | Notes |
+| Column | Examples | Notes |
 | --- | --- | --- |
-| Hostname | `SW-HQ-CORE-01` | Required, unique |
-| Serial Number | `JN1234567` | |
-| Asset Type | `Switch` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
-| Status | `Online` | Online, Warning, Maintenance, Offline |
-| Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
-| IP Address | `10.0.0.2` | One address, or several in the same cell (see *Several IP and MAC addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
-| MAC Address | `00:1A:2B:3C:4D:02` | One MAC, or several in the same cell, each labelled like the IP it belongs to (see below). `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are all accepted and stored as `00:1A:2B:3C:4D:02`. A value that is not a MAC still imports, kept as typed, and is flagged |
-| VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
-| Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
-| Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
-| Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
-| Owner | `IT Department` | |
-| Manufacturer, Model, OS / Firmware Version, Hardware / Virtual Resources Specs | `Juniper`, `EX4100-48P` | |
-| Vendor, Purchase Date, Purchase Cost | `CDW`, `2025-01-15`, `6400` | Dates as YYYY-MM-DD; cost as a number |
-| Warranty Expires, End of Life, Last Audited, Last Seen | `2030-01-15` | YYYY-MM-DD |
-| Network | `OT` | The network the device belongs to (one name). Empty: the network of the device it uplinks to. See *Networks* below |
-| Notes | | Free text |
-| Interfaces | `ge-0/0/1>FW-HQ-01:port2 [fiber]` | `port>peer-host:peer-port`, several separated by `;`; an optional connection type in brackets at the end (see below) |
-| Ports | `48` | Number of ports on a switch, router or firewall |
-| Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |
+| Hostname | `SW-HQ-CORE-01`, `VM-APP-01`, `LT-HQ-101`, `PRN-AUS-01` | Required, unique |
+| Serial Number | `JN1234567`, `C02XK1M3Q6L4`, `PF3ABCDE` | Empty for VMs and items not yet received |
+| Asset Type | `Switch`, `Server / Hypervisor`, `Virtual Server (VM)`, `Laptop`, `UPS / PDU`, `SW`, `VM` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
+| Status | `Online`, `Warning`, `Maintenance`, `Offline` | Online, Warning, Maintenance, Offline |
+| Lifecycle | `Deployed`, `Planned`, `In stock`, `In repair`, `Retired` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
+| IP Address | `10.0.0.2/24`, `10.0.20.101, fd00:20::101`, `10.0.0.1 (LAN), 203.0.113.10 (WAN)`, `DHCP` | One address, or several in the same cell (see *Several IP and MAC addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
+| MAC Address | `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-50`, `001A.2B3C.4D60`, `00:1A:2B:3C:4D:01 (LAN), 00:1A:2B:3C:4D:09 (WAN)` | One MAC, or several in the same cell, each labelled like the IP it belongs to (see below). `00:1A:2B:3C:4D:02`, `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are all accepted and stored as `00:1A:2B:3C:4D:02`. A value that is not a MAC still imports, kept as typed, and is flagged |
+| VLAN / Subnet | `VLAN 1 / 10.0.0.0/24`, `VLAN 40 / 10.0.40.0/23`, `192.168.10.0/24` | The CIDR feeds the Subnets page |
+| Primary Uplink | `FW-HQ-01`, `SW-HQ-CORE-01`, `SRV-HQ-01` (a VM's host) | Hostname of the device it connects to (in the file or the inventory) |
+| Additional Uplinks | `SW-HQ-F1-01`, `SW-HQ-CORE-02, SW-HQ-F1-01` | Redundant links: hostnames separated by commas |
+| Physical Rack | `HQ Server Room Rack A`, `HQ Floor 1 IDF`, `Austin Branch, Front Office`, `Hosted on SRV-HQ-01` | The location; for a VM, `Hosted on <host>` |
+| Owner | `IT Department`, `Facilities`, `Finance Applications`, `Austin Office` | The team or department responsible |
+| Manufacturer | `Juniper`, `Dell`, `Apple`, `Siemens` | |
+| Model | `EX4100-48P`, `PowerEdge R660`, `MacBook Air 13 M3`, `Smart-UPS SRT 3000` | |
+| OS / Firmware Version | `Junos 23.4R2`, `VMware ESXi 8.0 U2`, `Windows 11 Pro 23H2`, `Firmware V3.1` | Compared across same-model devices to spot firmware drift |
+| Hardware / Virtual Resources Specs | `48x 1G PoE+, 4x 10G SFP+`, `2x Xeon Gold 6430 / 512 GB RAM`, `4 vCPU / 16 GB RAM / 120 GB disk` | Free text |
+| Rack U | `40`, `20`, `1` | Lowest unit the device occupies (1 = bottom) |
+| Rack Height | `1`, `2` | Height in units (empty = the usual height for the type, e.g. 2 for a server, otherwise 1) |
+| Vendor | `CDW`, `SHI`, `Dell`, `Staples` | Who you bought it from |
+| Purchase Date | `2025-01-15`, `2016-03-14` | YYYY-MM-DD |
+| Purchase Cost | `6400`, `2150.50`, `549.99` | A number, no currency sign needed |
+| Warranty Expires | `2030-01-15`, `2025-05-10` (already expired) | YYYY-MM-DD |
+| End of Life | `2033-01-15`, `2022-10-31` (already past) | YYYY-MM-DD |
+| Last Audited | `2026-11-03`, `2026-06-18` | YYYY-MM-DD; set for you when an audit finds the device |
+| Last Seen | `2026-12-13`, `2026-11-28` | YYYY-MM-DD; set for you by network discovery |
+| Network | `HQ`, `OT`, `Guest Wi-Fi`, `Austin Branch` | The network the device belongs to (one name). Empty: the network of the device it uplinks to. See *Networks* below |
+| Notes | `PSU 2 fan alarm, ticket INC-4821`, `Out for fuser repair, RMA 55102` | Free text |
+| Interfaces | `eth0>SW-HQ-F1-01:ge-0/0/12 [copper]`, `ge-0/0/1>FW-HQ-01:port2 [copper];xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]` | `port>peer-host:peer-port`, several separated by `;`; an optional connection type in brackets at the end (see below) |
+| Ports | `52`, `28`, `4` | Number of ports on a switch, router, firewall or server |
+| Power (W) | `740`, `21`, `2700` (a UPS's capacity) | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | *Custom fields* | | One column per field, named by its label |
 
 ### Connection types
