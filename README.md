@@ -56,6 +56,12 @@ The first save asks for your name; it signs your log entries.
   capacity of its UPS / PDU (the *Power (W)* field; devices without a figure
   count at a typical draw for their type), heat in BTU/h, the biggest
   draws, and warns at 80% and over capacity.
+- **Ports** – give a switch, router or firewall its port count and see
+  ports in use and free (named ports from interfaces, plus one per
+  connected device without a port recorded), with a meter on its
+  Connections tab, a *Ports* column, `ports:full` / `ports:free` /
+  `ports:>90` searches, a *Port capacity* report, and a warning when more
+  devices are connected than it has ports.
 - **Subnets** – IP address management from the VLAN / subnet field: usage
   per subnet, next free addresses, an address map, conflicts and addresses
   outside their subnet; "Next free" fills the IP in the asset form.
@@ -100,7 +106,8 @@ The first save asks for your name; it signs your log entries.
 - **Reports** – fixed asset register with depreciation on any date,
   expiring warranties / end of life / renewals, assignments, licence
   compliance, counts by site and type, spend by year and vendor, rack space and
-  power, disposals, and single points of failure; preview,
+  power, port capacity, disposals, and single
+  points of failure; preview,
   print or CSV.
 - **Calendar** – export warranty ends, end-of-life and replacement dates,
   due-back dates and licence renewals as an .ics file with reminders
@@ -151,6 +158,7 @@ matched by hand or added to notes during import.
 | IP Address, MAC Address | `10.0.0.2 (Management), 10.0.9.2 (iDRAC)`, `00:1A:2B:3C:4D:02` | Several IPs separated by commas, each with an optional label in brackets; the first is the primary; `DHCP` allowed |
 | VLAN / Subnet | `VLAN 1 / 10.0.0.0/24` | The CIDR feeds the Subnets page |
 | Primary Uplink, Additional Uplinks | `FW-HQ-01` | Hostnames of other assets (in the file or the inventory) |
+| Ports | `48` | Number of ports on a switch, router or firewall |
 | Physical Rack | `HQ Server Room Rack A` | The location; for a VM, `Hosted on <host>` |
 | Rack U, Rack Height | `40`, `1` | Lowest unit (1 = bottom) and height in units |
 | Power (W) | `450` | Watts the device draws; on a UPS / PDU, the capacity it supplies |

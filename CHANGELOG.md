@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.28.000 (2026-12-14)
+
+- **Switch port capacity.** New field **Ports** (form, details, *Ports*
+  column, CSV `Ports`) for switches, routers, firewalls and other network
+  gear. Ports in use are counted from what is recorded: every named port
+  (its own interfaces, and ports other devices name on it) plus one per
+  connected device (downstream, uplink, additional uplink) with no port
+  recorded on either side.
+  - The Connections tab shows *in use / free* with a meter, each named port
+    and its peer, and the connections without a port; the overview shows
+    the count with a link to it
+  - More connections than ports is a warning; 90% and above is noted on the
+    dashboard
+  - Search `ports:full`, `ports:free`, `ports:>90` (% in use), `ports:none`
+    (network gear without a count)
+  - New report **Port capacity**: ports, in use, free and load per device,
+    fullest first
+- CSV import template regenerated with the Ports column
+
 ## 2.27.000 (2026-12-14)
 
 - **Disposal records.** *Dispose…* in an asset's menu, or *Dispose* in the

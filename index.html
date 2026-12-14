@@ -492,6 +492,10 @@
     .rk-dev[style*="span 1"] .rk-meta { display: none; }
     .rk-slot { background: var(--accent-soft); border: 1px dashed var(--accent); color: var(--text); font-size: 11.5px; }
     .rk-slot:hover, .rk-slot:focus-visible { background: var(--accent); color: #fff; }
+    .port-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; margin-bottom: 14px; font-size: 13px; }
+    .port-box[data-ports="over"], .port-box[data-ports="full"] { border-color: var(--crit); }
+    .port-box[data-ports="high"] { border-color: var(--warn); }
+    .tone-text-crit { color: var(--crit); font-weight: 600; } .tone-text-warn { color: var(--warn); font-weight: 600; }
     .rk-power { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; display: grid; gap: 6px; font-size: 13px; }
     .rk-power[data-rk-power="over"] { border-color: var(--crit); }
     .rk-power[data-rk-power="high"] { border-color: var(--warn); }
@@ -1599,7 +1603,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.27.000';
+  const VERSION = '2.28.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1706,6 +1710,7 @@
     { key: 'disposalRef',       label: 'Disposal certificate',  group: 'lifecycle', csv: 'Disposal Reference', aliases: ['disposal reference', 'disposal certificate', 'certificate', 'destruction certificate', 'cod'] },
     { key: 'disposalProceeds',  label: 'Disposal proceeds',     group: 'lifecycle', csv: 'Disposal Proceeds', aliases: ['disposal proceeds', 'sale price', 'sold for', 'proceeds'], type: 'money' },
     { key: 'lastAudited',       label: 'Last audited',          group: 'lifecycle', csv: 'Last Audited', aliases: ['last audited', 'audited', 'last verified'], type: 'date' },
+    { key: 'portCount',         label: 'Ports',                 group: 'network',   csv: 'Ports', aliases: ['ports', 'port count', 'number of ports', 'switch ports', 'total ports'] },
     { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
     { key: 'tags',              label: 'Tags',                  group: 'identity',  csv: 'Tags', aliases: ['tags', 'labels'], type: 'tags' },
     { key: 'interfaces',        label: 'Interfaces',            group: 'network',   legacy: true, csv: 'Interfaces', aliases: ['interfaces', 'interface'], type: 'interfaces' },
@@ -1719,7 +1724,7 @@
   const LOG_FIELDS = FIELDS.filter((f) => f.log !== false).map((f) => f.key);
   const DATE_KEYS = FIELDS.filter((f) => f.type === 'date').map((f) => f.key);
   // Written order: v1 order first so existing files diff cleanly, then newer fields
-  const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks',
+  const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'assetTag', 'serial', 'lifecycle', 'manufacturer', 'model',
     'assignedTo', 'dueBack', 'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags',
     'createdAt', 'updatedAt', 'posX', 'posY'];
@@ -2192,6 +2197,7 @@
     if (asset.ip && !isValidIpField(asset.ip)) warnings.push({ field: 'ip', message: 'This does not look like an IPv4/IPv6 address.' });
     if (asset.mac && !normalizeMac(asset.mac)) warnings.push({ field: 'mac', message: 'This does not look like a MAC address.' });
     if (str(asset.rackUnit).trim() && !/^\d{1,2}$/.test(str(asset.rackUnit).trim()) || Number(asset.rackUnit) === 0 && str(asset.rackUnit).trim()) errors.push({ field: 'rackUnit', message: 'Rack position is a unit number from 1 (bottom) to 99.' });
+    if (str(asset.portCount).trim() && !/^\d{1,4}$/.test(str(asset.portCount).trim())) errors.push({ field: 'portCount', message: 'Ports is a whole number.' });
     if (str(asset.powerW).trim() && !/^\d{1,5}$/.test(str(asset.powerW).trim())) errors.push({ field: 'powerW', message: 'Power is a whole number of watts (0 to 99999).' });
     if (str(asset.rackHeight).trim() && !/^([1-9]|1\d|20)$/.test(str(asset.rackHeight).trim())) errors.push({ field: 'rackHeight', message: 'Height is a number of units from 1 to 20.' });
     if (ipOutsideSubnet(asset)) warnings.push({ field: 'ip', message: 'This address is outside ' + declaredSubnet(asset).cidr + ' (VLAN / subnet).' });
@@ -2330,6 +2336,12 @@
     dupes('IP', (a) => ipList(a.ip).filter((x) => !/^dhcp$/i.test(x)).map((x) => x.toLowerCase()));
     dupes('MAC', (a) => (a.mac ? [normalizeMac(a.mac) || lower(a.mac)] : []));
     for (const loc of rackLocations(assets)) for (const [x, y] of rackLayout(assets, loc).overlaps) add('warning', 'rack-overlap', x.hostname + ' and ' + y.hostname + ' overlap in ' + loc + ' (U' + rackUnitOf(x) + ', U' + rackUnitOf(y) + ')', [x.id, y.id]);
+    for (const a of assets) {
+      if (!str(a.portCount).trim() || !isActive(a)) continue;
+      const pu = portUsage(a, assets, idx);
+      if (pu.state === 'over') add('warning', 'ports-over', a.hostname + ' has ' + pu.used + ' connections recorded but only ' + pu.count + ' ports', [a.id]);
+      else if (pu.state === 'full' || pu.state === 'high') add('info', 'ports-high', a.hostname + ': ' + pu.used + ' of ' + pu.count + ' ports in use (' + pu.pct + '%)', [a.id]);
+    }
     for (const a of assets) if (needsWipe(a)) add('warning', 'no-wipe', a.hostname + ' was disposed of with no data wipe recorded', [a.id]);
     for (const loc of rackLocations(assets)) {
       const pw = rackPower(assets, loc);
@@ -2380,7 +2392,7 @@
     owner: 'owner', unit: 'owner', user: 'assignedTo', assigned: 'assignedTo', assignee: 'assignedTo',
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
     serial: 'serial', sn: 'serial', tag: 'tags', tags: 'tags', assettag: 'assetTag', asset: 'assetTag',
-    vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', uplink: 'uplink', parent: 'uplink',
+    vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', ports: 'portCount', uplink: 'uplink', parent: 'uplink',
     iface: 'interfaces', interface: 'interfaces', family: 'family'
   };
 
@@ -2452,6 +2464,17 @@
       if (v === 'external' || v === 'foreign' || v === 'theirs') return isExternal(a, ctx.defaultOwner);
       if (v === 'mine' || v === 'ours' || v === 'managed') return !!str(ctx.defaultOwner).trim() && !isExternal(a, ctx.defaultOwner);
       return false;
+    }
+    if (SEARCH_ALIASES[t.field] === 'portCount') {
+      // ports:full, ports:free, ports:>90 (% in use), ports:none (no port count)
+      if (v === 'none') return !str(a.portCount).trim() && PORTED.has(a.category);
+      if (!str(a.portCount).trim()) return false;
+      const pu = portUsage(a, Array.from(ctx.idx.byId.values()), ctx.idx);
+      if (v === 'full') return pu.state === 'full' || pu.state === 'over';
+      if (v === 'free') return pu.free > 0;
+      const m = /^([<>])=?(\d+)%?$/.exec(v);
+      if (m) return m[1] === '<' ? pu.pct <= +m[2] : pu.pct >= +m[2];
+      return str(a.portCount).trim() === v;
     }
     if (SEARCH_ALIASES[t.field] === 'powerW') {
       const m = /^([<>])=?(\d+)$/.exec(v);
@@ -2847,7 +2870,7 @@
   }
 
   const CSV_EXPORT_KEYS = ['hostname', 'assetTag', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
-    'parentId', 'additionalUplinks', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
+    'parentId', 'additionalUplinks', 'portCount', 'location', 'owner', 'assignedTo', 'dueBack', 'manufacturer', 'model', 'os', 'specs',
     'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds', 'lastAudited', 'lastSeen', 'tags', 'notes', 'interfaces'];
 
   function exportCsv(assets, allAssets) {
@@ -3171,6 +3194,8 @@
     for (const [h, extra] of [['HV-HQ-01', ' (Management), 10.1.20.211 (iDRAC)'], ['NAS-HQ-01', ' (Data), 10.1.40.9 (Storage)'], ['FW-HQ-EDGE-01', ' (Inside), 203.0.113.10 (Outside)']]) { const a = A.find((x) => x.hostname === h); if (a && a.ip) a.ip = a.ip + extra; }
     // Rack positions (NAS-HQ-01 left unplaced to show the Place flow)
     for (const [h, u] of [['FW-HQ-EDGE-01', '42'], ['RT-HQ-EDGE-01', '41'], ['SW-HQ-CORE-01', '39'], ['UPS-HQ-01', '1'], ['HV-HQ-01', '20']]) { const a = A.find((x) => x.hostname === h); if (a) a.rackUnit = u; }
+    // Port counts on the network gear (the floor switch is nearly full once its ports are recorded)
+    for (const [h, n] of [['SW-HQ-CORE-01', '24'], ['SW-HQ-F1-01', '4'], ['SW-HQ-F2-01', '24'], ['FW-HQ-EDGE-01', '8'], ['RT-HQ-EDGE-01', '4']]) { const a = A.find((x) => x.hostname === h); if (a) a.portCount = n; }
     // Power: the UPS supplies the rack's budget; two devices have measured draws, the rest use typical figures
     for (const [h, w] of [['UPS-HQ-01', '1500'], ['HV-HQ-01', '520'], ['SW-HQ-CORE-01', '180']]) { const a = A.find((x) => x.hostname === h); if (a) a.powerW = w; }
     // Fictional service history
@@ -3305,6 +3330,7 @@
     summary:     { label: 'Counts by site and type', desc: 'Active assets per site and asset type.', opts: [] },
     spend:       { label: 'Spend by year and vendor', desc: 'Purchase cost per purchase year and vendor.', opts: ['site'] },
     disposals:   { label: 'Disposal register', desc: 'Assets disposed of: date, method, data wipe and certificate, with book value at disposal, proceeds and gain or loss.', opts: ['site'] },
+    ports:       { label: 'Port capacity', desc: 'Ports in use and free on every switch, router and firewall with a port count, fullest first.', opts: ['site'] },
     racks:       { label: 'Rack space and power', desc: 'Units used and free, power draw against UPS / PDU capacity, and heat per rack.', opts: [] },
     spof:        { label: 'Single points of failure', desc: 'Devices whose failure alone takes other assets offline: how many go down, how many lose a redundant uplink, and how many people are affected.', opts: ['site'] }
   };
@@ -3436,6 +3462,20 @@
       out.subtitle = (site ? site + ' · ' : '') + 'To ' + asOf;
       if (noWipe) out.notes.push(plural0(noWipe, 'data-bearing asset') + ' with no data wipe recorded.');
       out.notes.push('Book value is straight-line depreciation on the disposal date; gain / loss is proceeds minus book value.');
+    } else if (kind === 'ports') {
+      ['hostname:Device', 'type:Type', 'site:Site', 'count:Ports:int', 'used:In use:int', 'free:Free:int', 'load:Load'].forEach((x) => col(...x.split(':')));
+      let missing = 0;
+      for (const a of assets) {
+        if (!isActive(a) || !inSite(a)) continue;
+        if (!str(a.portCount).trim()) { if (['switch', 'router', 'firewall'].includes(a.category)) missing++; continue; }
+        const pu = portUsage(a, assets, idx);
+        out.rows.push({ id: a.id, hostname: a.hostname, type: typeOf(a), site: deriveSite(a, idx), count: pu.count, used: pu.used, free: pu.free, load: pu.pct + '%' + (pu.state === 'over' ? ' (over)' : pu.state === 'full' ? ' (full)' : pu.state === 'high' ? ' (high)' : ''), pct: pu.pct });
+      }
+      out.rows.sort((x, y) => y.pct - x.pct || naturalCompare(x.hostname, y.hostname));
+      out.totals = { hostname: plural0(out.rows.length, 'device'), count: out.rows.reduce((t, r) => t + r.count, 0), used: out.rows.reduce((t, r) => t + r.used, 0), free: out.rows.reduce((t, r) => t + r.free, 0) };
+      out.subtitle = site || 'All sites';
+      if (missing) out.notes.push(missing + (missing === 1 ? ' switch, router or firewall' : ' switches, routers or firewalls') + ' without a port count not included.');
+      out.notes.push('In use: named ports from interfaces, plus one per connected device with no port recorded.');
     } else if (kind === 'racks') {
       ['rack:Rack', 'size:Size (U):int', 'used:Used (U):int', 'free:Free (U):int', 'devices:Devices:int', 'draw:Draw (W):int', 'capacity:Capacity (W):int', 'load:Power load', 'btu:Heat (BTU/h):int'].forEach((x) => col(...x.split(':')));
       let est = 0;
@@ -3506,6 +3546,37 @@
     const used = new Set();
     for (const p of placed) for (let u = p.bottom; u <= p.top; u++) used.add(u);
     return { location, size, placed, unplaced, overlaps, usedUnits: used.size, freeUnits: size - used.size };
+  }
+
+  /* ---------------------------------------------------------------------
+     Port capacity: "Ports" is how many a switch / router / firewall has.
+     In use: every named local port (its own interfaces, and peers' records
+     that name a port on it), plus one for each connected device with no
+     port recorded on either side.
+     --------------------------------------------------------------------- */
+  const PORTED = new Set(['switch', 'router', 'firewall', 'access_point', 'power']);
+  function portUsage(asset, assets, idx) {
+    idx = idx || indexAssets(assets);
+    const count = /^\d{1,4}$/.test(str(asset.portCount).trim()) ? +asset.portCount : null;
+    const named = new Map(); // lower name -> { name, peer }
+    const addNamed = (name, peer) => { const k = lower(name).trim(); if (k && !named.has(k)) named.set(k, { name: str(name).trim(), peer: peer || '' }); };
+    for (const e of asset.interfaces || []) addNamed(e.name, e.peer);
+    const host = lower(asset.hostname);
+    const conn = connectionsOf(asset, idx, assets);
+    const neighbours = new Map();
+    const addN = (b) => { if (b && lower(b.id) !== lower(asset.id)) neighbours.set(lower(b.id), b); };
+    addN(conn.parent); conn.children.forEach(addN); conn.uplinksOut.forEach((u) => addN(u.asset)); conn.uplinksIn.forEach(addN);
+    for (const o of assets) for (const e of o.interfaces || []) if (lower(e.peer) === host) { addN(o); if (e.peerInterface) addNamed(e.peerInterface, o.hostname); }
+    let unnamed = 0;
+    const unnamedPeers = [];
+    for (const b of neighbours.values()) {
+      const li = linkInterfaces(asset, b);
+      if (!li.a.length && !li.b.some((e) => e.peerInterface)) { unnamed++; unnamedPeers.push(b); }
+    }
+    const used = named.size + unnamed;
+    const pct = count ? Math.round(used / count * 100) : null;
+    return { count, used, free: count === null ? null : count - used, pct, named: Array.from(named.values()).sort((x, y) => naturalCompare(x.name, y.name)), unnamedPeers,
+      state: count === null ? 'unknown' : used > count ? 'over' : used >= count ? 'full' : pct >= 90 ? 'high' : 'ok' };
   }
 
   /* ---------------------------------------------------------------------
@@ -4592,7 +4663,7 @@
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
     HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, TYPICAL_POWER_W, powerOf, PORTED, portUsage, DISPOSAL_METHODS, DATA_WIPES, parseChoice, choiceLabel, holdsData, needsWipe, disposeAsset, disposalCheck, disposalCertificate, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6180,6 +6251,10 @@
     location: { label: 'Location' },
     owner: { label: 'Owner / unit' },
     assignedTo: { label: 'Assigned to' },
+    ports: { label: 'Ports', sort: (a) => (C.str(a.portCount).trim() ? C.portUsage(a, S.assets, idx()).pct : -1), cell: (a) => {
+      if (!C.str(a.portCount).trim()) return '';
+      const pu = C.portUsage(a, S.assets, idx());
+      return html`<span class="${pu.state === 'over' || pu.state === 'full' ? 'tone-text-crit' : pu.state === 'high' ? 'tone-text-warn' : ''}" title="${pu.used + ' of ' + pu.count + ' in use'}">${pu.used}/${pu.count}</span>`; } },
     power: { label: 'Power', sort: (a) => { const p = C.powerOf(a); return p ? p.watts : a.category === 'power' ? Number(a.powerW) || 0 : -1; }, cell: (a) => {
       if (a.category === 'power') return a.powerW ? html`<span title="Capacity">${fmtNum(+a.powerW)} W cap.</span>` : '';
       const p = C.powerOf(a); return p ? html`<span class="${p.estimated ? 'faint' : ''}" title="${p.estimated ? 'Typical for the type, not measured' : ''}">${p.estimated ? '~' : ''}${fmtNum(p.watts)} W</span>` : ''; } },
@@ -6619,6 +6694,11 @@
         case 'purchaseDate': case 'lastAudited': case 'lastSeen': return a[k] ? fmtDate(a[k]) + (k !== 'purchaseDate' ? ' (' + relDays(C.daysUntil(a[k], Date.now())) + ')' : '') : '';
         case 'createdAt': case 'updatedAt': return a[k] ? fmtDateTime(a[k]) : '';
         case 'tags': case 'interfaces': return '';
+        case 'portCount': {
+          if (!C.str(a.portCount).trim()) return '';
+          const pu = C.portUsage(a, S.assets, idx());
+          return html`${pu.count} · <b style="color:${pu.state === 'over' || pu.state === 'full' ? 'var(--crit)' : pu.state === 'high' ? 'var(--warn)' : 'inherit'}">${pu.used} in use</b>, ${Math.max(0, pu.free)} free (${pu.pct}%) <button type="button" class="link-btn" data-act="open-asset" data-id="${a.id}" data-tab="connections">see ports</button>`;
+        }
         case 'disposalMethod': return a.disposalMethod ? C.choiceLabel(C.DISPOSAL_METHODS, a.disposalMethod) : '';
         case 'dataWipe': return a.dataWipe ? C.choiceLabel(C.DATA_WIPES, a.dataWipe) : (C.needsWipe(a) ? html`<span class="badge tone-warning">Not recorded</span>` : '');
         case 'disposalProceeds': return a.disposalProceeds ? fmtMoney(C.parseMoney(a.disposalProceeds)) : '';
@@ -6635,7 +6715,7 @@
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
-    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'lastSeen']],
+    const groups = [['Identity', ['assetTag', 'serial', 'category', 'status', 'lifecycle']], ['Network', ['ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
       ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner', 'assignedTo', 'dueBack']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
@@ -6661,6 +6741,16 @@
         <dt>Site</dt><dd>${C.deriveSite(a, idx()) || html`<span class="faint">none</span>`}</dd></dl>`;
   }
 
+  function drawerPorts(a) {
+    if (!C.str(a.portCount).trim()) return C.PORTED.has(a.category) && ['switch', 'router', 'firewall'].includes(a.category) ? html`<div class="section-title">Ports</div><p class="faint" style="font-size:13px">How many ports does it have? <button type="button" class="link-btn" data-act="edit-asset" data-id="${a.id}">Add the port count</button> to track free ports.</p>` : '';
+    const pu = C.portUsage(a, S.assets, idx());
+    const tone = pu.state === 'over' || pu.state === 'full' ? 'crit' : pu.state === 'high' ? 'warn' : 'good';
+    return html`<div class="section-title">Ports</div>
+      <div class="port-box" data-ports="${pu.state}"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:baseline"><b>${pu.used} of ${pu.count} in use</b><span class="faint">${pu.free >= 0 ? plural(pu.free, 'port') + ' free' : (-pu.free) + ' more connections than ports'} · ${pu.pct}%</span></div>
+        <span class="meter rk-meter tone-${tone}" role="img" aria-label="${pu.pct + '% of ports in use'}"><span style="width:${Math.min(100, pu.pct)}%"></span></span>
+        ${pu.named.length ? html`<div class="chips">${pu.named.map((n) => html`<span class="chip mono" title="${n.peer ? '→ ' + n.peer : 'No peer recorded'}">${n.name}${n.peer ? html` <span class="faint">→ ${n.peer}</span>` : ''}</span>`)}</div>` : ''}
+        ${pu.unnamedPeers.length ? html`<div class="faint" style="font-size:12.5px">${plural(pu.unnamedPeers.length, 'connection')} without a port recorded (counted as one port each): ${pu.unnamedPeers.map((b) => b.hostname).join(', ')}</div>` : ''}</div>`;
+  }
   function drawerConnections(a) {
     const index = idx();
     const conn = C.connectionsOf(a, index, S.assets);
@@ -6684,6 +6774,7 @@
       <div class="conn-list">${kids.length ? kids.map((k) => row(C.getCategory(k.category).virtual ? 'Hosts VM' : 'Connected', k)) : html`<div class="faint">Nothing uplinks to this asset.</div>`}
         ${conn.uplinksIn.map((b) => row('Peer uplink', b))}</div>
       ${ifOnly.length ? html`<div class="section-title">Other port links</div><div class="conn-list">${ifOnly.map((e) => row('Port ' + e.name, index.host(e.peer), e.peer))}</div>` : ''}
+      ${drawerPorts(a)}
       <div class="section-title">Interfaces (${(a.interfaces || []).length})</div>
       ${(a.interfaces || []).length ? html`<table class="preview-table"><thead><tr><th>Local port</th><th>Peer</th><th>Peer port</th></tr></thead><tbody>${a.interfaces.map((e) => html`<tr><td class="mono">${e.name}</td><td class="mono">${e.peer}</td><td class="mono">${e.peerInterface}</td></tr>`)}</tbody></table>`
         : html`<p class="faint">No interfaces recorded. Edit the asset or click a wire on the map to add them.</p>`}`;
@@ -6758,7 +6849,7 @@
   }
   const FORM_LAYOUT = [
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['assetTag', 1], ['serial', 1], ['tags', 2]]],
-    ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
+    ['Network', [['ip', 2], ['mac', 1], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
     ['Ownership & location', [['location', 1], ['owner', 1], ['assignedTo', 1], ['dueBack', 1], ['rackUnit', 1], ['rackHeight', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1], ['disposedOn', 1], ['disposalMethod', 1], ['dataWipe', 1], ['disposalRef', 1], ['disposalProceeds', 1]]],
@@ -6771,7 +6862,7 @@
     const more = list.slice(1);
     return html`<span class="mono">${list[0].ip}</span>${more.length ? html` <span class="badge ip-more" title="${list.map((e) => e.ip + (e.label ? ' – ' + e.label : '')).join('\n')}">+${more.length}</span>` : ''}`;
   }
-  const PLACEHOLDERS = { disposalRef: 'e.g. certificate of destruction no.', disposalProceeds: 'Amount received, if sold', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
+  const PLACEHOLDERS = { portCount: 'e.g. 48 (switches, routers, firewalls)', disposalRef: 'e.g. certificate of destruction no.', disposalProceeds: 'Amount received, if sold', powerW: 'Watts; for a UPS / PDU, its capacity', rackUnit: 'Lowest unit, 1 = bottom', rackHeight: 'Default by type (1U, servers 2U)', hostname: 'e.g. CN-HQ-CORE-01', ip: 'e.g. 10.1.11.101 or DHCP', mac: 'e.g. 00:1A:2B:3C:4D:5E', vlan: 'e.g. VLAN 110 / 10.1.11.0/24',
     parentId: 'Hostname of the device it plugs into', additionalUplinks: 'Comma-separated hostnames, e.g. CN-HQ-CORE-02, DN-ANNEX-MDF-01', location: 'e.g. HQ Comms Room Rack A',
     os: 'e.g. Junos 22.4R2 or Windows Server 2022', specs: 'e.g. 2x Xeon | 512 GB | 4x 25GbE', owner: 'e.g. Network Team', assignedTo: 'Person or desk', assetTag: 'e.g. IT-1042',
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
@@ -10281,7 +10372,7 @@
       go('inventory');
     },
     'goto': (el) => go(el.getAttribute('data-route')),
-    'open-asset': (el) => openDrawer(el.getAttribute('data-id')),
+    'open-asset': (el) => openDrawer(el.getAttribute('data-id'), el.getAttribute('data-tab') || undefined),
     'issue': (el) => openIssue(Number(el.getAttribute('data-k'))),
     'all-issues': showAllIssues,
     'search-help': showSearchHelp,
