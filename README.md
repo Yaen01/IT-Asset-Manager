@@ -172,8 +172,12 @@ tags added to the notes. Newer columns (*Ports*,
 *Power (W)*, the disposal columns) come after them and are optional; leave
 them out and nothing changes.
 
-Column names are matched loosely (`IP`, `Serial`, `Make` work too) and
-anything unrecognised can be matched by hand or added to notes during import.
+The columns below are exactly the ones the import understands and the
+template carries, nothing more and nothing less, and the import screens
+(*Columns recognised*, *Match the columns*, the preview) call them by these
+names. Column names in your file are matched loosely (`IP`, `Serial`, `Make`
+work too), and anything unrecognised can be matched by hand to one of these
+columns, added to notes, or left out.
 
 | Column | Example | Notes |
 | --- | --- | --- |

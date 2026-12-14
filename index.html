@@ -1632,7 +1632,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.40.000';
+  const VERSION = '2.41.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2996,6 +2996,10 @@
     'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
   const CSV_ADDED_KEYS = ['portCount', 'powerW', 'disposedOn', 'disposalMethod', 'dataWipe', 'disposalRef', 'disposalProceeds'];
   const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
+  // The name of a field's CSV column, exactly as the template and the README write it (a custom field's column is its label)
+  const csvColumnName = (key) => (FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].csv || FIELD_BY_KEY[key].label : key);
+  // Importable fields in the template's column order: the columns of the README, then the inventory's custom fields
+  const csvColumnOrder = (keys) => keys.slice().sort((a, b) => { const i = CSV_EXPORT_KEYS.indexOf(a), j = CSV_EXPORT_KEYS.indexOf(b); return (i < 0 ? 1e3 : i) - (j < 0 ? 1e3 : j); });
 
   function exportCsv(assets, allAssets) {
     const idx = indexAssets(allAssets || assets);
@@ -3147,7 +3151,8 @@
   }
   const detectCsvColumns = (headerRow) => guessCsvColumns(headerRow).mapping;
   // Fields a CSV column can be mapped to by hand
-  const BUILTIN_IMPORTABLE = FIELDS.filter((f) => f.csv && f.key !== 'id').map((f) => f.key);
+  // exactly the template's columns (the README's CSV table): nothing more, nothing less
+  const BUILTIN_IMPORTABLE = CSV_EXPORT_KEYS.slice();
   const IMPORTABLE_FIELDS = BUILTIN_IMPORTABLE.slice(); // + custom fields (setCustomFields)
 
   // opts.mapping: one entry per column, as detectCsvColumns returns, plus 'notes+' (append "Header: value" to notes)
@@ -4880,7 +4885,7 @@
     diffAssets, changedIds, newBatchId, buildLogEntries, parseLog, appendLog, groupLogBatches, describeLogEntry,
     actionLabel, fieldLabel, filterLogEntries, logToCsv,
     merge3, mergeScalar, assetEqual,
-    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, planImport, mapCategoryLabel, mapStatusLabel,
+    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, csvColumnName, csvColumnOrder, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath, peopleSummary,
     usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
@@ -9146,9 +9151,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       for (let r = 1; r < rows.length && r < 60 && out.length < 3; r++) { const v = C.str(rows[r][i]).trim(); if (v && !out.includes(v)) out.push(v); }
       return out;
     });
-    const fields = C.IMPORTABLE_FIELDS.slice().sort((a, b) => (a === 'hostname' ? -1 : b === 'hostname' ? 1 : C.fieldLabel(a).localeCompare(C.fieldLabel(b))));
+    const fields = C.csvColumnOrder(C.IMPORTABLE_FIELDS); // named and ordered exactly as the template's columns
     const cur = header.map((h, i) => mapping[i] || '');
-    const opts = (sel) => html`<option value="">Don't import</option><option value="notes+" ${sel === 'notes+' ? raw('selected') : ''}>Add to notes</option><optgroup label="Field">${fields.map((k) => html`<option value="${k}" ${sel === k ? raw('selected') : ''}>${C.fieldLabel(k)}${k === 'hostname' ? ' (required)' : ''}</option>`)}</optgroup>`;
+    const opts = (sel) => html`<option value="">Don't import</option><option value="notes+" ${sel === 'notes+' ? raw('selected') : ''}>Add to notes</option><optgroup label="Template column">${fields.map((k) => html`<option value="${k}" ${sel === k ? raw('selected') : ''}>${C.csvColumnName(k)}${k === 'hostname' ? ' (required)' : ''}</option>`)}</optgroup>`;
     const m = openModal({ title: 'Match the columns in ' + fileName, size: 'wide',
       body: html`<p class="muted" style="margin-top:0">${why === 'host' ? html`Choose the column that names each device (it becomes the <b>Hostname</b>). ` : why === 'unknown' ? 'Some columns were not recognised. ' : why === 'guessed' ? 'Please check the columns marked "guess". ' : ''}Pick what each column holds. "Add to notes" keeps the values without a field of their own. The app remembers this layout for the next import.</p>
         <div class="map-table" role="table" aria-label="Column mapping">
@@ -9225,13 +9230,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     if (report) {
       if (report.skippedNoHost) notes.push(plural(report.skippedNoHost, 'row') + ' skipped: no hostname');
       if (report.skippedDupe) notes.push(plural(report.skippedDupe, 'row') + ' skipped: repeated hostname');
-      if (report.defaultedType) notes.push(plural(report.defaultedType, 'unrecognised type') + ' set to Switch');
-      if (report.defaultedStatus) notes.push(plural(report.defaultedStatus, 'unrecognised status', 'unrecognised statuses') + ' set to Online');
-      if (report.badInterfaces) notes.push(plural(report.badInterfaces, 'bad interface entry', 'bad interface entries') + ' skipped');
-      if (report.ignoredColumns && report.ignoredColumns.length) notes.push('Ignored columns: ' + report.ignoredColumns.join(', '));
+      if (report.defaultedType) notes.push(plural(report.defaultedType, 'unrecognised Asset Type') + ' set to Switch');
+      if (report.defaultedStatus) notes.push(plural(report.defaultedStatus, 'unrecognised Status', 'unrecognised Status values') + ' set to Online');
+      if (report.badInterfaces) notes.push(plural(report.badInterfaces, 'bad Interfaces entry', 'bad Interfaces entries') + ' skipped');
+      if (report.ignoredColumns && report.ignoredColumns.length) notes.push('Not template columns, so not imported: ' + report.ignoredColumns.join(', '));
       for (const w of report.warnings || []) notes.push(w);
     }
-    const cols = present ? present.filter((k) => C.FIELD_BY_KEY[k]).map(C.fieldLabel) : null;
+    const cols = present ? C.csvColumnOrder(present.filter((k) => C.FIELD_BY_KEY[k])).map(C.csvColumnName) : null;
     const preview = incoming.slice(0, 6);
     const statPills = (p) => html`<div class="stat-pills"><div class="stat-pill"><b>${p.added}</b><span>new</span></div><div class="stat-pill"><b>${p.updated}</b><span>updated</span></div><div class="stat-pill"><b>${p.unchanged}</b><span>unchanged</span></div><div class="stat-pill"><b style="color:${p.removed ? 'var(--crit)' : 'inherit'}">${p.removed}</b><span>removed</span></div></div>`;
     const m = openModal({ title: 'Import ' + file.name, size: 'wide',
@@ -9242,7 +9247,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         ${cols ? html`<p class="faint" style="font-size:12.5px">Columns recognised: ${cols.join(', ')}</p>` : ''}
         ${notes.length ? html`<div class="notice-bar show warn" style="border-radius:8px;margin-bottom:12px;display:block">${notes.map((n) => html`<div>${n}</div>`)}</div>` : ''}
         <div class="section-title">Preview (${plural(incoming.length, 'row')})</div>
-        <div style="overflow:auto"><table class="preview-table"><thead><tr><th>Hostname</th><th>Type</th><th>Status</th><th>IP</th><th>Location</th><th>Uplink</th></tr></thead>
+        <div style="overflow:auto"><table class="preview-table"><thead><tr><th>Hostname</th><th>Asset Type</th><th>Status</th><th>IP Address</th><th>Physical Rack</th><th>Primary Uplink</th></tr></thead>
           <tbody>${preview.map((a) => html`<tr><td class="mono">${a.hostname}</td><td>${C.getCategory(a.category).label}</td><td>${C.getStatus(a.status).label}</td><td class="mono">${a.ip}</td><td>${a.location}</td><td class="mono">${(incoming.find((x) => x.id === a.parentId) || {}).hostname || ''}</td></tr>`)}</tbody></table></div>
         ${incoming.length > preview.length ? html`<p class="faint" style="font-size:12px;margin-top:6px">…and ${incoming.length - preview.length} more.</p>` : ''}`,
       foot: html`${isJson ? '' : html`<button type="button" class="btn left" data-remap>${icon('columns')} Change columns</button>`}<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('upload')} Import</button>`,

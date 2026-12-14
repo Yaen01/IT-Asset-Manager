@@ -3,6 +3,19 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.41.000 (2026-12-14)
+
+- **The import speaks the template's language.** *Columns recognised*, the *Match the columns*
+  picker, the preview headings and the import warnings now name every field exactly as the CSV
+  template and the README do (*Physical Rack*, *Owner*, *Rack U*, *Rack Height*, *Hardware /
+  Virtual Resources Specs*, *Disposal Reference*, *Last Seen*…), listed in template order,
+  instead of the app's own labels (*Location / rack*, *Owner / unit*, *Rack position (U)*,
+  *Height (U)*, *Specs / resources*, *Disposal certificate*, *Last seen on network*…).
+- The set of importable fields is now defined as the template's own column list, so the
+  README table, the in-app template, `templates/asset-import-template.csv` and the import are
+  the same 38 columns by construction (plus the inventory's custom fields, one column each, as
+  the README describes). The CSV format itself is unchanged.
+
 ## 2.40.000 (2026-12-14)
 
 A stress-and-polish release: the map stays readable whatever the network looks like, and the
