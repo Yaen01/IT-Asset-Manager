@@ -58,7 +58,9 @@ The first save asks for your name; it signs your log entries.
   (`seen:stale`).
 - **People** – who holds what: check assets out to a person (with an optional
   due-back date) and check them in again, overdue returns first, and
-  "Check in all" when someone leaves.
+  "Check in all" when someone leaves. Print a **handover form** to sign when
+  assets go out, a **return receipt** when they come back, or a list of what
+  someone holds.
 - **Licences** – software licences and subscriptions: seats assigned to
   assets or people (over-assignment flagged), annual spend, renewal and
   end-of-support dates with 60-day warnings, licence keys and contract numbers,

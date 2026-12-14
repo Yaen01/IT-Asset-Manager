@@ -1578,7 +1578,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.22.000';
+  const VERSION = '2.23.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -3121,6 +3121,34 @@
   }
 
   /* ---------------------------------------------------------------------
+     Handover forms: what a person signs for when assets are issued,
+     what they hold now, or a receipt when they hand assets back
+     --------------------------------------------------------------------- */
+  const HANDOVER_KINDS = {
+    issue:   { label: 'Issue form', title: 'Asset handover form', lead: 'The assets below have been issued to', sign: ['Received by', 'Issued by'] },
+    holding: { label: 'Current holdings', title: 'Assets on loan', lead: 'The assets below are currently assigned to', sign: ['Acknowledged by', 'IT'] },
+    return:  { label: 'Return receipt', title: 'Asset return receipt', lead: 'The assets below have been returned by', sign: ['Returned by', 'Received by'] }
+  };
+  const HANDOVER_DEFAULT_TERMS = 'I confirm I have received the equipment listed above in working order. I will use it for work purposes, keep it secure, report loss, theft or damage to IT straight away, and return it with its accessories when asked or when I leave.';
+  function handoverForm(assets, person, kind, o) {
+    o = o || {};
+    const k = HANDOVER_KINDS[kind] ? kind : 'issue';
+    const def = HANDOVER_KINDS[k];
+    const list = (assets || []).slice().sort((x, y) => naturalCompare(x.hostname, y.hostname));
+    const rows = list.map((a, i) => ({ n: i + 1, id: a.id, hostname: a.hostname, assetTag: str(a.assetTag), serial: str(a.serial), type: getCategory(a.category).label,
+      model: [a.manufacturer, a.model].filter(Boolean).join(' '), dueBack: k === 'return' ? '' : str(a.dueBack) }));
+    const dues = rows.map((r) => r.dueBack).filter(isValidDate).sort();
+    return {
+      kind: k, title: def.title, person: str(person).trim(), date: isValidDate(o.date) ? o.date : todayISO(o.now),
+      lead: def.lead, org: str(o.org).trim(), by: str(o.by).trim(), rows,
+      hasDue: dues.length > 0, returnBy: dues[0] || '',
+      terms: k === 'return' ? '' : (o.terms === undefined ? HANDOVER_DEFAULT_TERMS : str(o.terms).trim()),
+      sign: def.sign.slice(),
+      reference: 'HO-' + (isValidDate(o.date) ? o.date : todayISO(o.now)).replace(/-/g, '') + '-' + (lower(person).replace(/[^a-z0-9]+/g, '').slice(0, 8).toUpperCase() || 'X') + '-' + rows.length
+    };
+  }
+
+  /* ---------------------------------------------------------------------
      Reports: tables for finance, compliance and management, each with
      columns ({ key, label, type: 'text'|'date'|'money'|'int' }), rows and
      an optional totals row. Shared by the preview, print and CSV.
@@ -4280,6 +4308,7 @@
     ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
     REPORTS, buildReport, reportCsv, csvTemplate,
+    HANDOVER_KINDS, HANDOVER_DEFAULT_TERMS, handoverForm,
     RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
@@ -7160,6 +7189,7 @@
         <div class="field"><label for="co-loc">Location <span class="faint">(optional)</span></label>
           <input class="input" id="co-loc" list="dl-locs" autocomplete="off" maxlength="120" placeholder="${one ? one.location || 'Keep as it is' : 'Keep as it is'}" />
           <datalist id="dl-locs">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
+        <label class="switch"><input type="checkbox" id="co-print" ${prefs.handoverPrint ? raw('checked') : ''} /> <span>Print a handover form to sign</span></label>
         </div><p class="faint" style="font-size:12.5px;margin:14px 0 0">${plural(list.length, 'asset')} will be marked Deployed. The change log records who has ${list.length === 1 ? 'it' : 'them'} and when.</p>`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('user')} Check out</button>`,
       setup: (dlg, close) => {
@@ -7172,7 +7202,7 @@
           e.preventDefault();
           const to = $('#co-to', dlg).value.trim();
           if (!to) { $('#co-to', dlg).setAttribute('aria-invalid', 'true'); $('#co-to', dlg).focus(); return; }
-          close({ to, due: $('#co-due', dlg).value, loc: $('#co-loc', dlg).value.trim() });
+          close({ to, due: $('#co-due', dlg).value, loc: $('#co-loc', dlg).value.trim(), print: $('#co-print', dlg).checked });
         };
         $('form', dlg).addEventListener('submit', go);
         $('[data-ok]', dlg).addEventListener('click', go);
@@ -7193,6 +7223,8 @@
         return c;
       });
     }, { layout: !!r.loc, context: 'Check-out to ' + r.to });
+    prefs.handoverPrint = r.print; savePrefs();
+    if (r.print) printHandover('issue', r.to, list.map((a) => a.id));
   }
 
   async function checkIn(ids) {
@@ -7206,10 +7238,11 @@
           <option value="in_stock">In stock, ready to hand out again</option><option value="in_repair">In repair</option><option value="retired">Retired</option><option value="keep">Keep the lifecycle as it is</option></select></div>
         <div class="field"><label for="ci-loc">Stored at <span class="faint">(optional)</span></label>
           <input class="input" id="ci-loc" list="dl-locs-ci" autocomplete="off" maxlength="120" value="${prefs.checkinLocation || ''}" placeholder="e.g. HQ IT store room" />
-          <datalist id="dl-locs-ci">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div></div>`,
+          <datalist id="dl-locs-ci">${knownLocations().map((n) => html`<option value="${n}"></option>`)}</datalist></div>
+        ${who.length === 1 ? html`<label class="switch"><input type="checkbox" id="ci-print" ${prefs.returnPrint ? raw('checked') : ''} /> <span>Print a return receipt</span></label>` : ''}</div>`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" data-ok>${icon('check')} Check in</button>`,
       setup: (dlg, close) => {
-        const go = (e) => { e.preventDefault(); close({ state: $('#ci-state', dlg).value, loc: $('#ci-loc', dlg).value.trim() }); };
+        const go = (e) => { e.preventDefault(); close({ state: $('#ci-state', dlg).value, loc: $('#ci-loc', dlg).value.trim(), print: !!($('#ci-print', dlg) && $('#ci-print', dlg).checked) }); };
         $('form', dlg).addEventListener('submit', go);
         $('[data-ok]', dlg).addEventListener('click', go);
       }
@@ -7217,6 +7250,8 @@
     const r = await m.done;
     if (!r) return;
     if (r.loc) { prefs.checkinLocation = r.loc; savePrefs(); }
+    if (who.length === 1) { prefs.returnPrint = r.print; savePrefs(); }
+    if (r.print) printHandover('return', who[0], list.map((a) => a.id)); // before the check-in clears who had them
     const set = new Set(list.map((a) => C.lower(a.id)));
     const label = (one ? one.hostname : plural(list.length, 'asset')) + ' checked in from ' + (who.length === 1 ? who[0] : plural(who.length, 'person', 'people'));
     commit(label, () => {
@@ -7277,6 +7312,7 @@
         <div style="min-width:0;flex:1"><div class="person-name ellipsis">${p.name}</div>
           <div class="faint" style="font-size:12.5px">${plural(p.assets.length, 'asset')}${p.overdue ? html` · <span style="color:var(--crit);font-weight:600">${p.overdue} overdue</span>` : p.dueSoon ? html` · <span style="color:var(--warn);font-weight:600">${p.dueSoon} due this week</span>` : ''}</div></div>
         <button type="button" class="btn sm" data-act="ppl-checkin" data-name="${p.name}" title="Check in everything ${p.name} holds (e.g. when they leave)">${icon('check')} Check in all</button>
+        <button type="button" class="btn sm ghost icon" data-act="ppl-form" data-name="${p.name}" title="Print a handover form" aria-label="Print a handover form for ${p.name}">${icon('printer')}</button>
         <button type="button" class="btn sm ghost icon" data-act="ppl-list" data-name="${p.name}" title="Show in the inventory" aria-label="Show ${p.name}'s assets in the inventory">${icon('list')}</button></div>
       <div class="person-assets">${p.assets.map((a) => html`<div class="person-asset">
         <span class="type-icon" style="width:26px;height:26px;color:${familyColor(a.category)}">${icon(typeIconName(a.category))}</span>
@@ -7432,6 +7468,58 @@
     if (pick === '__new') { openLicenseForm(null, { assets: [a.id] }); return; }
     const l = findLicense(pick);
     commit('Assigned ' + l.name + ' to ' + a.hostname, () => { S.doc.licenses = licenses().map((x) => (x === l ? Object.assign(C.clone(x), { assets: x.assets.concat(a.id) }) : x)); }, { layout: false });
+  }
+
+  /* ---- Handover forms ---- */
+  const handoverTerms = () => (prefs.handoverTerms === undefined ? C.HANDOVER_DEFAULT_TERMS : prefs.handoverTerms);
+  function printHandover(kind, person, ids, extra) {
+    const list = ids.map(findAsset).filter(Boolean);
+    if (!list.length) return false;
+    const f = C.handoverForm(list, person, kind, Object.assign({ org: S.doc.defaultOwner || '', by: getUser(), terms: handoverTerms() }, extra || {}));
+    const w = window.open('', '_blank');
+    if (!w) { toast('Allow pop-ups to print the form.', { tone: 'warn' }); return false; }
+    const banner = (C.CLASSIFICATION_LEVELS[S.doc.classification] || {}).label || '';
+    const due = f.hasDue;
+    const cell = (v) => '<td>' + esc(v) + '</td>';
+    const sig = (label, name) => '<div class="sig"><div class="sl">' + esc(label) + '</div><div class="line">' + (name ? esc(name) : '') + '</div><div class="cap">Name</div><div class="line"></div><div class="cap">Signature</div><div class="line short"></div><div class="cap">Date</div></div>';
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(f.title + ' – ' + f.person) + '</title><style>'
+      + 'body{font:12px system-ui,sans-serif;color:#111;margin:22px}h1{font-size:19px;margin:0}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:14px}.meta{text-align:right;color:#333;line-height:1.6}'
+      + '.lead{font-size:13.5px;margin:0 0 12px}table{border-collapse:collapse;width:100%;margin-bottom:14px}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eef1f6}td.c{width:22%}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}'
+      + '.terms{border:1px solid #bbb;background:#fafafa;padding:10px 12px;margin:0 0 20px;line-height:1.5;white-space:pre-wrap}.sigs{display:flex;gap:40px}.sig{flex:1}.sl{font-weight:700;margin-bottom:22px}.line{border-bottom:1px solid #111;height:24px;display:flex;align-items:flex-end;font-size:13px;padding-bottom:2px;box-sizing:border-box}.line.short{width:55%}.cap{color:#555;font-size:11px;margin:2px 0 8px}'
+      + '.cls{text-align:center;font-weight:700;letter-spacing:.08em;margin-bottom:10px}@page{margin:14mm}tr{break-inside:avoid}</style></head><body>'
+      + (banner ? '<div class="cls">' + esc(banner) + '</div>' : '')
+      + '<div class="top"><div><h1>' + esc(f.title) + '</h1>' + (f.org ? '<div>' + esc(f.org) + '</div>' : '') + '</div><div class="meta">Reference <b class="mono">' + esc(f.reference) + '</b><br>Date ' + esc(fmtDate(f.date)) + (f.returnBy ? '<br>Return by <b>' + esc(fmtDate(f.returnBy)) + '</b>' : '') + '</div></div>'
+      + '<p class="lead">' + esc(f.lead) + ' <b>' + esc(f.person) + '</b>:</p>'
+      + '<table><thead><tr><th>#</th><th>Asset</th><th>Asset tag</th><th>Serial number</th><th>Type and model</th>' + (due ? '<th>Due back</th>' : '') + '<th>Condition / accessories</th></tr></thead><tbody>'
+      + f.rows.map((r) => '<tr>' + cell(r.n) + '<td class="mono">' + esc(r.hostname) + '</td><td class="mono">' + esc(r.assetTag) + '</td><td class="mono">' + esc(r.serial) + '</td>' + cell([r.type, r.model].filter(Boolean).join(' · ')) + (due ? cell(r.dueBack ? fmtDate(r.dueBack) : '') : '') + '<td class="c"></td></tr>').join('')
+      + '</tbody></table>'
+      + (f.terms ? '<div class="terms">' + esc(f.terms) + '</div>' : '')
+      + '<div class="sigs">' + sig(f.sign[0], f.person) + sig(f.sign[1], f.by && f.by !== 'Unknown' ? f.by : '') + '</div>'
+      + (banner ? '<div class="cls" style="margin-top:18px">' + esc(banner) + '</div>' : '') + '</body></html>');
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 200);
+    return true;
+  }
+  function handoverDialog(person, ids, kind) {
+    const list = ids.map(findAsset).filter(Boolean);
+    const m = openModal({ title: 'Handover form for ' + person, size: 'narrow', focus: '[data-ok]',
+      body: html`<div class="stack" style="gap:14px">
+        <fieldset class="stack" style="border:0;padding:0;margin:0;gap:6px"><legend class="section-title" style="margin-bottom:6px">Form</legend>
+          ${Object.entries(C.HANDOVER_KINDS).map(([k, v]) => html`<label class="switch" style="display:flex"><input type="radio" name="ho-kind" value="${k}" ${k === (kind || 'holding') ? raw('checked') : ''} /> <span>${v.label}</span></label>`)}</fieldset>
+        <p class="faint" style="margin:0;font-size:13px">${plural(list.length, 'asset')}: ${list.map((a) => a.hostname).join(', ')}</p>
+        <div class="field"><label for="ho-terms">Terms printed above the signatures</label><textarea class="input" id="ho-terms" rows="5">${handoverTerms()}</textarea>
+          <div class="row" style="justify-content:space-between;margin-top:4px"><span class="faint" style="font-size:12px">Saved in this browser. Not printed on return receipts.</span><button type="button" class="link-btn" id="ho-reset" style="font-size:12.5px">Use the default text</button></div></div></div>`,
+      foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>${icon('printer')} Print</button>`,
+      setup: (dlg, close) => {
+        $('#ho-reset', dlg).addEventListener('click', () => { $('#ho-terms', dlg).value = C.HANDOVER_DEFAULT_TERMS; });
+        $('[data-ok]', dlg).addEventListener('click', () => close({ kind: $('[name=ho-kind]:checked', dlg).value, terms: $('#ho-terms', dlg).value.trim() }));
+      }
+    });
+    m.done.then((r) => {
+      if (!r) return;
+      prefs.handoverTerms = r.terms === C.HANDOVER_DEFAULT_TERMS ? undefined : r.terms; savePrefs();
+      printHandover(r.kind, person, ids);
+    });
+    return m;
   }
 
   /* ---- Reports ---- */
@@ -9423,6 +9511,7 @@
       { label: 'Check in (return)…', icon: 'check', fn: () => checkIn(Array.from(inv.selection)), disabled: !Array.from(inv.selection).some((id) => { const a = findAsset(id); return a && C.str(a.assignedTo).trim(); }) }]),
     'checkout': (el) => checkOut([el.getAttribute('data-id')]),
     'checkin': (el) => checkIn([el.getAttribute('data-id')]),
+    'ppl-form': (el) => { const n = C.lower(el.getAttribute('data-name')); const ids = S.assets.filter((a) => C.lower(C.str(a.assignedTo).trim()) === n).map((a) => a.id); handoverDialog(el.getAttribute('data-name'), ids, 'holding'); },
     'ppl-checkin': (el) => { const n = C.lower(el.getAttribute('data-name')); checkIn(S.assets.filter((a) => C.lower(C.str(a.assignedTo).trim()) === n).map((a) => a.id)); },
     'ppl-list': (el) => { setInventoryQuery('user:"' + el.getAttribute('data-name') + '"'); go('inventory'); },
     'ppl-filter': (el) => { ppl.filter = el.getAttribute('data-v'); renderPeople(); },
@@ -9723,7 +9812,7 @@
   $('#gate').classList.add('open');
   poll();
   // Test hook: read-only view of state for the browser test-suite
-  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, reportsDialog, Map: Map_ };
+  window.__ITAM__ = { S, inv, C, version: C.VERSION, save, undo, redo, go, openDrawer, commit, duplicatesDialog, mergeDialog, reportsDialog, handoverDialog, printHandover, Map: Map_ };
 })();
 </script>
 </body>

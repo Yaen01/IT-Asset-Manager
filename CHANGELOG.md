@@ -3,6 +3,21 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.23.000 (2026-12-14)
+
+- **Handover forms** to print and sign:
+  - **Issue form** when checking assets out: tick *Print a handover form to
+    sign* in the check-out dialog (remembered for next time)
+  - **Return receipt** when checking in: tick *Print a return receipt*
+  - **Current holdings** for anyone, from the printer button on their card on
+    the People page (handy when someone leaves)
+- Each form lists asset, tag, serial, type and model, due-back dates and a
+  column for condition and accessories, with a reference number, the return-by
+  date, your default owner as the organisation, the classification banner and
+  name / signature / date lines for both sides
+- The terms printed above the signatures can be edited in the People form
+  dialog (saved in this browser; *Use the default text* restores them)
+
 ## 2.22.000 (2026-12-14)
 
 - **Fixed: white buttons on the network map in dark mode.** The labels of
