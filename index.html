@@ -157,11 +157,11 @@
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
       --radius: 10px;
       --radius-sm: 7px;
-      --sidebar-w: 232px;
-      --topbar-h: 60px;
-      --row-h: 44px;
+      --sidebar-w: 212px;
+      --topbar-h: 52px;
+      --row-h: 38px;
     }
-    [data-density="compact"] { --row-h: 34px; }
+    [data-density="compact"] { --row-h: 30px; }
 
     /* ---------- Base ---------- */
     *, *::before, *::after { box-sizing: border-box; }
@@ -204,12 +204,12 @@
     .app.collapsed { --sidebar-w: 64px; }
     .sidebar {
       background: var(--surface); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; min-height: 0; padding: 12px 10px; gap: 4px;
+      display: flex; flex-direction: column; min-height: 0; padding: 10px 8px; gap: 2px;
     }
     /* Header band: same height and bottom rule as the top bar, so both read as one line across the window */
     .brand {
       display: flex; align-items: center; gap: 11px; flex: none;
-      height: var(--topbar-h); margin: -12px -10px 8px; padding: 0 20px; border-bottom: 1px solid var(--border);
+      height: var(--topbar-h); margin: -10px -8px 6px; padding: 0 16px; border-bottom: 1px solid var(--border);
     }
     .brand-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .app.collapsed .brand { justify-content: center; padding: 0; }
@@ -237,7 +237,7 @@
     .brand-sub { font-size: 12px; color: var(--text-3); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav { display: flex; flex-direction: column; gap: 2px; }
     .nav-item {
-      display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 8px;
+      display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 7px; font-size: 13.5px;
       color: var(--text-2); text-decoration: none; border: 0; background: none; cursor: pointer; width: 100%;
       font-weight: 550; text-align: left; position: relative;
     }
@@ -252,7 +252,7 @@
     .nav-item[aria-current="page"] svg { color: var(--accent-strong); }
     .nav-item .count { margin-left: auto; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
     .nav-item .dot-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
-    .sidebar-foot { margin: auto -10px 0; padding: 8px 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+    .sidebar-foot { margin: auto -8px 0; padding: 6px 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
     .app.collapsed .nav-text, .app.collapsed .brand-text, .app.collapsed .nav-item .count,
     .app.collapsed .sidebar-foot .foot-text { display: none; }
     .app.collapsed .nav-item { justify-content: center; }
@@ -263,9 +263,9 @@
       height: var(--topbar-h); flex: none; display: flex; align-items: center; gap: 10px;
       padding: 0 18px; border-bottom: 1px solid var(--border); background: var(--surface);
     }
-    .view-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; margin: 0; white-space: nowrap; }
+    .view-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; margin: 0; white-space: nowrap; }
     .search-trigger {
-      display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px 0 14px; border-radius: 9px;
+      display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px 0 12px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--surface-2); color: var(--text-3); cursor: pointer;
       min-width: 200px; max-width: 420px; flex: 0 1 340px; margin-left: 14px;
     }
@@ -298,7 +298,7 @@
     .notice-bar.crit { background: var(--crit-soft); }
 
     .views { flex: 1; min-height: 0; overflow: auto; position: relative; }
-    .view { display: none; padding: 20px 22px 40px; max-width: 1680px; margin: 0 auto; }
+    .view { display: none; padding: 14px 18px 28px; max-width: 1760px; margin: 0 auto; }
     .view.active { display: block; }
     .view.full { padding: 0; max-width: none; height: 100%; }
     .view.full.active { display: flex; flex-direction: column; }
@@ -349,11 +349,11 @@
     .switch input:checked::after { transform: translateX(14px); background: #fff; }
 
     /* ---------- Cards & sections ---------- */
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
-    .card-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); min-width: 0; }
+    .card-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px 0; }
     .card-title { font-size: 13.5px; font-weight: 650; margin: 0; }
     .card-sub { font-size: 12.5px; color: var(--text-3); }
-    .card-body { padding: 14px 16px 16px; }
+    .card-body { padding: 10px 14px 12px; }
     .card-head .btn { margin-left: auto; }
     .section-title { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 0 0 8px; }
     .empty { padding: 36px 16px; text-align: center; color: var(--text-3); }
@@ -482,8 +482,9 @@
     .rk-pick .meter { height: 4px; }
     .rk-main { min-width: 0; }
     .rk-cols { display: grid; grid-template-columns: minmax(300px, 460px) 1fr; gap: 18px; align-items: start; }
-    .rk-rack { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: repeat(var(--units), 26px); column-gap: 6px; padding: 8px; border: 2px solid var(--border-strong); border-radius: 8px; background: repeating-linear-gradient(to bottom, var(--surface-2) 0 25px, var(--border) 25px 26px); }
-    .rk-u { grid-column: 1; font-size: 11px; color: var(--text-2); text-align: right; line-height: 26px; font-variant-numeric: tabular-nums; }
+    .rk-rack { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: repeat(var(--units), 22px); column-gap: 6px; padding: 8px; border: 2px solid var(--border-strong); border-radius: 8px; background: repeating-linear-gradient(to bottom, var(--surface-2) 0 25px, var(--border) 25px 26px); }
+    .rk-u { grid-column: 1; font-size: 11px; color: var(--text-2); text-align: right; line-height: 22px; font-variant-numeric: tabular-nums; }
+    @media (pointer: coarse), (max-width: 720px) { .rk-rack { grid-template-rows: repeat(var(--units), 26px); } .rk-u { line-height: 26px; } }
     .rk-dev, .rk-slot { grid-column: 2; margin: 1px 0; border-radius: 4px; font: inherit; text-align: left; padding: 0 8px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; min-width: 0; overflow: hidden; border: 1px solid var(--border-strong); }
     .rk-dev { background: var(--surface); color: var(--text); border-left: 4px solid var(--good); }
     .rk-dev.tone-warning { border-left-color: var(--warn); } .rk-dev.tone-critical { border-left-color: var(--crit); } .rk-dev.tone-info { border-left-color: var(--info, var(--accent)); }
@@ -520,6 +521,17 @@
     .ip-cell.conf { background: var(--crit); }
     .ip-cell.res { background: transparent; border: 1px dashed var(--border-strong); cursor: default; }
     .ip-cell:hover { outline: 2px solid var(--text); outline-offset: 0; }
+    .ip-rows { overflow: hidden; }
+    .ip-card + .ip-card { border-top: 1px solid var(--border); }
+    .ip-line { display: grid; grid-template-columns: minmax(170px, 1.1fr) minmax(160px, 1.2fr) minmax(0, 1.6fr) auto auto; gap: 16px; align-items: center; padding: 7px 10px 7px 14px; min-height: 44px; }
+    .ip-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+    .ip-name .mono { font-weight: 650; font-size: 13px; }
+    .ip-name .faint { font-size: 12px; }
+    .ip-free { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: 12.5px; }
+    .ip-free .faint { flex: none; margin-right: 2px; }
+    .ip-flags { display: flex; gap: 6px; }
+    .ip-open { display: grid; gap: 10px; padding: 4px 14px 14px; }
+    @media (max-width: 860px) { .ip-line { grid-template-columns: 1fr auto auto; gap: 8px 10px; } .ip-name { grid-area: 1 / 1; } .ip-flags { grid-area: 1 / 2; } .ip-line > [data-act=ip-toggle] { grid-area: 1 / 3; } .ip-line .seat-meter, .ip-line .ip-free { grid-column: 1 / -1; } }
     .ip-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
     .ip-legend span { display: inline-flex; align-items: center; gap: 5px; }
     .ip-legend .ip-cell { width: 10px; height: 10px; cursor: default; }
@@ -588,14 +600,15 @@
     /* ---------- Dashboard ---------- */
     .dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
     .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; } .span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; grid-column: span 12; }
-    .kpi { padding: 15px 16px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; text-align: left; border: 1px solid var(--border); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; grid-column: span 12; }
+    .kpi { padding: 10px 14px 11px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; text-align: left; border: 1px solid var(--border); }
     .kpi:hover { border-color: var(--border-strong); }
-    .kpi-label { font-size: 12.5px; color: var(--text-2); font-weight: 600; display: flex; align-items: center; gap: 6px; }
-    .kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+    .kpi-label { font-size: 12.5px; color: var(--text-2); font-weight: 600; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-label svg { flex: none; }
+    .kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
     .kpi-foot { font-size: 12px; color: var(--text-3); }
     .kpi-foot .up { color: var(--good); }
-    .bars { display: flex; flex-direction: column; gap: 4px; }
+    .bars { display: flex; flex-direction: column; gap: 1px; }
     .bar-row {
       display: grid; grid-template-columns: minmax(90px, 38%) 1fr; align-items: center; gap: 10px;
       padding: 3px 6px; margin: 0 -6px; border-radius: 6px; cursor: pointer; border: 0; background: none; text-align: left; width: calc(100% + 12px);
@@ -603,8 +616,8 @@
     .bar-row:hover { background: var(--hover); }
     .bar-label { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 7px; min-width: 0; }
     .bar-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; height: 22px; }
-    .bar-fill { height: 14px; border-radius: 0 4px 4px 0; background: var(--chart-bar); min-width: 2px; flex: none; }
+    .bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
+    .bar-fill { height: 12px; border-radius: 0 4px 4px 0; background: var(--chart-bar); min-width: 2px; flex: none; }
     .bar-value { font-size: 12.5px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
     .stackbar { display: flex; height: 14px; gap: 2px; border-radius: 4px; overflow: hidden; margin: 6px 0 12px; }
     .stackbar > div { min-width: 3px; cursor: pointer; }
@@ -667,18 +680,27 @@
     }
     .bulk-bar.show { display: flex; }
     .table-card { overflow: hidden; }
-    .table-scroll { overflow: auto; max-height: calc(100vh - 270px); }
+    .table-scroll { overflow: auto; max-height: calc(100vh - 196px); }
     table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13.5px; }
     table.grid th {
       position: sticky; top: 0; z-index: 2; background: var(--surface-2); text-align: left; font-weight: 600; font-size: 12.5px;
-      color: var(--text-2); padding: 0 10px; height: 38px; border-bottom: 1px solid var(--border); white-space: nowrap;
+      color: var(--text-2); padding: 0 10px; height: 34px; border-bottom: 1px solid var(--border); white-space: nowrap;
     }
     table.grid th.sel, table.grid td.sel { width: 40px; padding: 0 0 0 14px; }
     .th-sort { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 4px; }
     .th-sort:hover { color: var(--text); }
     .th-sort[aria-sort] { color: var(--text); }
     .th-sort .arrow { font-size: 10px; opacity: 0.8; }
-    table.grid td { padding: 0 10px; height: var(--row-h); border-bottom: 1px solid var(--border); vertical-align: middle; max-width: 320px; }
+    table.grid td { padding: 0 10px; height: var(--row-h); border-bottom: 1px solid var(--border); vertical-align: middle; max-width: 260px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    table.grid td.host-cell { max-width: 300px; }
+    /* status in tables: a coloured dot and the word, no filled pill; the normal state stays quiet */
+    .sdot { display: inline-flex; align-items: center; gap: 7px; font-weight: 550; }
+    .sdot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+    .sdot.tone-good { color: var(--good); background: none; }
+    .sdot.tone-good span { color: var(--text-2); font-weight: 450; }
+    .sdot.tone-warning, .sdot.tone-critical, .sdot.tone-info, .sdot.tone-accent { background: none; }
+    .quiet { color: var(--text-3); }
     table.grid tbody tr { cursor: pointer; }
     table.grid tbody tr:hover td { background: var(--hover); }
     table.grid tbody tr.selected td { background: var(--accent-soft); }
@@ -735,10 +757,10 @@
     .tab { border: 0; background: none; padding: 10px 10px; cursor: pointer; color: var(--text-2); font-weight: 600; font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
     .tab:hover { color: var(--text); }
     .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-    .drawer-body { flex: 1; overflow: auto; padding: 16px 18px 28px; }
-    .kv { display: grid; grid-template-columns: 150px 1fr; gap: 0; margin: 0 0 18px; }
-    .kv dt { color: var(--text-3); font-size: 12.5px; padding: 7px 0; border-bottom: 1px solid var(--border); }
-    .kv dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; word-break: break-word; min-width: 0; }
+    .drawer-body { flex: 1; overflow: auto; padding: 10px 16px 24px; }
+    .kv { display: grid; grid-template-columns: 128px 1fr; gap: 0; margin: 0 0 12px; }
+    .kv dt { color: var(--text-3); font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+    .kv dd { margin: 0; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); font-size: 13.5px; word-break: break-word; min-width: 0; }
     .kv dd button.copy { opacity: 0; margin-left: 4px; vertical-align: middle; }
     .kv dd:hover button.copy { opacity: 1; }
     .conn-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
@@ -818,12 +840,12 @@
     .scope svg { width: 13px; height: 13px; }
     .scope.team { background: var(--info-soft, var(--accent-soft)); color: var(--text); }
     .s-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-    .setting { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+    .setting { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
     .setting:last-child { border-bottom: 0; }
     .setting.stack { flex-direction: column; align-items: stretch; gap: 12px; }
     .setting .s-text { flex: 1; min-width: 0; }
-    .setting .s-title { font-weight: 650; }
-    .setting .s-desc { font-size: 12.5px; color: var(--text-3); margin-top: 2px; line-height: 1.45; }
+    .setting .s-title { font-weight: 600; font-size: 13.5px; }
+    .setting .s-desc { font-size: 12.5px; color: var(--text-3); margin-top: 1px; line-height: 1.4; }
     .setting .s-control { flex: none; display: flex; align-items: center; gap: 8px; }
     .s-unsaved { display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: var(--warn-soft); color: var(--text); font-size: 13px; border-bottom: 1px solid var(--border); }
     .s-unsaved .grow { flex: 1; }
@@ -918,9 +940,9 @@
     .conflict-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: stretch; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .conflict-row .opt { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; word-break: break-word; }
     .conflict-row .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-    .stat-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
-    .stat-pill { padding: 8px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); min-width: 92px; }
-    .stat-pill b { display: block; font-size: 20px; }
+    .stat-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+    .stat-pill { padding: 5px 12px 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); min-width: 84px; }
+    .stat-pill b { display: block; font-size: 18px; line-height: 1.3; }
     .stat-pill span { font-size: 12px; color: var(--text-3); }
     .preview-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     .preview-table th, .preview-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -1607,7 +1629,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.36.000';
+  const VERSION = '2.38.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -6263,7 +6285,7 @@
         <div class="kpis">
           ${kpi('', 'Assets', fmtNum(st.total), html`${fmtNum(st.active)} active${st.total - st.active ? ' · ' + fmtNum(st.total - st.active) + ' retired/disposed' : ''}`, 'layers')}
           ${kpi('is:active status:online', 'Online', Math.round((st.online / active) * 100) + '%', html`${offline} offline · ${warning} warning`, 'check-circle')}
-          ${kpi('warranty:soon', 'Warranty ending ≤ 90 d', fmtNum(st.warranty.soon), html`${st.warranty.expired} already expired · ${st.warranty.none} not recorded`, 'shield', st.warranty.soon ? 'warn' : '')}
+          ${kpi('warranty:soon', 'Warranty ≤ 90 d', fmtNum(st.warranty.soon), html`${st.warranty.expired} already expired · ${st.warranty.none} not recorded`, 'shield', st.warranty.soon ? 'warn' : '')}
           ${kpi('eol:passed', 'Past end of life', fmtNum(st.eolPassed), 'Active assets past their EOL date', 'clock', st.eolPassed ? 'crit' : '')}
           ${kpi('#health', 'Data health', iss.length ? fmtNum(iss.length) : 'Clean', iss.length ? html`${crit} critical · ${plural(warnN, 'warning')}` : 'No problems found', 'alert', crit ? 'crit' : '')}
           ${kpi('#activity', S.dirty ? 'Unsaved changes' : 'Last saved', S.dirty ? fmtNum(n) : (S.doc.lastSaved ? timeAgo(S.doc.lastSaved) : 'Never'), S.dirty ? 'Press Ctrl+S to save' : (S.doc.updatedBy ? 'by ' + S.doc.updatedBy : describeSource()), 'history', S.dirty ? 'warn' : '')}
@@ -6365,8 +6387,8 @@
     hostname: { label: 'Hostname', fixed: true, sort: (a) => a.hostname },
     category: { label: 'Type', sort: (a) => C.getCategory(a.category).label,
       cell: (a) => html`<span class="cell-type"><span style="color:${familyColor(a.category)};display:inline-flex">${icon(typeIconName(a.category))}</span>${C.getCategory(a.category).label}</span>` },
-    status: { label: 'Status', cls: 'c-status', sort: (a) => Object.keys(C.STATUSES).indexOf(a.status), cell: (a) => statusBadge(a.status) },
-    lifecycle: { label: 'Lifecycle', sort: (a) => Object.keys(C.LIFECYCLE).indexOf(C.effectiveLifecycle(a)), cell: (a) => C.getLifecycle(C.effectiveLifecycle(a)).label },
+    status: { label: 'Status', cls: 'c-status', sort: (a) => Object.keys(C.STATUSES).indexOf(a.status), cell: (a) => { const st = C.getStatus(a.status); return html`<span class="sdot tone-${st.tone}"><span>${st.label}</span></span>`; } },
+    lifecycle: { label: 'Lifecycle', sort: (a) => Object.keys(C.LIFECYCLE).indexOf(C.effectiveLifecycle(a)), cell: (a) => { const l = C.effectiveLifecycle(a); return l === 'deployed' ? html`<span class="quiet">${C.getLifecycle(l).label}</span>` : C.getLifecycle(l).label; } },
     ip: { label: 'IP address', sort: (a) => ipKey(a.ip), cell: (a) => ipCell(a) },
     mac: { label: 'MAC', cell: (a) => html`<span class="mono">${a.mac}</span>` },
     vlan: { label: 'VLAN / subnet' },
@@ -6734,6 +6756,7 @@
   function openDrawer(id, tab) {
     const a = findAsset(id);
     if (!a) { toast('That asset no longer exists.'); return; }
+    S.drawerOpens = (S.drawerOpens || 0) + 1;
     const wasOpen = !!S.drawerId;
     S.drawerId = a.id;
     if (tab) S.drawerTab = tab; else if (!wasOpen) S.drawerTab = 'overview';
@@ -8598,22 +8621,23 @@
           const cls = (n < sn.first || n > sn.last) ? 'res' : conflictSet.has(ip) ? 'conf' : l.length ? 'used' : 'free';
           return html`<div class="ip-cell ${cls}" data-ip="${ip}" data-ids="${l.map((a) => a.id).join(',')}" title="${ip + (l.length ? ': ' + l.map((a) => a.hostname).join(', ') : cls === 'res' ? ' (network/broadcast)' : ' (free: click to add an asset)')}"></div>`;
         })}</div>` : '';
-      return html`<div class="card ip-card" data-cidr="${sn.cidr}">
-        <div class="person-head"><span class="type-icon">${icon('subnet')}</span>
-          <div style="min-width:0;flex:1"><div class="person-name mono">${sn.cidr}</div><div class="faint ellipsis" style="font-size:12.5px">${[sn.label, plural(sn.usable, 'usable address', 'usable addresses')].filter(Boolean).join(' · ')}</div></div>
-          ${sn.conflicts.length ? html`<span class="badge tone-critical">${plural(sn.conflicts.length, 'conflict')}</span>` : ''}
-          ${sn.outside.length ? html`<span class="badge tone-warning">${sn.outside.length} outside</span>` : ''}
-          <button type="button" class="btn sm" data-act="ip-toggle" data-cidr="${sn.cidr}" aria-expanded="${open}">${icon(open ? 'chevron-up' : 'chevron-down')} ${open ? 'Hide' : 'Addresses'}</button></div>
-        <div class="lic-body"><div class="seat-meter ${sn.pct >= 90 ? 'over' : ''}"><div class="meter" role="img" aria-label="${sn.used + ' of ' + sn.usable + ' addresses used'}"><span style="width:${Math.min(100, sn.pct)}%"></span></div><span class="num">${sn.used} / ${sn.usable}</span><span class="num faint">${sn.pct}%</span></div>
-          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="faint" style="font-size:12.5px">Next free:</span>${free.length ? free.map((ip) => html`<button type="button" class="chip chip-link" data-act="ip-add" data-ip="${ip}" data-cidr="${sn.cidr}" title="${'Add an asset with ' + ip}">${ip}</button>`) : html`<span class="badge tone-critical">full</span>`}</div>
-          ${open ? html`${grid}
+      // one dense row per subnet; the address map and list open underneath
+      return html`<div class="ip-card" data-cidr="${sn.cidr}">
+        <div class="ip-line">
+          <div class="ip-name"><span class="mono">${sn.cidr}</span><span class="faint ellipsis">${[sn.label, fmtNum(sn.usable) + ' usable'].filter(Boolean).join(' · ')}</span></div>
+          <div class="seat-meter ${sn.pct >= 90 ? 'over' : ''}"><div class="meter" role="img" aria-label="${sn.used + ' of ' + sn.usable + ' addresses used'}"><span style="width:${Math.min(100, sn.pct)}%"></span></div><span class="num">${sn.used} / ${sn.usable}</span><span class="num faint">${sn.pct}%</span></div>
+          <div class="ip-free"><span class="faint">Next free</span>${free.length ? free.map((ip) => html`<button type="button" class="chip chip-link" data-act="ip-add" data-ip="${ip}" data-cidr="${sn.cidr}" title="${'Add an asset with ' + ip}">${ip}</button>`) : html`<span class="badge tone-critical">full</span>`}</div>
+          <div class="ip-flags">${sn.conflicts.length ? html`<span class="badge tone-critical">${plural(sn.conflicts.length, 'conflict')}</span>` : ''}${sn.outside.length ? html`<span class="badge tone-warning">${sn.outside.length} outside</span>` : ''}</div>
+          <button type="button" class="btn sm ghost" data-act="ip-toggle" data-cidr="${sn.cidr}" aria-expanded="${open}" title="${open ? 'Hide the addresses' : 'Show every address'}">${icon(open ? 'chevron-up' : 'chevron-down')}<span class="sr-only">${open ? 'Hide' : 'Addresses'}</span></button>
+        </div>
+        ${open ? html`<div class="ip-open">${grid}
             <div class="ip-legend faint"><span><i class="ip-cell used"></i>used</span><span><i class="ip-cell free"></i>free</span><span><i class="ip-cell conf"></i>conflict</span><span><i class="ip-cell res"></i>network / broadcast</span></div>
             <table class="preview-table ip-table"><thead><tr><th scope="col">Address</th><th scope="col">Asset</th><th scope="col">Type</th></tr></thead><tbody>
             ${hostsOf(sn).flatMap(([n, l]) => l.map((a) => html`<tr class="${conflictSet.has(C.intToIp(n)) ? 'conf' : ''}"><td class="mono">${C.intToIp(n)}${conflictSet.has(C.intToIp(n)) ? html` <span class="badge tone-critical">conflict</span>` : ''}</td><td><button type="button" class="host-link" data-act="open-asset" data-id="${a.id}">${a.hostname}</button></td><td>${typeIcon(a)}</td></tr>`))}
             ${sn.outside.map((a) => html`<tr><td class="mono">${a.ip} <span class="badge tone-warning">outside</span></td><td><button type="button" class="host-link" data-act="open-asset" data-id="${a.id}">${a.hostname}</button></td><td>${typeIcon(a)}</td></tr>`)}
-            </tbody></table>` : ''}</div></div>`;
+            </tbody></table></div>` : ''}</div>`;
     };
-    setHTML($('#ip-list', el), plan.subnets.length ? html`${shown.length ? html`<div class="stack" style="gap:12px">${shown.map(card)}</div>` : html`<div class="card"><div class="empty">No subnet matches.</div></div>`}
+    setHTML($('#ip-list', el), plan.subnets.length ? html`${shown.length ? html`<div class="card ip-rows">${shown.map(card)}</div>` : html`<div class="card"><div class="empty">No subnet matches.</div></div>`}
         ${plan.unplaced.length && !q ? html`<div class="card" style="margin-top:12px"><div class="card-head"><h2 class="card-title">Not in a known subnet</h2><span class="card-sub">${plural(plan.unplaced.length, 'address', 'addresses')}</span></div>
           <div class="card-body"><p class="faint" style="margin:0 0 8px;font-size:13px">Add the subnet (e.g. "VLAN 30 / 10.1.30.0/24") to an asset's VLAN / subnet field to track it here.</p><div class="chips">${plan.unplaced.map((u) => html`<button type="button" class="chip chip-link" data-act="open-asset" data-id="${u.asset.id}">${u.ip} ${u.asset.hostname}</button>`)}</div></div></div>` : ''}`
       : html`<div class="card"><div class="empty">${icon('subnet')}<br><strong>No subnets yet.</strong><br>Subnets come from the VLAN / subnet field, e.g. <span class="mono">VLAN 10 / 10.1.1.0/24</span>. Add one to an asset to see usage and free addresses here.</div></div>`);
@@ -11295,6 +11319,28 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   $('#btn-redo').addEventListener('click', redo);
   $('#btn-user').addEventListener('click', editUser);
   $('#drawer-scrim').addEventListener('click', closeDrawer);
+  // table cells stay on one line: a cut-off cell shows its full text on hover
+  document.addEventListener('mouseover', (e) => {
+    const td = e.target instanceof Element && e.target.closest('table.grid td');
+    if (td && !td.title && td.scrollWidth > td.clientWidth + 1) td.title = td.textContent.replace(/\s+/g, ' ').trim();
+  });
+  // A click anywhere outside the details panel closes it, unless that click opened an asset (the panel then
+  // shows that one), was a drag (panning the map), or landed in a dialog, menu or toast.
+  {
+    let outside = null;
+    document.addEventListener('pointerdown', (e) => {
+      outside = null;
+      if (!S.drawerId || e.button > 0 || !(e.target instanceof Element)) return;
+      if (e.target.closest('#drawer, #drawer-scrim, #menu-pop, dialog, .toast, [role="dialog"]')) return;
+      outside = { opens: S.drawerOpens, x: e.clientX, y: e.clientY, menu: $('#menu-pop').classList.contains('open') };
+    }, true);
+    document.addEventListener('click', (e) => {
+      const o = outside; outside = null;
+      if (!o || !S.drawerId || S.drawerOpens !== o.opens || o.menu) return;
+      if (Math.hypot(e.clientX - o.x, e.clientY - o.y) > 6) return;
+      closeDrawer();
+    });
+  }
   $('#sync-pill').addEventListener('click', () => { if (S.folderLost) ACT.reconnect(); });
   $('#sync-pill').addEventListener('keydown', (e) => { if (S.folderLost && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.reconnect(); } });
   $('#file-open').addEventListener('change', (e) => openFiles(e.target.files));

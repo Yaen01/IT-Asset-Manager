@@ -3,6 +3,31 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.38.000 (2026-12-14)
+
+A density and noise pass over the whole interface: more on screen, less repeated ink.
+
+- **The details panel closes when you click outside it**: on empty map space, the page title,
+  the sidebar, anywhere else. Clicking another device or inventory row switches the panel to
+  that asset instead; clicking the same device keeps it open; dragging to pan the map, and
+  clicks inside dialogs or menus opened from the panel, leave it open.
+- **Denser layout everywhere**: a narrower sidebar and shorter top bar, tighter page, card,
+  dashboard tile, settings and details-panel spacing, and 38 px inventory rows (30 px compact).
+- **Quieter inventory**: status is a coloured dot with its label instead of a filled pill,
+  "Deployed" (the normal lifecycle) is greyed so the exceptions stand out, cells stay on one
+  line with an ellipsis and show their full text on hover, and the table fills the window.
+- **Subnets as one list**: each subnet is a single row (CIDR and VLAN, usage, next free
+  addresses, conflict flags) inside one card; the address map and list open beneath it.
+- **Shorter racks**: 22 px per rack unit on desktop (26 px on touch screens, to keep tap
+  targets usable), so a 42U rack takes about 170 px less height.
+- Smaller summary tiles on People, Licences and Subnets; shorter dashboard labels.
+
+
+- **The details panel closes when you click outside it**: on empty map space, the page title,
+  the sidebar, anywhere else. Clicking another device or inventory row switches the panel to
+  that asset instead; clicking the same device keeps it open; dragging to pan the map, and
+  clicks inside dialogs or menus opened from the panel, leave it open.
+
 ## 2.36.000 (2026-12-14)
 
 Network map layout, tested on generated fleets of 80 to 5,000 devices (with and without networks)

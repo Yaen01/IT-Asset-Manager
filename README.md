@@ -37,7 +37,8 @@ The first save asks for your name; it signs your log entries.
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
-  overview, connections and history tabs.
+  overview, connections and history tabs (a click outside it closes it;
+  clicking another asset switches to that one).
 - **Network map** – a tidy uplink tree (each device centred over what uplinks
   to it, square cables sharing one bus per switch like an org chart, busy
   switches' endpoints stacked on a spine, branches ordered so redundant
@@ -78,9 +79,9 @@ The first save asks for your name; it signs your log entries.
   Connections tab, a *Ports* column, `ports:full` / `ports:free` /
   `ports:>90` searches, a *Port capacity* report, and a warning when more
   devices are connected than it has ports.
-- **Subnets** – IP address management from the VLAN / subnet field: usage
-  per subnet, next free addresses, an address map, conflicts and addresses
-  outside their subnet; "Next free" fills the IP in the asset form.
+- **Subnets** – IP address management from the VLAN / subnet field: one row
+  per subnet with usage, next free addresses and conflicts, and an address map
+  and list that open beneath it; "Next free" fills the IP in the asset form.
 - **Network scan import** – compare an nmap XML scan, ARP table or DHCP
   lease list with the inventory: mark devices as seen, fill in missing
   IP/MAC addresses, add unknown devices and find ones that went quiet
