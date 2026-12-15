@@ -234,18 +234,21 @@ WAP-HQ-F1-01,SW-HQ-F1-01,eth0>SW-HQ-F1-01:ge-0/0/12 [copper]
 | Type | Also accepted in brackets | On the map |
 | --- | --- | --- |
 | `copper` | ethernet, cat6, utp, rj45 | the normal cable line |
-| `fiber` | fibre, optical, sfp, smf, mmf, om4, os2 | orange |
-| `dac` | twinax, direct attach, aoc | purple |
-| `wireless` | wifi, wlan, radio, ptp, mesh | blue, dotted |
-| `stack` | stacking, ha, cluster, mlag, vpc | amber, thick |
-| `vpn` | tunnel, ipsec, gre, wireguard, sd-wan | magenta, dash-dot |
-| `wan` | isp, internet, mpls, circuit, lte, 5g | green |
+| `fiber` | fibre, optical, sfp, smf, mmf, om4, os2 | soft orange |
+| `dac` | twinax, direct attach, aoc | soft purple |
+| `wireless` | wifi, wlan, radio, ptp, mesh | soft blue, dotted |
+| `stack` | stacking, ha, cluster, mlag, vpc | soft amber, a little thicker |
+| `vpn` | tunnel, ipsec, gre, wireguard, sd-wan | soft magenta, dash-dot |
+| `wan` | isp, internet, mpls, circuit, lte, 5g | soft green |
 | `serial` | console, rs232, usb | grey, dotted |
 
 Anything else in brackets is left as part of the port name. On the map, click
 any cable to set its ports and type (ports are optional: a cable with only a
 type is recorded as `uplink` on the downstream device). The type is shown on
 the cable, in the legend and on the details panel's Connections tab.
+Typed cables are tints of the normal cable colour at about the same weight, so
+they read as one set with the plain ones; a hovered cable and the selected
+device's path are drawn in the full accent colour.
 
 ### Network roles
 

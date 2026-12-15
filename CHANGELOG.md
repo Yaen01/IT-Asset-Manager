@@ -3,6 +3,18 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.51.000 (2026-12-15)
+
+- **Cables look like one set.** Typed cables (fibre, DAC, WAN, VPN, stack, wireless, serial) were
+  drawn in full-strength orange, purple, green… and heavier than the pale grey plain cables, so
+  a few glared over the rest, and a typed drop off a shared bus jumped from grey to bright colour.
+  Each type is now a soft tint of the plain cable colour at nearly the same weight (a stack link
+  stays a little thicker); additional uplinks and VM links are tinted the same way. The plain
+  cable colour is a touch stronger so every wire reads clearly, in light and dark themes. Full
+  colour is kept for what you point at: a hovered cable and the selected device's path.
+- The legend swatches now show exactly the colours the cables are drawn in (the plain *Uplink*
+  swatch was darker than the real cables). Junction dots and cable-end dots match their cable.
+
 ## 2.50.000 (2026-12-15)
 
 - **The two sides of a meshed core sit side by side.** When a network's halves share no

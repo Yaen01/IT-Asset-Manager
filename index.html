@@ -808,8 +808,9 @@
     }
     .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
     .map-legend .legend-toggle { display: none; }
-    .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--text-3); }
-    .map-legend .ln.mesh { border-top-style: dashed; border-color: var(--cat-3); }
+    .map-legend { --wire: color-mix(in srgb, var(--text-3) 40%, var(--border-strong)); }
+    .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--wire); }
+    .map-legend .ln.mesh { border-top-style: dashed; border-color: color-mix(in srgb, var(--cat-3) 55%, var(--wire)); }
     .map-legend .ln.port { border-top-style: dotted; border-color: var(--text-3); }
     .map-legend .pod-swatch.net-swatch { border-color: var(--cat-1); background: color-mix(in srgb, var(--cat-1) 10%, transparent); }
     .map-legend .pod-swatch { width: 18px; height: 12px; border: 1.5px solid var(--cat-5); border-radius: 4px; background: color-mix(in srgb, var(--cat-5) 12%, transparent); }
@@ -1627,7 +1628,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.50.000';
+  const VERSION = '2.51.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9244,6 +9245,16 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const icons = Object.create(null);
     const path2d = (name) => icons[name] || (icons[name] = new Path2D(ICONS[name] || ICONS.other));
 
+    const WIRE_MIX = 0.4; // a plain cable: between the strong border colour and the faint text colour
+    const CABLE_TINT = 0.55; // share of the type colour in a cable (the rest is the plain cable colour)
+    function mixColor(a, b, t) {
+      const rgb = (c) => { c = String(c).trim(); let m = c.match(/^#([0-9a-f]{3})$/i); if (m) return [...m[1]].map((h) => parseInt(h + h, 16));
+        m = c.match(/^#([0-9a-f]{6})$/i); if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+        m = c.match(/rgba?\(([^)]+)\)/i); if (m) return m[1].split(/[ ,\/]+/).slice(0, 3).map(Number); return null; };
+      const x = rgb(a), y = rgb(b);
+      if (!x || !y) return a;
+      return '#' + x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
+    }
     function readColors() {
       G.colors = {
         bg: cssVar('--canvas-bg'), dot: cssVar('--canvas-dot'), surface: cssVar('--surface'), surface3: cssVar('--surface-3'),
@@ -9251,6 +9262,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         accent: cssVar('--accent'), warn: cssVar('--warn'), good: cssVar('--good'), crit: cssVar('--crit'), info: cssVar('--info'),
         cat: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => cssVar('--cat-' + i))
       };
+      // Cable colours: each connection type is a tint of the plain cable colour, so typed cables read as one family
+      // with the rest instead of glaring next to them; full colour is kept for the hovered / selected path (accent)
+      G.colors.wire = mixColor(G.colors.text3, G.colors.border, WIRE_MIX); // a plain cable
+      G.colors.cable = G.colors.cat.map((c) => mixColor(c, G.colors.wire, CABLE_TINT));
+      G.colors.extra = mixColor(G.colors.cat[3], G.colors.wire, CABLE_TINT);
+      G.colors.virtual = mixColor(G.colors.cat[5], G.colors.wire, CABLE_TINT);
       G.dirty = true;
     }
     const famColor = (cat) => G.colors.cat[C.colorSlot(cat)];
@@ -10325,8 +10342,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     }
     // connection types: colour (a --cat-N slot) and dash; plain copper keeps the normal cable look
     const LINK_STYLE = {
-      copper: { c: null, w: 1.6 }, fiber: { c: 2, w: 2 }, dac: { c: 7, w: 2 }, wireless: { c: 1, w: 1.8, dash: [2, 5] },
-      stack: { c: 4, w: 3 }, vpn: { c: 8, w: 1.8, dash: [8, 4, 2, 4] }, wan: { c: 6, w: 2.2 }, serial: { c: 0, w: 1.4, dash: [2, 3] }
+      copper: { c: null, w: 1.6 }, fiber: { c: 2, w: 1.8 }, dac: { c: 7, w: 1.8 }, wireless: { c: 1, w: 1.8, dash: [2, 5] },
+      stack: { c: 4, w: 2.4 }, vpn: { c: 8, w: 1.8, dash: [8, 4, 2, 4] }, wan: { c: 6, w: 1.8 }, serial: { c: 0, w: 1.6, dash: [2, 3] }
     };
     const linkStyle = (t) => (t && LINK_STYLE[t]) || null;
     function curveGeom(l) {
@@ -10720,12 +10737,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const ownLeg = ls && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
         const typed = ls && !ownLeg;
         c.lineWidth = (hover || onPath ? 2.6 : typed ? ls.w : 1.6);
-        c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cat[ls.c] : l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : l.kind === 'iface' ? col.text3 : col.border;
+        c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cable[ls.c] : l.kind === 'extra' ? col.extra : l.kind === 'virtual' ? col.virtual : l.kind === 'iface' ? col.text3 : col.wire;
         c.setLineDash(typed && ls.dash ? ls.dash : l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
         c.stroke();
         if (ownLeg) {
           c.beginPath(); tracePoly(c, ownLeg, 10, null);
-          c.lineWidth = ls.w; c.strokeStyle = ls.c != null ? col.cat[ls.c] : col.border; c.setLineDash(ls.dash || []);
+          c.lineWidth = ls.w; c.strokeStyle = ls.c != null ? col.cable[ls.c] : col.wire; c.setLineDash(ls.dash || []);
           c.stroke();
         }
         c.setLineDash([]);
@@ -10785,7 +10802,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const dim = (G.path || G.matches) && !involved && !hover;
         const ls = linkStyle(b.type);
         const wpx = (b.links.length === 1 ? Math.max(1.6, (ls && ls.w) || 1.6) : Math.min(7, 2.5 + Math.log2(b.links.length))) * Math.max(1, 0.55 / G.view.k);
-        const stroke = hover ? col.accent : ls && ls.c != null ? col.cat[ls.c] : col.text3;
+        const stroke = hover ? col.accent : ls && ls.c != null ? col.cable[ls.c] : col.text3;
         bstyle.set(b, { hover, dim });
         c.globalAlpha = dim ? 0.15 : hover ? 1 : 0.75;
         c.beginPath(); tracePoly(c, pts, 14 * Math.max(1, 0.55 / G.view.k), null);
@@ -10836,7 +10853,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       c.globalAlpha = 1;
       // junction dots on buses and spines, and a small cap where each cable meets a device
       c.globalAlpha = G.path || G.matches ? 0.35 : 1;
-      c.fillStyle = col.border;
+      c.fillStyle = col.wire;
       for (const d of junctionDots(geoms)) { c.beginPath(); c.arc(d.x, d.y, 3.4, 0, Math.PI * 2); c.fill(); }
       const caps = new Set();
       for (const [l, g] of geoms) {
@@ -10844,7 +10861,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         for (const pt of [g.pts[0], g.pts[g.pts.length - 1]]) {
           const k = pt.x + ',' + pt.y; if (caps.has(k)) continue; caps.add(k);
           c.beginPath(); c.arc(pt.x, pt.y, 2.6, 0, Math.PI * 2);
-          c.fillStyle = l.kind === 'extra' ? col.cat[3] : l.kind === 'virtual' ? col.cat[5] : col.border; c.fill();
+          const lt = linkStyle(l.types && l.types[0]);
+          c.fillStyle = lt && lt.c != null ? col.cable[lt.c] : l.kind === 'extra' ? col.extra : l.kind === 'virtual' ? col.virtual : col.wire; c.fill();
         }
       }
       c.globalAlpha = 1;
@@ -11181,7 +11199,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lg = $('#map-legend');
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
         ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'var(--cat-' + ls.c + ')' : 'var(--text-3)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
+        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'color-mix(in srgb, var(--cat-' + ls.c + ') ' + Math.round(CABLE_TINT * 100) + '%, var(--wire))' : 'var(--wire)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
         <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
     }
 
