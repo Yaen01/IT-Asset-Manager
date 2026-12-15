@@ -3,6 +3,29 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.45.000 (2026-12-14)
+
+- **The network map reads top to bottom by role, inside every network:** routers and
+  firewalls, CN, CDN, DN, AN, physical devices, then VMs. Every device of a role shares
+  one row, wherever it is cabled (a server cabled straight to the CDN sits on the devices
+  row, not beside the DN), and separate parts of one network line up on the same rows.
+- **Each row is labelled** in a gutter on the network's left (a pill reading RTR, FW, CN,
+  CDN, DN, AN, DEV or VM, with its name underneath), with a faint dashed line where one
+  role ends and the next begins. Labels follow the devices as they move and hide when
+  zoomed far out.
+- **Roles:** routers and firewalls by type; switches by the `CN-` / `CDN-` / `DN-` /
+  `AN-` (`LCS-`) prefix, else a word in the name (CORE, SPINE; DIST, AGG, MDF; ACCESS,
+  IDF, LEAF, TOR), else by position: a switch that other switches uplink to (also by a
+  backup uplink) is core, or distribution when it hangs off another switch; one with no
+  switches below it is access.
+- **Exceptions follow the cabling.** A device cabled to one of its own kind (a firewall in
+  front of the router, daisy-chained access switches) takes the next row down. A device
+  whose uplink is a lower-class one (a router behind an access switch, a switch behind a
+  desk PC) sits directly under that uplink, with what hangs off it below.
+- A lone device with nothing below it no longer wraps onto a lower band of a very wide
+  tree: it stays on its row beside its siblings (a second spine switch used to drop to
+  the bottom of the map).
+
 ## 2.44.000 (2026-12-14)
 
 - **The CSV template has 13 example rows, and every column is filled in.** They cover

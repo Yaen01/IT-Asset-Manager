@@ -1626,7 +1626,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.44.000';
+  const VERSION = '2.45.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2071,6 +2071,42 @@
       return 2;
     }
     return getCategory(cat).tier;
+  }
+
+  // Rows of the network map, top to bottom, inside every network
+  const MAP_BANDS = [
+    { key: 'edge', code: 'RTR', label: 'Routers' },
+    { key: 'cn', code: 'CN', label: 'Core' },
+    { key: 'cdn', code: 'CDN', label: 'Core / distribution' },
+    { key: 'dn', code: 'DN', label: 'Distribution' },
+    { key: 'an', code: 'AN', label: 'Access' },
+    { key: 'device', code: 'DEV', label: 'Physical devices' },
+    { key: 'vm', code: 'VM', label: 'Virtual machines' }
+  ];
+  // Which row a device belongs on. Routers and firewalls on top; switches by the CN- / CDN- / DN- / AN- (LCS-)
+  // hostname prefix, else by a word in the name (CORE, DIST / AGG / MDF, ACCESS / IDF), else by where they
+  // sit: a switch with switches below it is core (or distribution when it hangs off another switch), one without
+  // is access. Then every other physical device, then VMs.
+  // ctx (optional): { parent, hasSwitchBelow } for switches named without a prefix or keyword; hasSwitchBelow is
+  // true when another switch uplinks to it (by its primary or an additional uplink).
+  function mapBand(asset, ctx) {
+    const cat = asset.category;
+    const def = getCategory(cat);
+    if (def.virtual) return 6;
+    if (cat === 'firewall' || cat === 'router') return 0;
+    if (cat !== 'switch') return 5;
+    const h = str(asset.hostname).trim().toUpperCase();
+    if (h.startsWith('CN-')) return 1;
+    if (h.startsWith('CDN-')) return 2;
+    if (h.startsWith('DN-')) return 3;
+    if (h.startsWith('AN-') || h.startsWith('LCS-')) return 4;
+    const words = h.split(/[^A-Z0-9]+/);
+    if (words.some((w) => /^(CORE|SPINE)$/.test(w))) return 1;
+    if (words.some((w) => /^(DIST|DISTRIBUTION|AGG|AGGREGATION|MDF)$/.test(w))) return 3;
+    if (words.some((w) => /^(ACC|ACCESS|IDF|EDGE|LEAF|TOR)$/.test(w))) return 4;
+    const c = ctx || {};
+    if (c.hasSwitchBelow) return c.parent && c.parent.category === 'switch' ? 3 : 1;
+    return 4;
   }
 
   // Site code: from the first switch up the uplink chain named like XX-SITE-..., else the location's first word
@@ -4706,7 +4742,7 @@
     getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
     LINK_TYPES, linkTypeKey, getLinkType, parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
-    indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, deriveSite, connectionsOf, linkInterfaces,
+    indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, MAP_BANDS, mapBand, deriveSite, connectionsOf, linkInterfaces,
     findUplinkCycles, findDanglingRefs, renameReferences,
     isValidIPv4, isValidIPv6, isValidIpField, ipList, normalizeMac, isValidDate, parseMoney, validateAsset,
     todayISO, daysUntil, addDays, warrantyState, computeStats, healthIssues,
@@ -9123,6 +9159,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const wrap = $('#map-wrap');
     const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 132, NODE_MAX_W = 300, GAP = 28;
     const NET_PAD = 26, NET_HEAD = 30, NET_GAP = 70, NET_GAP_Y = 96; // network frames
+    const BAND_GUT = 96; // left gutter of a network for its row labels (Routers, CN, CDN, DN, AN, devices, VMs)
     // Smallest IPv4 block holding every address given ("10.1.0.0/20"), or '' when they share less than 8 bits
     function commonCidr(ips) {
       const nums = ips.map((x) => x.split('/')[0].split('.').reduce((t, o) => t * 256 + Number(o), 0));
@@ -9223,7 +9260,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (anyNet) for (const a of list) { const p = realParent(a); if (p && C.lower(netName(a)) !== C.lower(netName(p))) netUp.set(C.lower(a.id), C.lower(p.id)); }
       const adopted = new Map(); // device linked only by a backup uplink or a port link -> the device it sits next to
       const parentOf = (a) => { const k = C.lower(a.id); if (netUp.has(k)) return null; const p = realParent(a); return p || (adopted.has(k) ? byId.get(adopted.get(k)) : null); };
-      const sortKids = (arr) => arr.sort((x, y) => C.classifyTier(x) - C.classifyTier(y) || C.naturalCompare(x.hostname, y.hostname));
+      let bandMap = null; // device -> its row (C.MAP_BANDS index), once the uplink tree is known
+      const bandKey = (a) => (bandMap ? bandMap.get(C.lower(a.id)) : C.classifyTier(a));
+      const sortKids = (arr) => arr.sort((x, y) => bandKey(x) - bandKey(y) || C.naturalCompare(x.hostname, y.hostname));
       for (const arr of kids.values()) sortKids(arr);
       // additional uplinks between visible devices (only when they are drawn)
       const partners = new Map();
@@ -9256,6 +9295,66 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
         { kids.clear(); for (const a of list) { const p = parentOf(a); if (p) { const pk = C.lower(p.id); if (!kids.has(pk)) kids.set(pk, []); kids.get(pk).push(a); } } for (const arr of kids.values()) sortKids(arr); }
       }
+      // Rows by role, the same in every network: routers / firewalls, CN, CDN, DN, AN, physical devices, VMs.
+      // A device cabled to one of its own kind (a firewall in front of a router, access switches in a daisy chain)
+      // takes an extra row inside its band; one cabled below a device of a lower band goes just under it.
+      const va = Math.max(0.6, Math.min(3, (G.w || 1600) / (G.h || 900))); // the screen's shape
+      bandMap = new Map();
+      const switchBelow = new Set(); // switches another switch uplinks to (primary or additional uplink)
+      { const index = idx(); for (const a of list) if (a.category === 'switch') { const p = realParent(a); if (p) switchBelow.add(C.lower(p.id)); for (const h of C.uplinkNames(a, index)) { const b = index.host(h); if (b) switchBelow.add(C.lower(b.id)); } } }
+      for (const a of list) {
+        const k = C.lower(a.id), ch = kids.get(k) || [];
+        bandMap.set(k, C.mapBand(a, { parent: parentOf(a), hasSwitchBelow: switchBelow.has(k) || ch.some((c) => c.category === 'switch') }));
+      }
+      for (const arr of kids.values()) sortKids(arr);
+      const netKey = (a) => (anyNet ? C.lower(netName(a)) : '');
+      const subMemo = new Map();
+      const subOf = (a) => { // extra rows inside the band (chains of the same kind)
+        const k = C.lower(a.id);
+        if (subMemo.has(k)) return subMemo.get(k);
+        subMemo.set(k, 0);
+        const p = parentOf(a);
+        const v = p && bandMap.get(C.lower(p.id)) === bandMap.get(k) ? subOf(p) + 1 : 0;
+        subMemo.set(k, v); return v;
+      };
+      const bandStart = new Map(); // network -> first row of each band
+      {
+        const depthOf = new Map();
+        for (const a of list) { const n = netKey(a); if (!depthOf.has(n)) depthOf.set(n, new Array(C.MAP_BANDS.length).fill(0)); const d = depthOf.get(n), b = bandMap.get(C.lower(a.id)); d[b] = Math.max(d[b], subOf(a) + 1); }
+        for (const [n, d] of depthOf) { const st = []; let r = 0; for (let b = 0; b < d.length; b++) { st.push(r); r += d[b]; } bandStart.set(n, st); }
+      }
+      const rowMemo = new Map();
+      const rowOf = (a) => {
+        const k = C.lower(a.id);
+        if (rowMemo.has(k)) return rowMemo.get(k);
+        rowMemo.set(k, 0);
+        const p = parentOf(a);
+        const v = Math.max(bandStart.get(netKey(a))[bandMap.get(k)] + subOf(a), p ? rowOf(p) + 1 : 0);
+        rowMemo.set(k, v); return v;
+      };
+      // Endpoints stack in columns under their switch once there are more than three; VMs always do (in a framed pod)
+      const stackCols = (n) => Math.min(n, n > 24 ? Math.max(3, Math.ceil(Math.sqrt((n * VM_GAP_Y * va) / (NODE_MIN_W + 60)))) : n > 6 ? 3 : VM_COLS);
+      const stacksOf = (a, children) => {
+        const leaves = children.filter((c) => !(kids.get(C.lower(c.id)) || []).length);
+        const phys = leaves.filter((c) => bandMap.get(C.lower(c.id)) === 5), virt = leaves.filter((c) => bandMap.get(C.lower(c.id)) === 6);
+        const out = [];
+        if (phys.length > 3) out.push({ items: phys, hostPod: false });
+        if (virt.length) out.push({ items: virt, hostPod: !C.getCategory(a.category).virtual });
+        return out;
+      };
+      // each row is as tall as the tallest stack that starts on it, so the next band always starts below
+      const rowY = new Map();
+      {
+        const extra = new Map();
+        for (const a of list) for (const st of stacksOf(a, kids.get(C.lower(a.id)) || [])) {
+          const n = netKey(a), r = rowOf(st.items[0]);
+          if (!extra.has(n)) extra.set(n, []);
+          const e = extra.get(n);
+          e[r] = Math.max(e[r] || 0, (Math.ceil(st.items.length / stackCols(st.items.length)) - 1) * VM_GAP_Y + (st.hostPod ? 22 : 0));
+        }
+        for (const n of bandStart.keys()) { const e = extra.get(n) || []; const ys = [0]; for (let r = 1; r < 400; r++) ys.push(ys[r - 1] + GAP_Y + (e[r - 1] || 0)); rowY.set(n, ys); }
+      }
+      const yOf = (a) => { const ys = rowY.get(netKey(a)), r = rowOf(a); return r < ys.length ? ys[r] : ys[ys.length - 1] + (r - ys.length + 1) * GAP_Y; };
       const roots = sortKids(list.filter((a) => !parentOf(a)));
       // a tagged device with no links still belongs in its network's frame
       const anchored = (r) => (kids.get(C.lower(r.id)) || []).length || netUp.has(C.lower(r.id)) || hasKids.has(C.lower(r.id)) || (anyNet && C.networkTag(r));
@@ -9266,7 +9365,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // Wide fan-outs wrap: when the children of one device would make a row much wider than a screen-shaped
       // map needs, they are laid out in bands one below the other; the cables to the lower bands run down a
       // lane on the left of the bands, so nothing crosses a device.
-      const va = Math.max(0.6, Math.min(3, (G.w || 1600) / (G.h || 900)));
       const WRAP_BASE = Math.max(4200, Math.sqrt(list.length * 15000 * 1.8 * va));
       let WRAP_W = Infinity; // chosen below: the width that lets the whole map fit the screen at the largest zoom
       const estMemo = new Map();
@@ -9275,59 +9373,54 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (estMemo.has(k)) return estMemo.get(k);
         estMemo.set(k, nodeW(k) + GAP);
         const ch = kids.get(k) || [];
-        const leaves = ch.filter((c) => !(kids.get(C.lower(c.id)) || []).length);
-        const stacked = leaves.length > 3 ? leaves : leaves.filter((c) => C.getCategory(c.category).virtual);
-        const cols = stackCols(stacked.length);
-        let w = stacked.length ? cols * (NODE_MIN_W + 40 + GAP) + 18 : 0;
+        const sts = stacksOf(a, ch), stacked = sts.flatMap((st) => st.items);
+        let w = sts.reduce((t, st) => t + stackCols(st.items.length) * (NODE_MIN_W + 40 + GAP) + 18, 0);
         for (const c of ch) if (!stacked.includes(c)) w += estW(c);
         const v = Math.max(nodeW(k) + GAP, w);
         estMemo.set(k, v);
         return v;
       };
       const LANE_W = 30;
-      // columns for a stack of endpoints or VMs: 2 or 3 normally; a huge stack (hundreds on one switch or host)
-      // gets enough columns to stay roughly screen-shaped instead of becoming one very tall strip
-      const stackCols = (n) => Math.min(n, n > 24 ? Math.max(3, Math.ceil(Math.sqrt((n * VM_GAP_Y * va) / (NODE_MIN_W + 60)))) : n > 6 ? 3 : VM_COLS);
-      function place(a, depth) {
+      function place(a, yShift) {
         const key = C.lower(a.id);
         if (placed.has(key)) return null;
         placed.add(key);
         const children = (kids.get(key) || []).filter((c) => !placed.has(C.lower(c.id)));
-        // Leaves stack in columns under the parent once there are more than three; VMs always do (in a framed pod)
-        const leaves = children.filter((c) => !(kids.get(C.lower(c.id)) || []).length);
-        const stack = leaves.length > 3 ? leaves : leaves.filter((c) => C.getCategory(c.category).virtual);
-        const others = children.filter((c) => !stack.includes(c));
-        const y = depth * GAP_Y;
+        const stacks = stacksOf(a, children);
+        const stacked = new Set(stacks.flatMap((st) => st.items));
+        const others = children.filter((c) => !stacked.has(c));
+        const y = yOf(a) + yShift;
         const spans = [];
         const first = order.length;
         const before = new Map(rowRight); // what was already placed on each row before this branch
         const bands = [];
-        { let cur = [], w = 0; for (const c of others) { const cw = estW(c); if (cur.length && w + cw > WRAP_W) { bands.push(cur); cur = []; w = 0; } cur.push(c); w += cw; } if (cur.length) bands.push(cur); }
+        // (a lone device with nothing below it never wraps: it stays on its row beside its siblings)
+        { let cur = [], w = 0; for (const c of others) { const cw = estW(c); if (cur.length && w + cw > WRAP_W && (kids.get(C.lower(c.id)) || []).length) { bands.push(cur); cur = []; w = 0; } cur.push(c); w += cw; } if (cur.length) bands.push(cur); }
         let laneX = null, bandLeft = cursor;
         if (bands.length > 1) { laneX = cursor + 8; cursor += LANE_W; bandLeft = cursor; }
         bands.forEach((band, bi) => {
-          let d = depth + 1;
-          if (bi > 0) {
+          let d = yShift;
+          if (bi > 0) { // a wrapped band starts below everything placed so far, keeping its own rows
             let maxY = -Infinity; for (const k of order.slice(first)) maxY = Math.max(maxY, pos.get(k).y);
-            d = (maxY + NODE_H + 64) / GAP_Y; cursor = bandLeft;
+            d = maxY + NODE_H + 64 - Math.min(...band.map(yOf)); cursor = bandLeft;
           }
           for (const c of band) {
             const sp = place(c, d); if (!sp) continue; spans.push(sp);
             if (bi > 0) pos.get(C.lower(c.id)).lane = laneX;
           }
         });
-        if (stack.length) {
+        for (const { items: stack, hostPod } of stacks) {
           const cols = stackCols(stack.length);
-          const hostPod = !C.getCategory(a.category).virtual && stack.every((v) => C.getCategory(v.category).virtual);
           // columns are left-aligned so a column's spine line meets every box at the same edge
           const colW = Array.from({ length: cols }, (_, c) => Math.max(...stack.filter((_, i) => i % cols === c).map((v) => nodeW(C.lower(v.id)))));
           let colLeft = cursor + (hostPod ? 0 : 18);
           const lefts = [];
           for (let c = 0; c < cols; c++) { lefts.push(colLeft); colLeft += colW[c] + GAP; }
+          const sy = yOf(stack[0]) + yShift;
           stack.forEach((c, i) => {
             const k = C.lower(c.id);
             placed.add(k);
-            setPos(k, { x: lefts[i % cols] + nodeW(k) / 2, y: y + GAP_Y * 0.9 + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true, spine: !hostPod });
+            setPos(k, { x: lefts[i % cols] + nodeW(k) / 2, y: sy + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, ny: sy, pod: true, spine: !hostPod, stackRow: Math.floor(i / cols) });
           });
           if (hostPod) pods.push({ host: key, vms: stack.map((v) => C.lower(v.id)) });
           cursor = colLeft + (hostPod ? 6 : 0);
@@ -9337,7 +9430,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         let left, right;
         if (spans.length) { left = Math.min(...spans.map((q) => q[0])); right = Math.max(...spans.map((q) => q[1])); } else { left = right = cursor + w / 2; cursor += w + GAP; }
         const x = (left + right) / 2;
-        setPos(key, { x, y });
+        setPos(key, { x, y, ny: y });
         // a parent wider than its children (or a wide stack) must not run into what is already on its rows: shift the branch
         const mine = order.slice(first);
         const rows = new Map();
@@ -9386,6 +9479,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           for (const k of b.keys) keyBlock.set(k, b);
           let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
           for (const k of b.keys) { const q = pos.get(k); x0 = Math.min(x0, q.x - nw(k) / 2 - (q.pod ? 14 : 0)); x1 = Math.max(x1, q.x + nw(k) / 2 + (q.pod ? 14 : 0)); y0 = Math.min(y0, q.y - NODE_H / 2); y1 = Math.max(y1, q.y + NODE_H / 2); }
+          y0 = Math.min(y0, -NODE_H / 2); // every block of a network starts at its first row, so the rows line up
           Object.assign(b, { x0, x1, y0, y1 });
         }
         const byName = new Map();
@@ -9419,6 +9513,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           g.blocks.sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.root, y.root));
           g.kids.sort((x, y) => C.naturalCompare(x.name, y.name));
           Object.assign(g, netInfo(g));
+          g.gut = new Set(g.keys.map((k) => bandMap.get(k))).size > 1 ? BAND_GUT : 0; // a gutter for the row labels
         }
         const tops = groups.filter((g) => !g.up).sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.name, y.name));
         // sizes for a given row width: a network's parts wrap into rows inside its frame, and a network with the
@@ -9426,7 +9521,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const measure = (rw) => {
           const unit = (g) => {
             g.lay = shelf(g.blocks.map((b) => ({ w: b.x1 - b.x0, h: b.y1 - b.y0 })), rw, GAP * 3, GAP_Y * 0.6);
-            g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
+            g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2 + g.gut; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
             for (const c of g.kids) unit(c);
             g.kidLay = shelf(g.kids.map((c) => ({ w: c.uw, h: c.uh })), Math.max(rw, g.w), NET_GAP, NET_GAP_Y);
             g.uw = Math.max(g.w, g.kidLay.w); g.uh = g.h + (g.kids.length ? NET_GAP_Y + g.kidLay.h : 0);
@@ -9445,10 +9540,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const top = measure(best.rw);
         const put = (g, left, top) => {
           const fx = left + (g.uw - g.w) / 2;
-          const bx0 = fx + NET_PAD + (g.inner - g.lay.w) / 2;
+          const bx0 = fx + NET_PAD + g.gut + (g.inner - g.lay.w) / 2;
           g.blocks.forEach((b, i) => {
             const dx = bx0 + g.lay.at[i].x - b.x0, dy = top + NET_HEAD + NET_PAD + g.lay.at[i].y - b.y0;
-            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; if (q.lane != null) q.lane += dx; }
+            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; q.ny += dy; if (q.lane != null) q.lane += dx; }
           });
           const kx = left + (g.uw - g.kidLay.w) / 2;
           g.kids.forEach((c, i) => put(c, kx + g.kidLay.at[i].x, top + g.h + NET_GAP_Y + g.kidLay.at[i].y));
@@ -9491,7 +9586,27 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       G.hostPods = pods;
       // networks: framed only when there is more than one
-      G.nets = anyNet ? groups.map((g) => ({ head: g.blocks[0].root, keys: g.keys, label: g.label, sub: g.sub, minW: g.minW })) : [];
+      G.nets = anyNet ? groups.map((g) => ({ head: g.blocks[0].root, keys: g.keys, label: g.label, sub: g.sub, minW: g.minW, gut: g.gut })) : [];
+      // Row labels: one per row of each network (each band's first row; every row of routers and firewalls,
+      // which names what is on it). Placed from the nodes when drawn, so they follow the nodes as they move.
+      G.bandGuides = groups.filter((g) => g.gut).map((g) => {
+        const rows = new Map();
+        for (const k of g.keys) {
+          const q = pos.get(k), a = byId.get(k), b = bandMap.get(k);
+          if (!q || q.stackRow > 0 || rowOf(a) !== bandStart.get(netKey(a))[b] + subOf(a) || (b && subOf(a))) continue;
+          const ry = Math.round(q.ny);
+          if (!rows.has(ry)) rows.set(ry, { band: b, keys: [], cats: new Set() });
+          const r = rows.get(ry);
+          if (b < r.band) { r.band = b; r.keys = []; r.cats = new Set(); }
+          if (b === r.band) { r.keys.push(k); r.cats.add(a.category); }
+        }
+        return { gut: g.gut, keys: g.keys, rows: Array.from(rows.values()).map((r) => {
+          const bd = C.MAP_BANDS[r.band];
+          const edge = r.band === 0 && !r.cats.has('router');
+          return { band: r.band, code: edge ? 'FW' : bd.code, label: edge ? 'Firewalls' : r.band === 0 && r.cats.has('firewall') ? 'Routers & firewalls' : bd.label,
+            keys: r.keys, off: r.keys.map((k) => pos.get(k).y - pos.get(k).ny) };
+        }) };
+      });
       if (!G.nets.length) G.netOf = new Map();
       // centre the drawing on x = 0
       let maxY = 0;
@@ -9537,6 +9652,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const pos = new Map();
       G.zones = [];
       G.hostPods = [];
+      G.bandGuides = [];
       let x0 = 0, y0 = 0, rowH = 0;
       const MAX_W = 2400;
       for (const site of order) {
@@ -9678,6 +9794,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         y0 = Math.min(y0, n.ty - NODE_H / 2); y1 = Math.max(y1, n.ty + NODE_H / 2);
       }
       if (!onlyKeys) for (const z of G.zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
+      if (!onlyKeys && S.doc.layoutMode !== 'location') for (const g of G.bandGuides || []) { const q = bandGuideGeom(g, true); if (q) x0 = Math.min(x0, q.x); }
       if (!onlyKeys && S.doc.layoutMode !== 'location') for (const net of G.nets || []) { const f = netFrame(net, true); if (f) { x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); } }
       // hypervisor frames (from target positions, so this is right while nodes are still animating)
       for (const hp of G.hostPods || []) {
@@ -9747,7 +9864,27 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (x0 === Infinity) return null;
       const mw = (net.minW || 0) - NET_PAD * 2;
       if (x1 - x0 < mw) { const c2 = (x0 + x1) / 2; x0 = c2 - mw / 2; x1 = c2 + mw / 2; }
+      x0 -= net.gut || 0;
       return { x: x0 - NET_PAD, y: y0 - NET_PAD - NET_HEAD, w: x1 - x0 + NET_PAD * 2, h: y1 - y0 + NET_PAD * 2 + NET_HEAD + 14 };
+    }
+    // Where a network's row labels go: the gutter left of its devices, one label per row (current or target positions)
+    function bandGuideGeom(g, target) {
+      let x0 = Infinity, x1 = -Infinity;
+      for (const k of g.keys) {
+        const n = G.nodes.get(k); if (!n || n.pinned) continue;
+        const pad = G.podOf && G.podOf.has(k) ? 12 : 0, x = target ? n.tx : n.x;
+        x0 = Math.min(x0, x - n.w / 2 - pad); x1 = Math.max(x1, x + n.w / 2 + pad);
+      }
+      if (x0 === Infinity) return null;
+      const rows = [];
+      for (const r of g.rows) {
+        const i = r.keys.findIndex((k) => { const n = G.nodes.get(k); return n && !n.pinned; });
+        if (i < 0) continue;
+        const n = G.nodes.get(r.keys[i]);
+        rows.push({ r, y: (target ? n.ty : n.y) - r.off[i] });
+      }
+      rows.sort((a, b) => a.y - b.y);
+      return { x: x0 - g.gut, x1, rows };
     }
     function podFrame(hp) {
       const ms = podMembers(hp);
@@ -10394,6 +10531,34 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const tw = c.measureText(title).width;
         c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(sub, f.x + 30 + tw, f.y + 18);
         c.globalAlpha = 1;
+      }
+      // row labels: a pill per row in the network's left gutter (RTR / CN / CDN / DN / AN / DEV / VM with its name
+      // below), and a faint dashed line where one band ends and the next begins
+      if (S.doc.layoutMode !== 'location') for (const g of G.bandGuides || []) {
+        const q = bandGuideGeom(g); if (!q) continue;
+        const dim = g.keys.every(dimmed);
+        const gapMid = (GAP_Y - NODE_H) / 2;
+        c.save();
+        c.globalAlpha = dim ? 0.3 : 1;
+        q.rows.forEach(({ r, y }, i) => {
+          if (i > 0 && q.rows[i - 1].r.band !== r.band) {
+            const ly = y - NODE_H / 2 - gapMid;
+            c.beginPath(); c.moveTo(q.x + 8, ly); c.lineTo(q.x1, ly);
+            c.setLineDash([3, 7]); c.strokeStyle = col.text3; c.globalAlpha = (dim ? 0.3 : 1) * 0.35; c.lineWidth = 1 / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
+            c.globalAlpha = dim ? 0.3 : 1;
+          }
+          if (G.view.k < 0.3) return; // unreadable that far out
+          const pw = g.gut - 22, px = q.x + 4, ph = 24, py = y - 19;
+          roundRect(c, px, py, pw, ph, 12);
+          c.fillStyle = col.accent; c.globalAlpha = (dim ? 0.3 : 1) * 0.1; c.fill();
+          c.globalAlpha = (dim ? 0.3 : 1) * 0.45; c.strokeStyle = col.accent; c.lineWidth = 1; c.stroke();
+          c.globalAlpha = dim ? 0.3 : 1;
+          c.textAlign = 'center';
+          c.font = '700 11.5px ' + cssVar('--mono'); c.fillStyle = col.accent; c.fillText(r.code, px + pw / 2, py + 16);
+          c.font = '10.5px ' + font; c.fillStyle = col.text3; c.fillText(fitText(c, r.label, g.gut - 10), px + pw / 2, py + ph + 13);
+          c.textAlign = 'left';
+        });
+        c.restore();
       }
       // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
       for (const hp of G.hostPods || []) {

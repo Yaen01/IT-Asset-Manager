@@ -39,7 +39,19 @@ The first save asks for your name; it signs your log entries.
   delete, saved and suggested views (Views button), and a details panel with
   overview, connections and history tabs (a click outside it closes it;
   clicking another asset switches to that one).
-- **Network map** – a tidy uplink tree (each device centred over what uplinks
+- **Network map** – **rows by role inside every network, top to bottom:
+  routers and firewalls, core (CN), core / distribution (CDN), distribution
+  (DN), access (AN), physical devices, VMs**, each row labelled in the
+  network's left margin (RTR, CN, CDN, DN, AN, DEV, VM) with a faint line
+  between roles. Switches take their role from the hostname prefix (`CN-`,
+  `CDN-`, `DN-`, `AN-` / `LCS-`), else a word in the name (CORE / SPINE,
+  DIST / AGG / MDF, ACCESS / IDF / LEAF / TOR), else where they sit (a switch
+  other switches uplink to is core, or distribution under another switch;
+  one without is access). A device cabled to one of its own kind (a firewall
+  in front of the router, daisy-chained access switches) takes the next row
+  down, and one whose uplink is a lower-class device (a router behind an
+  access switch) sits directly under that uplink, with what hangs off it
+  below. Within the rows it is a tidy uplink tree (each device centred over what uplinks
   to it, square cables sharing one bus per switch like an org chart, busy
   switches' endpoints stacked on a spine, branches ordered so redundant
   uplinks stay short; every connection drawn, redundant uplinks on their
