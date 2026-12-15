@@ -3,6 +3,13 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.46.000 (2026-12-14)
+
+- **No tier labels on the map.** The role rows from 2.45 stay (routers and firewalls, CN,
+  CDN, DN, AN, physical devices, VMs, top to bottom in every network), but the labels in
+  the left margin and the dashed lines between roles are gone, and so is the margin they
+  needed: the map is as compact as before.
+
 ## 2.45.000 (2026-12-14)
 
 - **The network map reads top to bottom by role, inside every network:** routers and

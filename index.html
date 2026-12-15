@@ -1626,7 +1626,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.45.000';
+  const VERSION = '2.46.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9159,7 +9159,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const wrap = $('#map-wrap');
     const NODE_H = 60, GAP_Y = 128, VM_GAP_Y = 74, VM_COLS = 2, NODE_MIN_W = 132, NODE_MAX_W = 300, GAP = 28;
     const NET_PAD = 26, NET_HEAD = 30, NET_GAP = 70, NET_GAP_Y = 96; // network frames
-    const BAND_GUT = 96; // left gutter of a network for its row labels (Routers, CN, CDN, DN, AN, devices, VMs)
     // Smallest IPv4 block holding every address given ("10.1.0.0/20"), or '' when they share less than 8 bits
     function commonCidr(ips) {
       const nums = ips.map((x) => x.split('/')[0].split('.').reduce((t, o) => t * 256 + Number(o), 0));
@@ -9420,7 +9419,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           stack.forEach((c, i) => {
             const k = C.lower(c.id);
             placed.add(k);
-            setPos(k, { x: lefts[i % cols] + nodeW(k) / 2, y: sy + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, ny: sy, pod: true, spine: !hostPod, stackRow: Math.floor(i / cols) });
+            setPos(k, { x: lefts[i % cols] + nodeW(k) / 2, y: sy + (hostPod ? 22 : 0) + Math.floor(i / cols) * VM_GAP_Y, pod: true, spine: !hostPod });
           });
           if (hostPod) pods.push({ host: key, vms: stack.map((v) => C.lower(v.id)) });
           cursor = colLeft + (hostPod ? 6 : 0);
@@ -9430,7 +9429,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         let left, right;
         if (spans.length) { left = Math.min(...spans.map((q) => q[0])); right = Math.max(...spans.map((q) => q[1])); } else { left = right = cursor + w / 2; cursor += w + GAP; }
         const x = (left + right) / 2;
-        setPos(key, { x, y, ny: y });
+        setPos(key, { x, y });
         // a parent wider than its children (or a wide stack) must not run into what is already on its rows: shift the branch
         const mine = order.slice(first);
         const rows = new Map();
@@ -9513,7 +9512,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           g.blocks.sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.root, y.root));
           g.kids.sort((x, y) => C.naturalCompare(x.name, y.name));
           Object.assign(g, netInfo(g));
-          g.gut = new Set(g.keys.map((k) => bandMap.get(k))).size > 1 ? BAND_GUT : 0; // a gutter for the row labels
         }
         const tops = groups.filter((g) => !g.up).sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.name, y.name));
         // sizes for a given row width: a network's parts wrap into rows inside its frame, and a network with the
@@ -9521,7 +9519,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const measure = (rw) => {
           const unit = (g) => {
             g.lay = shelf(g.blocks.map((b) => ({ w: b.x1 - b.x0, h: b.y1 - b.y0 })), rw, GAP * 3, GAP_Y * 0.6);
-            g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2 + g.gut; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
+            g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
             for (const c of g.kids) unit(c);
             g.kidLay = shelf(g.kids.map((c) => ({ w: c.uw, h: c.uh })), Math.max(rw, g.w), NET_GAP, NET_GAP_Y);
             g.uw = Math.max(g.w, g.kidLay.w); g.uh = g.h + (g.kids.length ? NET_GAP_Y + g.kidLay.h : 0);
@@ -9540,10 +9538,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const top = measure(best.rw);
         const put = (g, left, top) => {
           const fx = left + (g.uw - g.w) / 2;
-          const bx0 = fx + NET_PAD + g.gut + (g.inner - g.lay.w) / 2;
+          const bx0 = fx + NET_PAD + (g.inner - g.lay.w) / 2;
           g.blocks.forEach((b, i) => {
             const dx = bx0 + g.lay.at[i].x - b.x0, dy = top + NET_HEAD + NET_PAD + g.lay.at[i].y - b.y0;
-            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; q.ny += dy; if (q.lane != null) q.lane += dx; }
+            for (const k of b.keys) { const q = pos.get(k); q.x += dx; q.y += dy; if (q.lane != null) q.lane += dx; }
           });
           const kx = left + (g.uw - g.kidLay.w) / 2;
           g.kids.forEach((c, i) => put(c, kx + g.kidLay.at[i].x, top + g.h + NET_GAP_Y + g.kidLay.at[i].y));
@@ -9586,27 +9584,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       G.hostPods = pods;
       // networks: framed only when there is more than one
-      G.nets = anyNet ? groups.map((g) => ({ head: g.blocks[0].root, keys: g.keys, label: g.label, sub: g.sub, minW: g.minW, gut: g.gut })) : [];
-      // Row labels: one per row of each network (each band's first row; every row of routers and firewalls,
-      // which names what is on it). Placed from the nodes when drawn, so they follow the nodes as they move.
-      G.bandGuides = groups.filter((g) => g.gut).map((g) => {
-        const rows = new Map();
-        for (const k of g.keys) {
-          const q = pos.get(k), a = byId.get(k), b = bandMap.get(k);
-          if (!q || q.stackRow > 0 || rowOf(a) !== bandStart.get(netKey(a))[b] + subOf(a) || (b && subOf(a))) continue;
-          const ry = Math.round(q.ny);
-          if (!rows.has(ry)) rows.set(ry, { band: b, keys: [], cats: new Set() });
-          const r = rows.get(ry);
-          if (b < r.band) { r.band = b; r.keys = []; r.cats = new Set(); }
-          if (b === r.band) { r.keys.push(k); r.cats.add(a.category); }
-        }
-        return { gut: g.gut, keys: g.keys, rows: Array.from(rows.values()).map((r) => {
-          const bd = C.MAP_BANDS[r.band];
-          const edge = r.band === 0 && !r.cats.has('router');
-          return { band: r.band, code: edge ? 'FW' : bd.code, label: edge ? 'Firewalls' : r.band === 0 && r.cats.has('firewall') ? 'Routers & firewalls' : bd.label,
-            keys: r.keys, off: r.keys.map((k) => pos.get(k).y - pos.get(k).ny) };
-        }) };
-      });
+      G.nets = anyNet ? groups.map((g) => ({ head: g.blocks[0].root, keys: g.keys, label: g.label, sub: g.sub, minW: g.minW })) : [];
       if (!G.nets.length) G.netOf = new Map();
       // centre the drawing on x = 0
       let maxY = 0;
@@ -9652,7 +9630,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const pos = new Map();
       G.zones = [];
       G.hostPods = [];
-      G.bandGuides = [];
       let x0 = 0, y0 = 0, rowH = 0;
       const MAX_W = 2400;
       for (const site of order) {
@@ -9794,7 +9771,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         y0 = Math.min(y0, n.ty - NODE_H / 2); y1 = Math.max(y1, n.ty + NODE_H / 2);
       }
       if (!onlyKeys) for (const z of G.zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
-      if (!onlyKeys && S.doc.layoutMode !== 'location') for (const g of G.bandGuides || []) { const q = bandGuideGeom(g, true); if (q) x0 = Math.min(x0, q.x); }
       if (!onlyKeys && S.doc.layoutMode !== 'location') for (const net of G.nets || []) { const f = netFrame(net, true); if (f) { x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); } }
       // hypervisor frames (from target positions, so this is right while nodes are still animating)
       for (const hp of G.hostPods || []) {
@@ -9864,27 +9840,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (x0 === Infinity) return null;
       const mw = (net.minW || 0) - NET_PAD * 2;
       if (x1 - x0 < mw) { const c2 = (x0 + x1) / 2; x0 = c2 - mw / 2; x1 = c2 + mw / 2; }
-      x0 -= net.gut || 0;
       return { x: x0 - NET_PAD, y: y0 - NET_PAD - NET_HEAD, w: x1 - x0 + NET_PAD * 2, h: y1 - y0 + NET_PAD * 2 + NET_HEAD + 14 };
-    }
-    // Where a network's row labels go: the gutter left of its devices, one label per row (current or target positions)
-    function bandGuideGeom(g, target) {
-      let x0 = Infinity, x1 = -Infinity;
-      for (const k of g.keys) {
-        const n = G.nodes.get(k); if (!n || n.pinned) continue;
-        const pad = G.podOf && G.podOf.has(k) ? 12 : 0, x = target ? n.tx : n.x;
-        x0 = Math.min(x0, x - n.w / 2 - pad); x1 = Math.max(x1, x + n.w / 2 + pad);
-      }
-      if (x0 === Infinity) return null;
-      const rows = [];
-      for (const r of g.rows) {
-        const i = r.keys.findIndex((k) => { const n = G.nodes.get(k); return n && !n.pinned; });
-        if (i < 0) continue;
-        const n = G.nodes.get(r.keys[i]);
-        rows.push({ r, y: (target ? n.ty : n.y) - r.off[i] });
-      }
-      rows.sort((a, b) => a.y - b.y);
-      return { x: x0 - g.gut, x1, rows };
     }
     function podFrame(hp) {
       const ms = podMembers(hp);
@@ -10531,34 +10487,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const tw = c.measureText(title).width;
         c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(sub, f.x + 30 + tw, f.y + 18);
         c.globalAlpha = 1;
-      }
-      // row labels: a pill per row in the network's left gutter (RTR / CN / CDN / DN / AN / DEV / VM with its name
-      // below), and a faint dashed line where one band ends and the next begins
-      if (S.doc.layoutMode !== 'location') for (const g of G.bandGuides || []) {
-        const q = bandGuideGeom(g); if (!q) continue;
-        const dim = g.keys.every(dimmed);
-        const gapMid = (GAP_Y - NODE_H) / 2;
-        c.save();
-        c.globalAlpha = dim ? 0.3 : 1;
-        q.rows.forEach(({ r, y }, i) => {
-          if (i > 0 && q.rows[i - 1].r.band !== r.band) {
-            const ly = y - NODE_H / 2 - gapMid;
-            c.beginPath(); c.moveTo(q.x + 8, ly); c.lineTo(q.x1, ly);
-            c.setLineDash([3, 7]); c.strokeStyle = col.text3; c.globalAlpha = (dim ? 0.3 : 1) * 0.35; c.lineWidth = 1 / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
-            c.globalAlpha = dim ? 0.3 : 1;
-          }
-          if (G.view.k < 0.3) return; // unreadable that far out
-          const pw = g.gut - 22, px = q.x + 4, ph = 24, py = y - 19;
-          roundRect(c, px, py, pw, ph, 12);
-          c.fillStyle = col.accent; c.globalAlpha = (dim ? 0.3 : 1) * 0.1; c.fill();
-          c.globalAlpha = (dim ? 0.3 : 1) * 0.45; c.strokeStyle = col.accent; c.lineWidth = 1; c.stroke();
-          c.globalAlpha = dim ? 0.3 : 1;
-          c.textAlign = 'center';
-          c.font = '700 11.5px ' + cssVar('--mono'); c.fillStyle = col.accent; c.fillText(r.code, px + pw / 2, py + 16);
-          c.font = '10.5px ' + font; c.fillStyle = col.text3; c.fillText(fitText(c, r.label, g.gut - 10), px + pw / 2, py + ph + 13);
-          c.textAlign = 'left';
-        });
-        c.restore();
       }
       // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
       for (const hp of G.hostPods || []) {

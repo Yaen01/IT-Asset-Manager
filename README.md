@@ -41,9 +41,7 @@ The first save asks for your name; it signs your log entries.
   clicking another asset switches to that one).
 - **Network map** – **rows by role inside every network, top to bottom:
   routers and firewalls, core (CN), core / distribution (CDN), distribution
-  (DN), access (AN), physical devices, VMs**, each row labelled in the
-  network's left margin (RTR, CN, CDN, DN, AN, DEV, VM) with a faint line
-  between roles. Switches take their role from the hostname prefix (`CN-`,
+  (DN), access (AN), physical devices, VMs**. Switches take their role from the hostname prefix (`CN-`,
   `CDN-`, `DN-`, `AN-` / `LCS-`), else a word in the name (CORE / SPINE,
   DIST / AGG / MDF, ACCESS / IDF / LEAF / TOR), else where they sit (a switch
   other switches uplink to is core, or distribution under another switch;
