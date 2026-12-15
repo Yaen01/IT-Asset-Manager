@@ -797,26 +797,49 @@
 
     /* ---------- Map ---------- */
     .map-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
+    .map-toolbar .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--border); }
+    .map-toolbar .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+    .map-toolbar .seg button svg { width: 15px; height: 15px; }
+    .map-toolbar .seg button:hover { color: var(--text); }
+    .map-toolbar .seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(16, 24, 40, .12), 0 0 0 1px var(--border); }
+    .map-toolbar .tb-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
     .map-toolbar .search-box { width: 240px; }
     .map-wrap { position: relative; flex: 1; min-height: 0; background: var(--canvas-bg); overflow: hidden; }
     .map-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
     .map-wrap canvas.grabbing { cursor: grabbing; }
     .map-wrap canvas.pointer { cursor: pointer; }
     .map-legend {
-      position: absolute; left: 12px; bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); max-width: calc(100% - 76px); box-shadow: var(--shadow);
+      position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px 6px 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0;
+      font-size: 12px; color: var(--text-2); max-width: calc(100% - 80px); box-shadow: var(--shadow);
     }
     .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
-    .map-legend .legend-toggle { display: none; }
+    .map-legend .lg-sec { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 12px; border-left: 1px solid var(--border); }
+    .map-legend .legend-toggle + .lg-sec { border-left: 0; padding-left: 4px; }
+    .map-legend .lg-h { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+    .map-legend .legend-toggle { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--text-2); font: inherit; font-weight: 650; font-size: 12px; padding: 4px 6px; border-radius: 7px; cursor: pointer; }
+    .map-legend .legend-toggle:hover { background: var(--hover); color: var(--text); }
+    .map-legend .legend-toggle svg { width: 14px; height: 14px; }
+    .map-legend.shut { padding-right: 6px; }
+    .map-legend.shut .lg-sec { display: none; }
     .map-legend { --wire: color-mix(in srgb, var(--text-3) 40%, var(--border-strong)); }
     .map-legend .ln { width: 22px; height: 0; border-top: 2px solid var(--wire); }
     .map-legend .ln.mesh { border-top-style: dashed; border-color: color-mix(in srgb, var(--cat-3) 55%, var(--wire)); }
     .map-legend .ln.port { border-top-style: dotted; border-color: var(--text-3); }
     .map-legend .pod-swatch.net-swatch { border-color: var(--cat-1); background: color-mix(in srgb, var(--cat-1) 10%, transparent); }
+    .map-legend .site-swatch { border-color: var(--border-strong) !important; background: var(--surface-3) !important; border-radius: 5px; }
+    .map-legend .role-swatch { font-size: 9.5px; font-weight: 700; color: var(--text); border: 1px solid var(--cat-1); background: color-mix(in srgb, var(--cat-1) 12%, var(--surface)); border-radius: 8px; padding: 0 5px; line-height: 14px; }
     .map-legend .pod-swatch { width: 18px; height: 12px; border: 1.5px solid var(--cat-5); border-radius: 4px; background: color-mix(in srgb, var(--cat-5) 12%, transparent); }
-    .map-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
-    .map-zoom .btn { background: var(--surface); box-shadow: var(--shadow); }
-    .map-hint { position: absolute; right: 12px; top: 12px; font-size: 12px; color: var(--text-3); background: var(--surface); border: 1px solid var(--border); padding: 5px 10px; border-radius: 8px; }
+    .map-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 3px; }
+    .map-zoom .zb { display: grid; place-items: center; width: 34px; height: 32px; border: 0; background: none; color: var(--text-2); border-radius: 8px; cursor: pointer; font: inherit; }
+    .map-zoom .zb:hover { background: var(--hover); color: var(--text); }
+    .map-zoom .zb svg { width: 17px; height: 17px; }
+    .map-zoom .zl { height: 24px; font-size: 10.5px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .map-zoom .zsep { height: 1px; background: var(--border); margin: 3px 4px; }
+    .map-wrap canvas.map-mini { position: absolute; inset: auto; right: 12px; bottom: 156px; width: 200px; height: 130px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); cursor: crosshair; touch-action: none; }
+    .map-hint { position: absolute; right: 12px; top: 12px; font-size: 12px; color: var(--text-3); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; transition: opacity .4s; }
+    .map-hint.faded { opacity: 0; pointer-events: none; }
+    @media (max-width: 700px), (max-height: 520px) { .map-wrap canvas.map-mini { display: none; } }
     .map-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); pointer-events: none; }
     .view.map-fullscreen { position: fixed; inset: 0; z-index: 150; background: var(--bg); }
 
@@ -1058,9 +1081,9 @@
       .map-toolbar .grow { display: none; }
       .map-toolbar .btn .btn-text { display: none; }
       .map-legend { padding: 4px; gap: 6px 12px; }
-      .map-legend > span { display: none; }
+      .map-legend .lg-sec { display: none; }
       .map-legend.open { padding: 8px 12px; max-height: 50%; overflow: auto; }
-      .map-legend.open > span { display: inline-flex; }
+      .map-legend.open .lg-sec { display: inline-flex; border-left: 0; padding: 0 4px; }
       .map-legend .legend-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); font-weight: 650; font-size: 12.5px; padding: 6px 8px; cursor: pointer; }
       .map-legend.open .legend-toggle { flex-basis: 100%; padding: 0 0 4px; }
     }
@@ -1167,10 +1190,13 @@
             <div class="map-empty" id="map-empty" hidden></div>
             <div class="map-hint" id="map-hint">Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type</div>
             <div class="map-legend" id="map-legend"></div>
-            <div class="map-zoom">
-              <button type="button" class="btn icon" id="map-zoom-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="i" data-icon="plus"></svg></button>
-              <button type="button" class="btn icon" id="map-zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg class="i" data-icon="minus"></svg></button>
-              <button type="button" class="btn icon" id="map-fit" title="Fit to screen (F)" aria-label="Fit to screen"><svg class="i" data-icon="maximize"></svg></button>
+            <canvas class="map-mini" id="map-mini" hidden aria-hidden="true" title="Overview: click or drag to move the view"></canvas>
+            <div class="map-zoom" role="group" aria-label="Zoom">
+              <button type="button" class="zb" id="map-zoom-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="i" data-icon="plus"></svg></button>
+              <button type="button" class="zb zl" id="map-zoom-level" title="Zoom to 100%" aria-label="Zoom to 100%">100%</button>
+              <button type="button" class="zb" id="map-zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg class="i" data-icon="minus"></svg></button>
+              <span class="zsep"></span>
+              <button type="button" class="zb" id="map-fit" title="Fit to screen (F)" aria-label="Fit to screen"><svg class="i" data-icon="maximize"></svg></button>
             </div>
           </div>
         </section>
@@ -1628,7 +1654,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.51.000';
+  const VERSION = '2.52.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -4872,6 +4898,8 @@
     bookmark: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     calendar: 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
     rack: 'M5 2h14v20H5zM8 6h8M8 10h8M8 14h8M8 18h8',
+    building: 'M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3',
+    pin: 'M12 17v5M9 3h6l-1 6 3 3H7l3-3z',
     zap: 'M13 2L4 14h7l-1 8 9-12h-7z',
     subnet: 'M3 4h18v6H3zM3 14h8v6H3zM13 14h8v6h-8zM7 7h.01M7 17h.01M17 17h.01',
     tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
@@ -9265,6 +9293,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // Cable colours: each connection type is a tint of the plain cable colour, so typed cables read as one family
       // with the rest instead of glaring next to them; full colour is kept for the hovered / selected path (accent)
       G.colors.wire = mixColor(G.colors.text3, G.colors.border, WIRE_MIX); // a plain cable
+      const lum = ((m) => (m ? (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255 : 1))((mixColor(G.colors.bg, G.colors.bg, 1).match(/[0-9a-f]{2}/gi) || []).map((h) => parseInt(h, 16)));
+      G.colors.dark = lum < 0.45;
+      G.colors.shadow = G.colors.dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(16, 24, 40, 0.13)';
+      G.colors.cardBorder = mixColor(G.colors.border, G.colors.surface, G.colors.dark ? 0.9 : 0.75);
       G.colors.cable = G.colors.cat.map((c) => mixColor(c, G.colors.wire, CABLE_TINT));
       G.colors.extra = mixColor(G.colors.cat[3], G.colors.wire, CABLE_TINT);
       G.colors.virtual = mixColor(G.colors.cat[5], G.colors.wire, CABLE_TINT);
@@ -9362,6 +9394,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const k = C.lower(a.id), ch = kids.get(k) || [];
         bandMap.set(k, C.mapBand(a, { parent: parentOf(a), hasSwitchBelow: switchBelow.has(k) || ch.some((c) => c.category === 'switch') }));
       }
+      if (G.bandOf) for (const [k, b] of bandMap) G.bandOf.set(k, b); // for the role tab on each card
       // The core layers (CN, CDN, DN) are meshed: which of a device's links is its "primary" uplink is often
       // arbitrary, so it never pulls a device below its row. A CN / CDN / DN hangs under its primary uplink when that
       // is a higher layer; else under a higher device it lists as an additional uplink; else beside a peer of its own
@@ -9746,6 +9779,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       return { through, nets: (G.nets || []).map((x) => x.label), routed: Array.from(g2.values()).filter((g) => g.routed).length, crossings: n, hops: hopCount, junctions: junctionDots(g2).length, curves: G.links.filter((l) => !inPod(l) && !quiet(l) && linkGeom(l).type !== 'p').length, hidden: G.links.filter(quiet).length };
     }
 
+    // By site: each site is laid out like the uplink tree (rows by role, network frames, VM groups), on its own,
+    // inside a site frame; the sites are then packed into rows. A device whose uplink is in another site starts a
+    // tree of its own in its site. Cables are drawn only for the device you click (see quiet()).
+    const SITE_PAD = 34, SITE_HEAD = 46, SITE_GAP = 90, SITE_CHIP_K = 0.8; // below that zoom a site's name is a fixed-size chip
     function layoutSites(list) {
       const index = idx();
       const groups = new Map();
@@ -9754,23 +9791,48 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (!groups.has(s)) groups.set(s, []);
         groups.get(s).push(a);
       }
-      const order = Array.from(groups.keys()).sort((x, y) => (x === '—') - (y === '—') || C.naturalCompare(x, y));
-      const pos = new Map();
-      G.zones = [];
-      G.hostPods = [];
-      let x0 = 0, y0 = 0, rowH = 0;
-      const MAX_W = 2400;
+      // upstream sites first: the site holding the top of the uplink chain (the edge, the core) leads
+      const depthMemo = new Map();
+      const depth = (a) => { const k = C.lower(a.id); if (depthMemo.has(k)) return depthMemo.get(k); depthMemo.set(k, 0); const p = index.get(a.parentId); const d = p && p !== a ? depth(p) + 1 : 0; depthMemo.set(k, d); return d; };
+      const rank = new Map(); for (const [st, m] of groups) rank.set(st, Math.min(...m.map(depth)));
+      const order = Array.from(groups.keys()).sort((x, y) => (x === '—') - (y === '—') || rank.get(x) - rank.get(y) || C.naturalCompare(x, y));
+      const parts = [];
       for (const site of order) {
-        const members = groups.get(site).sort((a, b) => C.classifyTier(a) - C.classifyTier(b) || C.naturalCompare(C.str(a.location), C.str(b.location)) || C.naturalCompare(a.hostname, b.hostname));
-        const cols = Math.max(2, Math.ceil(Math.sqrt(members.length * 1.6)));
-        const rows = Math.ceil(members.length / cols);
-        const w = cols * GAP_X + 20, h = rows * (NODE_H + 34) + 44;
-        if (x0 > 0 && x0 + w > MAX_W) { x0 = 0; y0 += rowH + 40; rowH = 0; }
-        members.forEach((a, i) => pos.set(C.lower(a.id), { x: x0 + 10 + GAP_X / 2 + (i % cols) * GAP_X, y: y0 + 44 + NODE_H / 2 + Math.floor(i / cols) * (NODE_H + 34) }));
-        G.zones.push({ label: site === '—' ? 'No site' : 'Site ' + site, sub: plural(members.length, 'asset'), x: x0, y: y0, w, h });
-        x0 += w + 40;
-        rowH = Math.max(rowH, h);
+        const members = groups.get(site);
+        const p = layoutHierarchy(members);
+        const nets = G.nets || [], netOf = G.netOf || new Map(), blockOf = G.blockOf || new Map(), pods = G.hostPods || [], zones = G.zones || [];
+        // the site's extent: devices, VM groups, network frames and its "Not connected" zone
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [k, q] of p) { const hw = nodeW(k) / 2 + (q.pod ? 14 : 0); x0 = Math.min(x0, q.x - hw); x1 = Math.max(x1, q.x + hw); y0 = Math.min(y0, q.y - NODE_H / 2 - (q.pod ? 30 : 0)); y1 = Math.max(y1, q.y + NODE_H / 2 + (q.pod ? 14 : 0) + 18); }
+        if (nets.length) { x0 -= NET_PAD; x1 += NET_PAD; y0 -= NET_PAD + NET_HEAD; y1 += NET_PAD + 14; }
+        for (const z of zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
+        if (!Number.isFinite(x0)) continue;
+        parts.push({ site, n: members.length, p, nets, netOf, blockOf, pods, zones, x0, y0, w: x1 - x0 + SITE_PAD * 2, h: y1 - y0 + SITE_PAD + SITE_HEAD });
       }
+      // pack the sites into rows about as wide as a screen-shaped map needs (a site wider than that has a row of its own)
+      const va = Math.max(0.6, Math.min(3, (G.w || 1600) / (G.h || 900)));
+      const area = parts.reduce((t, q) => t + (q.w + SITE_GAP) * (q.h + SITE_GAP), 0);
+      const rowW = Math.max(...parts.map((q) => q.w), Math.sqrt(area * va));
+      let x = 0, y = 0, rh = 0;
+      const pos = new Map();
+      const zones = [], nets = [], netOf = new Map(), blockOf = new Map(), pods = [];
+      let blockBase = 0;
+      for (const q of parts) {
+        if (x > 0 && x + q.w > rowW) { x = 0; y += rh + SITE_GAP; rh = 0; }
+        const dx = x + SITE_PAD - q.x0, dy = y + SITE_HEAD - q.y0;
+        for (const [k, v] of q.p) { const o = Object.assign({}, v, { x: v.x + dx, y: v.y + dy }); if (v.lane != null) o.lane = v.lane + dx; pos.set(k, o); }
+        zones.push({ site: true, label: q.site === '—' ? 'No site' : q.site, sub: plural(q.n, 'asset'), x, y, w: q.w, h: q.h });
+        for (const z of q.zones) zones.push(Object.assign({}, z, { x: z.x + dx, y: z.y + dy }));
+        const nb = nets.length;
+        nets.push(...q.nets);
+        for (const [k, i] of q.netOf) netOf.set(k, i + nb);
+        let mb = 0; for (const [k, i] of q.blockOf) { blockOf.set(k, i + blockBase); mb = Math.max(mb, i + 1); }
+        blockBase += mb;
+        pods.push(...q.pods);
+        x += q.w + SITE_GAP; rh = Math.max(rh, q.h);
+      }
+      G.zones = zones; G.nets = nets; G.netOf = netOf; G.blockOf = blockOf; G.hostPods = pods;
+      G.siteOf = new Map(); parts.forEach((q, i) => { for (const k of q.p.keys()) G.siteOf.set(k, i); });
       return pos;
     }
 
@@ -9783,6 +9845,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const tb = performance.now();
       const widths = measureNodes(list);
       const tl = performance.now();
+      G.siteOf = null; G.bandOf = new Map();
       const pos = mode === 'location' ? layoutSites(list) : layoutHierarchy(list);
       G.buildMs = { measure: Math.round(tl - tb), layout: Math.round(performance.now() - tl) };
       const old = G.nodes;
@@ -9903,7 +9966,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         y0 = Math.min(y0, n.ty - NODE_H / 2); y1 = Math.max(y1, n.ty + NODE_H / 2);
       }
       if (!onlyKeys) for (const z of G.zones) { x0 = Math.min(x0, z.x); y0 = Math.min(y0, z.y); x1 = Math.max(x1, z.x + z.w); y1 = Math.max(y1, z.y + z.h); }
-      if (!onlyKeys && S.doc.layoutMode !== 'location') for (const net of G.nets || []) { const f = netFrame(net, true); if (f) { x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); } }
+      if (!onlyKeys) for (const net of G.nets || []) { const f = netFrame(net, true); if (f) { x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); } }
       // hypervisor frames (from target positions, so this is right while nodes are still animating)
       for (const hp of G.hostPods || []) {
         if (onlyKeys && !hp.vms.some((k) => onlyKeys.has(k))) continue;
@@ -9999,7 +10062,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // (a cable that is the only tie between two trees of one network, such as the halves under two core switches,
     // is always drawn: without it the two sides look unconnected)
     const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !l.bridge && !picked(l);
-    const quiet = (l) => quietExtra(l) || (!!l.bundle && !picked(l));
+    const siteQuiet = (l) => S.doc.layoutMode === 'location' && !prefs.mapSiteCables && !picked(l);
+    const quiet = (l) => quietExtra(l) || siteQuiet(l) || (!!l.bundle && !picked(l));
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
     // VM frames, so a cable never runs through a device. Routes are cached until a device moves.
@@ -10030,8 +10094,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     G.cableEnds = (ha, hb) => { const l = G.links.find((x) => (G.nodes.get(x.a).asset.hostname === ha && G.nodes.get(x.b).asset.hostname === hb) || (G.nodes.get(x.a).asset.hostname === hb && G.nodes.get(x.b).asset.hostname === ha)); if (!l) return null; const e = cableEnds(l); const flip = G.nodes.get(l.a).asset.hostname !== ha; return { [ha]: (flip ? e.b : e.a).map((x) => x.name), [hb]: (flip ? e.a : e.b).map((x) => x.name) }; };
     const NO_ROUTES = new Map();
     let hopCache = { key: null, hops: new Map() };
+    // a cable between two networks, or between two sites (By site layout): always routed through the gaps
+    const crosses = (l) => !!((G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)) || (G.siteOf && G.siteOf.get(l.a) !== G.siteOf.get(l.b)));
     function routes() {
-      if (S.doc.layoutMode === 'location') return routeCache.map;
       // Routing is the costly part of a frame: while the layout animates the cables keep their plain tree shapes,
       // and while a device is dragged the other cables keep their last route. They are routed once things stop.
       if (G.drag && G.drag.node) return routeCache.map;
@@ -10041,7 +10106,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // bundled cables are never routed: shown one by one (on selection) they keep their simple tree shape, so
       // selecting a device does not re-route the whole map
       // (the cables of the clicked device are routed though, so none of them is drawn through a device)
-      const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && (!l.bundle || picked(l)));
+      const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && !siteQuiet(l) && (!l.bundle || picked(l)));
       let key = drawn.length + '|';
       for (const l of drawn) key += l.sig + ':' + l.kind + ';';
       for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
@@ -10064,7 +10129,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const want = [], fixed = [];
       for (const l of drawn) {
         const t = treeGeom(l);
-        const cross = G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b);
+        const cross = crosses(l);
         if (!t || cross || throughNodes(t.pts, [l.a, l.b])) want.push(l); else fixed.push([l, t]);
       }
       if (!want.length) return map;
@@ -10334,10 +10399,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       return best;
     }
     function linkGeom(l) {
-      if (S.doc.layoutMode !== 'location') {
-        const r = routes().get(l);
-        if (r && !(G.drag && G.drag.node && (G.drag.node.key === l.a || G.drag.node.key === l.b))) return r;
-      }
+      const r = routes().get(l);
+      if (r && !(G.drag && G.drag.node && (G.drag.node.key === l.a || G.drag.node.key === l.b))) return r;
       return treeGeom(l) || curveGeom(l);
     }
     // connection types: colour (a --cat-N slot) and dash; plain copper keeps the normal cable look
@@ -10356,7 +10419,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // the plain tree shapes: parent bus, stacked spine, or null when the cable is not one of those
     function treeGeom(l) {
       const A = G.nodes.get(l.a), B = G.nodes.get(l.b);
-      if (S.doc.layoutMode !== 'location') {
+      {
         if (l.kind === 'primary' || l.kind === 'virtual') {
           const top = A.y <= B.y ? A : B, bot = top === A ? B : A;
           const y1 = top.y + NODE_H / 2, y2 = bot.y - NODE_H / 2;
@@ -10375,17 +10438,6 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             const busY = Math.min(y1 + BUS, (y1 + y2) / 2);
             const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: bot.x, y: busY }, { x: bot.x, y: y2 }];
             return { type: 'p', pts, hit: [pts[2], pts[3]], top: top === A ? 'a' : 'b' };
-          }
-        }
-        if (l.kind === 'extra' && S.doc.layoutMode === 'location') {
-          // B is the asset that has the additional uplink, A the device it goes to
-          const up = A.y < B.y ? A : B, dn = up === A ? B : A;
-          const y1 = up.y + NODE_H / 2, y2 = dn.y - NODE_H / 2;
-          if (y2 - y1 >= 40 && y2 - y1 <= GAP_Y * 1.25 && !dn.pod) {
-            const lane = l.lane || 0;
-            const ux = up.x + (dn.x >= up.x ? OFF + lane * 6 : -OFF - lane * 6), dx = dn.x + (up.x >= dn.x ? OFF + lane * 6 : -OFF - lane * 6), laneY = y2 - LANE + 4 - lane * 7;
-            const pts = [{ x: ux, y: y1 }, { x: ux, y: laneY }, { x: dx, y: laneY }, { x: dx, y: y2 }];
-            return { type: 'p', pts, hit: null, top: up === A ? 'a' : 'b' };
           }
         }
       }
@@ -10625,39 +10677,60 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const font = getComputedStyle(document.body).fontFamily;
       const mono = cssVar('--mono');
       // zones
+      const px1 = 1 / G.view.k; // one screen pixel
       for (const z of G.zones) {
-        roundRect(c, z.x, z.y, z.w, z.h, 14);
-        c.fillStyle = col.surface; c.globalAlpha = 0.55; c.fill(); c.globalAlpha = 1;
-        c.strokeStyle = col.border; c.lineWidth = 1 / G.view.k; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
+        if (z.site) {
+          // a site: a raised panel with a header band (building icon, name, asset count)
+          roundRect(c, z.x, z.y, z.w, z.h, 22);
+          c.fillStyle = col.surface; c.globalAlpha = col.dark ? 0.35 : 0.7; c.fill(); c.globalAlpha = 1;
+          c.strokeStyle = col.cardBorder; c.lineWidth = Math.max(1.2, px1); c.stroke();
+          c.save(); roundRect(c, z.x, z.y, z.w, z.h, 22); c.clip();
+          c.fillStyle = col.text3; c.globalAlpha = col.dark ? 0.08 : 0.06; c.fillRect(z.x, z.y, z.w, SITE_HEAD - 6); c.globalAlpha = 1;
+          c.restore();
+          if (G.view.k >= SITE_CHIP_K) {
+            roundRect(c, z.x + 16, z.y + 9, 24, 24, 7); c.fillStyle = col.accent; c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1;
+            c.save(); c.translate(z.x + 19, z.y + 12); c.scale(18 / 24, 18 / 24); c.strokeStyle = col.accent; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('building')); c.restore();
+            c.fillStyle = col.text; c.font = '650 15px ' + font; c.fillText(fitText(c, z.label, z.w - 160), z.x + 50, z.y + 27);
+            const lw = c.measureText(fitText(c, z.label, z.w - 160)).width;
+            c.fillStyle = col.text3; c.font = '12.5px ' + font; c.fillText(z.sub || '', z.x + 50 + lw + 10, z.y + 27);
+          }
+          continue;
+        }
+        roundRect(c, z.x, z.y, z.w, z.h, 16);
+        c.fillStyle = col.surface; c.globalAlpha = 0.5; c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = col.border; c.lineWidth = px1; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
         c.fillStyle = col.text2; c.font = '600 13px ' + font; c.fillText(z.label, z.x + 14, z.y + 22);
         const labelW = c.measureText(z.label).width; // measured in the label's own font, before switching
         if (z.sub) { c.fillStyle = col.text3; c.font = '12px ' + font; c.fillText(z.sub, z.x + 14 + labelW + 10, z.y + 22); }
       }
       const dimmed = (k) => (G.path && !G.path.nodes.has(k)) || (G.matches && !G.matches.has(k));
       // networks (the Network field): drawn like the hypervisor groups, a tinted frame titled "HQ · 10.1.0.0/16 · 15 devices"
-      if (S.doc.layoutMode !== 'location') for (const net of G.nets || []) {
+      for (const net of G.nets || []) {
         const f = netFrame(net); if (!f) continue;
         const none = net.label === 'No network tag';
         const tint = none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
         const hot = net.keys.includes(G.selected) || net.keys.some((k) => G.hoverNode && G.hoverNode.key === k);
         const dim = net.keys.every(dimmed);
-        c.globalAlpha = dim ? 0.3 : 1;
-        roundRect(c, f.x, f.y, f.w, f.h, 14);
-        c.fillStyle = col.surface; c.globalAlpha = (dim ? 0.3 : 1) * 0.6; c.fill();
-        c.fillStyle = tint; c.globalAlpha = (dim ? 0.3 : 1) * (none ? 0.03 : hot ? 0.11 : 0.07); c.fill();
-        c.globalAlpha = dim ? 0.3 : 1;
+        const a0 = dim ? 0.3 : 1;
+        roundRect(c, f.x, f.y, f.w, f.h, 18);
+        c.fillStyle = col.surface; c.globalAlpha = a0 * (col.dark ? 0.35 : 0.65); c.fill();
+        c.fillStyle = tint; c.globalAlpha = a0 * (none ? 0.025 : hot ? 0.09 : 0.05); c.fill();
+        c.globalAlpha = a0 * (hot ? 1 : 0.55);
         if (none) c.setLineDash([6, 5]);
-        c.strokeStyle = hot ? col.accent : tint; c.lineWidth = (hot ? 2 : 1.4) / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
+        c.strokeStyle = hot ? col.accent : tint; c.lineWidth = (hot ? 2 : 1.3) / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
+        c.globalAlpha = a0;
         // zoomed out, the name chip drawn on top replaces the title (too small to read, it only smudged the corner)
-        if (S.doc.layoutMode !== 'location' && G.view.k < 0.55) { c.globalAlpha = 1; continue; }
-        c.save(); c.translate(f.x + 10, f.y + 7); c.scale(14 / 24, 14 / 24);
-        c.strokeStyle = tint; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('map')); c.restore();
-        c.font = '12px ' + font; const sub = net.sub ? ' · ' + net.sub : ''; const sw = c.measureText(sub).width;
-        c.font = '600 12px ' + font;
-        const title = fitText(c, none ? 'No network' : net.label, Math.max(40, f.w - 40 - sw));
-        c.fillStyle = col.text; c.fillText(title, f.x + 30, f.y + 18);
-        const tw = c.measureText(title).width;
-        c.font = '12px ' + font; c.fillStyle = col.text2; c.fillText(sub, f.x + 30 + tw, f.y + 18);
+        if (G.view.k < 0.55) { c.globalAlpha = 1; continue; }
+        // header chip: a dot in the network colour, its name, then its address range and size
+        c.font = '12px ' + font; const sub = net.sub || ''; const sw = sub ? c.measureText(sub).width + 10 : 0;
+        c.font = '650 12.5px ' + font;
+        const title = fitText(c, none ? 'No network' : net.label, Math.max(40, f.w - 60 - sw));
+        const tw = c.measureText(title).width, cw = Math.min(f.w - 24, tw + sw + 34);
+        roundRect(c, f.x + 12, f.y + 9, cw, 24, 12);
+        c.fillStyle = col.surface; c.fill(); c.strokeStyle = tint; c.globalAlpha = a0 * 0.6; c.lineWidth = 1.1; c.stroke(); c.globalAlpha = a0;
+        c.beginPath(); c.arc(f.x + 25, f.y + 21, 4, 0, Math.PI * 2); c.fillStyle = tint; c.fill();
+        c.fillStyle = col.text; c.fillText(title, f.x + 35, f.y + 25.5);
+        if (sub && 35 + tw + sw < f.w - 20) { c.font = '12px ' + font; c.fillStyle = col.text3; c.fillText(sub, f.x + 35 + tw + 8, f.y + 25.5); }
         c.globalAlpha = 1;
       }
       // hypervisor groups: a tinted frame around the guests, titled with the host, and one trunk from the host into it
@@ -10674,11 +10747,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const hx = host.x, hy = host.y + NODE_H / 2 + 17, px = Math.max(f.x + 28, Math.min(f.x + f.w - 28, hx)), py = f.y;
         const my = (hy + py) / 2;
         c.beginPath(); c.moveTo(hx, hy); c.bezierCurveTo(hx, my, px, my, px, py);
-        c.strokeStyle = onPath ? col.accent : vc; c.lineWidth = onPath || hot ? 2.8 : 2.2; c.stroke();
+        c.strokeStyle = onPath ? col.accent : col.virtual; c.lineWidth = onPath || hot ? 2.6 : 1.8; c.stroke();
         // frame
-        roundRect(c, f.x, f.y, f.w, f.h, 14);
-        c.fillStyle = vc; c.globalAlpha = (dim ? 0.15 : 1) * (hot ? 0.11 : 0.07); c.fill(); c.globalAlpha = dim ? 0.15 : 1;
-        c.strokeStyle = onPath || hot ? col.accent : vc; c.lineWidth = hot ? 2 : 1.4; c.stroke();
+        roundRect(c, f.x, f.y, f.w, f.h, 16);
+        c.fillStyle = vc; c.globalAlpha = (dim ? 0.15 : 1) * (hot ? 0.1 : 0.06); c.fill(); c.globalAlpha = (dim ? 0.15 : 1) * (onPath || hot ? 1 : 0.6);
+        c.strokeStyle = onPath || hot ? col.accent : vc; c.lineWidth = hot ? 2 : 1.3; c.stroke(); c.globalAlpha = dim ? 0.15 : 1;
         c.beginPath(); c.arc(px, py, 3.6, 0, Math.PI * 2); c.fillStyle = onPath ? col.accent : vc; c.fill();
         // title: "Hosted on HV-HQ-01 · 4 VMs"
         c.save(); c.translate(f.x + 10, f.y + 7); c.scale(14 / 24, 14 / 24);
@@ -10703,8 +10776,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const geoms = new Map();
       // while devices move, cables that need routing (between networks, redundant, port links, ones that would cross a
       // device) are left out rather than drawn as curves that snap to their routes when the movement stops
-      const needsRoute = (l) => { const t = treeGeom(l); return !t || (G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)); };
-      for (const l of drawOrder) if (!inPod(l) && !quiet(l) && !(G.moving && S.doc.layoutMode !== 'location' && needsRoute(l))) geoms.set(l, linkGeom(l));
+      const needsRoute = (l) => !treeGeom(l) || crosses(l);
+      for (const l of drawOrder) if (!inPod(l) && !quiet(l) && !(G.moving && needsRoute(l))) geoms.set(l, linkGeom(l));
       // the part of the map on screen (with a margin): what is outside is not drawn
       const k = G.view.k, vx0 = -G.view.x / k - 200, vy0 = -G.view.y / k - 200, vx1 = (G.w - G.view.x) / k + 200, vy1 = (G.h - G.view.y) / k + 200;
       const onScreen = (x0, y0, x1, y1) => x1 >= vx0 && x0 <= vx1 && y1 >= vy0 && y0 <= vy1;
@@ -10733,6 +10806,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l));
         else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
         const ls = linkStyle(l.types && l.types[0]);
+        if (hover || onPath) { c.save(); c.strokeStyle = col.accent; c.globalAlpha = col.dark ? 0.22 : 0.12; c.lineWidth = 7; c.lineJoin = 'round'; c.setLineDash([]); c.stroke(); c.restore(); } // a soft glow under the traced path
         // a tree cable shares its trunk and bus with its siblings: only its own drop shows its type
         const ownLeg = ls && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
         const typed = ls && !ownLeg;
@@ -10870,121 +10944,145 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const changed = changedSet();
       const podHost = new Map((G.hostPods || []).map((hp) => [hp.host, hp]));
       const hiddenOf = new Map();
-      for (const l of G.links) if (quietExtra(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
+      if (S.doc.layoutMode !== 'location') for (const l of G.links) if (quietExtra(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
       const far = k < 0.3; // zoomed far out: the text would be unreadable, draw the boxes only
+      const shadows = !far && G.nodes.size <= 900;
       for (const n of G.nodes.values()) {
         const a = n.asset, W = n.w, x = n.x - W / 2, y = n.y - NODE_H / 2;
         if (!onScreen(x - 20, y - 20, x + W + 20, y + NODE_H + 20)) continue;
         if (far) {
           const sel = n.key === G.selected, match = G.matches && G.matches.has(n.key);
           c.globalAlpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
-          c.beginPath(); c.rect(x, y, W, NODE_H); c.fillStyle = col.surface; c.fill();
-          c.lineWidth = (sel || match ? 3 : 1.2) / k; c.strokeStyle = sel || match ? col.accent : isExternal(a) ? col.text3 : col.border; c.stroke();
-          c.fillStyle = famColor(a.category); c.fillRect(x + 10, y + 10, 40, 40);
-          c.fillStyle = statusColor(a.status); c.fillRect(x + W - 22, y + 6, 14, 14);
+          roundRect(c, x, y, W, NODE_H, 12); c.fillStyle = col.surface; c.fill();
+          c.lineWidth = (sel || match ? 3 : 1.2) / k; c.strokeStyle = sel || match ? col.accent : isExternal(a) ? col.text3 : col.cardBorder; c.stroke();
+          c.fillStyle = famColor(a.category); c.fillRect(x + 12, y + 12, 36, 36);
+          c.fillStyle = statusColor(a.status); c.fillRect(x + W - 22, y + NODE_H / 2 - 7, 14, 14);
           continue;
         }
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
         const alpha = dimmed(n.key) ? 0.22 : C.isActive(a) ? 1 : 0.6;
         const ext = isExternal(a);
-        const fam = famColor(a.category); // family colour always; ownership is shown by outline, hatching and the lock chip
+        const fam = famColor(a.category); // family colour always; ownership is shown by the dashed outline and the owner tab
+        const R = 12;
         c.globalAlpha = alpha;
-        if (sel) { roundRect(c, x - 4, y - 4, W + 8, NODE_H + 8, 14); c.strokeStyle = col.accent; c.globalAlpha = alpha * 0.35; c.lineWidth = 3; c.stroke(); c.globalAlpha = alpha; }
-        roundRect(c, x, y, W, NODE_H, 11);
-        c.fillStyle = col.surface; c.fill();
-        if (ext) {
-          // Someone else's asset: diagonal hatching + dashed outline + owner chip with a lock
-          c.save(); roundRect(c, x, y, W, NODE_H, 11); c.clip();
-          c.strokeStyle = col.text3; c.globalAlpha = alpha * 0.16; c.lineWidth = 1.2; c.beginPath();
-          for (let hx = x - NODE_H; hx < x + W; hx += 9) { c.moveTo(hx, y + NODE_H); c.lineTo(hx + NODE_H, y); }
-          c.stroke(); c.restore(); c.globalAlpha = alpha;
-          roundRect(c, x + 56, y + 8, W - 64, NODE_H - 16, 6); c.fillStyle = col.surface; c.globalAlpha = alpha * 0.85; c.fill(); c.globalAlpha = alpha;
+        // selection: a soft accent halo around the card
+        if (sel) { roundRect(c, x - 5, y - 5, W + 10, NODE_H + 10, R + 5); c.strokeStyle = col.accent; c.globalAlpha = alpha * 0.22; c.lineWidth = 5; c.stroke(); c.globalAlpha = alpha; }
+        // the card, lifted off the canvas by a soft shadow (left out on very large maps: it is the costly part)
+        roundRect(c, x, y, W, NODE_H, R);
+        c.fillStyle = col.surface;
+        if (shadows && alpha === 1) {
+          c.save(); c.shadowColor = col.shadow; c.shadowBlur = (hov || sel ? 18 : 9) * k * G.dpr; c.shadowOffsetY = (hov || sel ? 5 : 2) * k * G.dpr;
+          c.fill(); c.restore();
+        } else c.fill();
+        // family accent along the left edge
+        c.save(); roundRect(c, x, y, W, NODE_H, R); c.clip();
+        c.fillStyle = fam; c.fillRect(x, y, 4, NODE_H);
+        if (ext) { // someone else's asset: light hatching behind the text
+          c.strokeStyle = col.text3; c.globalAlpha = alpha * 0.08; c.lineWidth = 1; c.beginPath();
+          for (let hx = x - NODE_H; hx < x + W; hx += 8) { c.moveTo(hx, y + NODE_H); c.lineTo(hx + NODE_H, y); }
+          c.stroke(); c.globalAlpha = alpha;
         }
-        roundRect(c, x, y, W, NODE_H, 11);
-        c.lineWidth = sel ? 2.2 : ext ? 1.6 : 1.2;
-        c.strokeStyle = sel || match ? col.accent : ext ? col.text3 : hov ? col.text3 : col.border;
-        if (ext && !sel) c.setLineDash([6, 4]);
+        c.restore();
+        roundRect(c, x, y, W, NODE_H, R);
+        c.lineWidth = sel ? 2 : match ? 2 : 1;
+        c.strokeStyle = sel || match ? col.accent : hov ? col.text3 : ext ? col.text3 : col.cardBorder;
+        if (ext && !sel) c.setLineDash([5, 4]);
         c.stroke();
         c.setLineDash([]);
         // icon tile, tinted with the device family colour
-        roundRect(c, x + 10, y + 10, 40, 40, 9);
-        c.fillStyle = fam; c.globalAlpha = alpha * 0.14; c.fill(); c.globalAlpha = alpha;
+        roundRect(c, x + 12, y + 12, 36, 36, 10);
+        c.fillStyle = fam; c.globalAlpha = alpha * 0.13; c.fill(); c.globalAlpha = alpha;
         c.save();
-        c.translate(x + 18, y + 18); // 24px glyph centred in the 40px tile at (x+10, y+10)
+        c.translate(x + 18, y + 18); // 24px glyph centred in the 36px tile
         c.strokeStyle = fam; c.lineWidth = 1.9; c.lineCap = 'round'; c.lineJoin = 'round';
         c.stroke(path2d(typeIconName(a.category)));
         c.restore();
-        // hostname, IP, type: always in full (the node is sized to fit them)
-        const tx = x + 60, tw = W - 60 - 22;
+        // hostname, IP, type: always in full (the card is sized to fit them)
+        const tx = x + 58, tw = W - 58 - 24;
         c.fillStyle = col.text; c.font = '600 13px ' + mono;
-        c.fillText(fitText(c, a.hostname, tw), tx, y + 22);
+        c.fillText(fitText(c, a.hostname, tw), tx, y + 23);
         c.fillStyle = col.text2; c.font = '12px ' + mono;
-        c.fillText(fitText(c, ipLine(a), tw), tx, y + 38);
+        c.fillText(fitText(c, ipLine(a), tw), tx, y + 39);
         c.fillStyle = col.text3; c.font = '11px ' + font;
         c.fillText(fitText(c, typeLine(a), tw), tx, y + 52);
-        // status dot (status is also spelled out on the type line unless online)
-        c.beginPath(); c.arc(x + W - 12, y + 12, 4.4, 0, Math.PI * 2);
-        c.fillStyle = statusColor(a.status); c.fill();
-        c.lineWidth = 2; c.strokeStyle = col.surface; c.stroke();
-        if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 12, y + NODE_H - 12, 3.2, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
+        // status: a dot on the right edge, with a halo when it needs attention
+        const sc = statusColor(a.status), sx = x + W - 13, sy = n.y;
+        if (a.status && a.status !== 'online') { c.beginPath(); c.arc(sx, sy, 8, 0, Math.PI * 2); c.fillStyle = sc; c.globalAlpha = alpha * 0.18; c.fill(); c.globalAlpha = alpha; }
+        c.beginPath(); c.arc(sx, sy, 4.2, 0, Math.PI * 2); c.fillStyle = sc; c.fill();
+        if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 13, y + NODE_H - 12, 3, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
+        // tabs on the card's edges: owner (top left), network role (top right), extra links (bottom right), pinned (bottom left)
+        const tab = (label, tx0, ty0, opts) => {
+          c.font = '700 10px ' + font;
+          const iw = opts.icon ? 13 : 0, tw0 = Math.min(opts.max || 200, c.measureText(label).width), bw = tw0 + 14 + iw;
+          const bx = opts.right ? tx0 - bw : tx0;
+          roundRect(c, bx, ty0, bw, 16, 8);
+          c.fillStyle = col.surface; c.fill();
+          if (opts.tint) { c.fillStyle = opts.tint; c.globalAlpha = alpha * 0.14; c.fill(); c.globalAlpha = alpha; }
+          c.strokeStyle = opts.border; c.lineWidth = 1.1; if (opts.dash) c.setLineDash(opts.dash); c.stroke(); c.setLineDash([]);
+          if (opts.icon) { c.save(); c.translate(bx + 6, ty0 + 3); c.scale(10 / 24, 10 / 24); c.strokeStyle = opts.color; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d(opts.icon)); c.restore(); }
+          c.fillStyle = opts.color; c.textBaseline = 'middle'; c.fillText(fitText(c, label, tw0 + 1), bx + 7 + iw, ty0 + 8.5); c.textBaseline = 'alphabetic';
+          return bw;
+        };
+        if (ext) tab(a.owner.trim(), x + 12, y - 8, { icon: 'lock', border: col.text3, color: col.text2, max: Math.max(40, W - 80) });
+        const band = G.bandOf && G.bandOf.get(n.key);
+        if (band >= 1 && band <= 4 && C.getCategory(a.category).family === 'network' || (band === 0 && a.role)) tab(C.MAP_BANDS[band].code, x + W - 12, y - 8, { right: true, tint: fam, border: fam, color: mixColor(fam, col.text, 0.6) });
         const hosted = podHost.get(n.key);
         if (hosted) {
           const txt = plural(hosted.vms.length, 'VM'); c.font = '700 10.5px ' + font;
           const bw = c.measureText(txt).width + 26, bx = n.x - bw / 2, by = y + NODE_H - 1;
           roundRect(c, bx, by, bw, 18, 9); c.fillStyle = col.surface; c.fill();
-          c.strokeStyle = col.cat[5]; c.lineWidth = 1.4; c.stroke();
+          c.strokeStyle = col.virtual; c.lineWidth = 1.3; c.stroke();
           c.save(); c.translate(bx + 6, by + 3.5); c.scale(11 / 24, 11 / 24); c.strokeStyle = col.cat[5]; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('layers')); c.restore();
           c.fillStyle = col.text; c.textBaseline = 'middle'; c.fillText(txt, bx + 20, by + 9.5); c.textBaseline = 'alphabetic';
         }
         const hiddenLinks = hiddenOf.get(n.key) || 0;
-        if (hiddenLinks) {
-          const txt = '+' + hiddenLinks + (hiddenLinks === 1 ? ' link' : ' links'); c.font = '700 10px ' + font;
-          const bw = c.measureText(txt).width + 12, bx = x + W - bw - 22, by = y - 9;
-          roundRect(c, bx, by, bw, 17, 8.5); c.fillStyle = col.surface; c.fill();
-          c.setLineDash([3, 2]); c.strokeStyle = col.cat[3]; c.lineWidth = 1.3; c.stroke(); c.setLineDash([]);
-          c.fillStyle = col.text2; c.textBaseline = 'middle'; c.fillText(txt, bx + 6, by + 9); c.textBaseline = 'alphabetic';
-        }
-        if (n.pinned) { c.fillStyle = col.text3; c.font = '600 9px ' + font; c.textAlign = 'right'; c.fillText('PIN', x + W - 8, y + 33); c.textAlign = 'left'; }
-        if (ext) {
-          c.font = '700 10.5px ' + font;
-          const label = fitText(c, a.owner.trim(), 200), cw = c.measureText(label).width + 30, cx = x + 10, cy = y - 9;
-          roundRect(c, cx, cy, cw, 18, 9);
-          c.fillStyle = col.text2; c.fill();
-          c.save(); c.translate(cx + 7, cy + 3.5); c.scale(11 / 24, 11 / 24);
-          c.strokeStyle = col.surface; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('lock')); c.restore();
-          c.fillStyle = col.surface; c.textBaseline = 'middle'; c.fillText(label, cx + 22, cy + 9.5); c.textBaseline = 'alphabetic';
-        }
+        if (hiddenLinks) tab('+' + hiddenLinks + (hiddenLinks === 1 ? ' link' : ' links'), x + W - 12, y + NODE_H - 8, { right: true, icon: 'link', border: col.extra, dash: [3, 2], color: col.text2 });
+        if (n.pinned) tab('Pinned', x + 12, y + NODE_H - 8, { icon: 'pin', border: col.text3, color: col.text2 });
       }
       // zoomed out, the frame titles are too small to read: a label of constant on-screen size marks each network
       const taken = []; // labels already drawn, in screen pixels: a label that would overlap one is left out
-      const order = S.doc.layoutMode !== 'location' && G.view.k < 0.55 ? (G.nets || []).slice().sort((x, y) => y.keys.length - x.keys.length) : [];
-      for (const net of order) {
-        const f = netFrame(net); if (!f) continue;
+      const chips = [];
+      if (G.view.k < SITE_CHIP_K) {
+        for (const z of G.zones) if (z.site && G.view.k < SITE_CHIP_K) chips.push({ f: z, label: z.label, count: z.sub ? z.sub.split(' ')[0] : '', tint: col.accent, site: true, keys: null });
+        for (const net of (G.nets || []).slice().sort((x, y) => y.keys.length - x.keys.length)) {
+          if (G.view.k >= 0.55) break;
+          const f = netFrame(net); if (!f) continue;
+          const none = net.label === 'No network tag';
+          chips.push({ f, label: none ? 'No network' : net.label, count: net.keys.length + '', tint: none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length], keys: net.keys });
+        }
+      }
+      for (const ch of chips) {
+        const f = ch.f;
         if (f.w * G.view.k < 36 || f.h * G.view.k < 20) continue; // too small on screen to carry a label
-        const none = net.label === 'No network tag';
-        const tint = none ? col.text3 : col.cat[[...net.label].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % col.cat.length];
         const u = 1 / G.view.k; // one screen pixel
-        c.globalAlpha = net.keys.every(dimmed) ? 0.4 : 1;
-        c.font = '600 ' + 13 * u + 'px ' + font;
+        c.globalAlpha = ch.keys && ch.keys.every(dimmed) ? 0.4 : 1;
         // the chip never sticks out of its frame: in a narrow frame the count goes first, then the name is cut short
         const avail = f.w - 16 * u;
         if (avail < 44 * u) continue;
+        const fs = ch.site ? 14 : 13, ih = ch.site ? 18 * u : 0;
         c.font = 11 * u + 'px ' + font;
-        let count = net.keys.length + '', cw = c.measureText(count).width;
-        c.font = '600 ' + 13 * u + 'px ' + font;
-        const full = c.measureText(none ? 'No network' : net.label).width;
-        if (full + cw + 26 * u > avail) { count = ''; cw = 0; }
-        const name = fitText(c, none ? 'No network' : net.label, Math.min(220 * u, avail - 20 * u - (count ? cw + 6 * u : 0)));
+        let count = ch.count, cw = count ? c.measureText(count).width : 0;
+        c.font = '650 ' + fs * u + 'px ' + font;
+        const full = c.measureText(ch.label).width;
+        if (full + cw + 26 * u + ih > avail) { count = ''; cw = 0; }
+        const name = fitText(c, ch.label, Math.min(240 * u, avail - 20 * u - ih - (count ? cw + 6 * u : 0)));
         const nw = c.measureText(name).width;
-        const w = nw + cw + 26 * u, h = 24 * u, x = f.x + 8 * u, y = f.y + 8 * u;
-        const sx = G.view.x + x * G.view.k, sy = G.view.y + y * G.view.k, sw = Math.min(w, f.w - 16 * u) * G.view.k, sh = 24;
-        if (taken.some((r) => sx < r.x + r.w + 4 && r.x < sx + sw + 4 && sy < r.y + r.h + 4 && r.y < sy + sh + 4)) continue;
+        const w = Math.min(nw + cw + 26 * u + ih, avail), h = (ch.site ? 28 : 24) * u, x = f.x + 8 * u;
+        let y = f.y + 8 * u, sx = G.view.x + x * G.view.k, sy, sw = w * G.view.k, sh = h * G.view.k, placed = false;
+        for (let tries = 0; tries < 3 && !placed; tries++) { // under a chip already there (a site's), if there is room
+          sy = G.view.y + y * G.view.k;
+          if (!taken.some((r) => sx < r.x + r.w + 4 && r.x < sx + sw + 4 && sy < r.y + r.h + 4 && r.y < sy + sh + 4)) placed = true; else y += 32 * u;
+          if (y + h > f.y + f.h) break;
+        }
+        if (!placed) continue;
         taken.push({ x: sx, y: sy, w: sw, h: sh });
-        roundRect(c, x, y, Math.min(w, f.w - 16 * u), h, 12 * u);
-        c.fillStyle = col.surface; c.fill(); c.strokeStyle = tint; c.lineWidth = 1.5 * u; c.stroke();
-        c.fillStyle = col.text; c.font = '600 ' + 13 * u + 'px ' + font; c.textBaseline = 'middle';
-        c.fillText(name, x + 10 * u, y + h / 2);
-        c.fillStyle = col.text3; c.font = 11 * u + 'px ' + font; c.fillText(count, x + 16 * u + nw, y + h / 2);
+        roundRect(c, x, y, w, h, h / 2);
+        c.fillStyle = col.surface; c.fill(); c.strokeStyle = ch.tint; c.lineWidth = 1.5 * u; c.stroke();
+        let tx = x + 10 * u;
+        if (ch.site) { c.save(); c.translate(tx, y + 5 * u); c.scale(18 * u / 24, 18 * u / 24); c.strokeStyle = col.accent; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('building')); c.restore(); tx += ih + 4 * u; }
+        c.fillStyle = col.text; c.font = '650 ' + fs * u + 'px ' + font; c.textBaseline = 'middle';
+        c.fillText(name, tx, y + h / 2);
+        if (count) { c.fillStyle = col.text3; c.font = 11 * u + 'px ' + font; c.fillText(count, tx + nw + 6 * u, y + h / 2); }
         c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
       }
       c.globalAlpha = 1;
@@ -11003,10 +11101,20 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const settled = G.moving && !moving; // one more frame once everything stops: the cables get routed
       G.moving = moving;
       G.packets = prefs.mapPackets && motionOK && G.nodes.size <= 1500 ? 1 : 0;
-      if (G.dirty || moving || settled || G.packets) { draw(now || performance.now()); G.dirty = false; }
+      if (G.dirty || moving || settled || G.packets) {
+        draw(now || performance.now()); G.dirty = false;
+        const zl = Math.round(G.view.k * 100) + '%';
+        if (zoomLabel.textContent !== zl) zoomLabel.textContent = zl;
+        if (!moving || G.frame % 6 === 0) drawMini();
+      }
       if (moving || G.packets) G.raf = requestAnimationFrame(step);
     }
     function kick() { if (G.visible && !G.raf) G.raf = requestAnimationFrame(step); }
+    const zoomLabel = $('#map-zoom-level');
+    // the hint fades once the map has been moved (it comes back with the next visit)
+    const fadeHint = () => { const h = $('#map-hint'); if (h && !h.classList.contains('faded')) setTimeout(() => h.classList.add('faded'), 1500); };
+    canvas.addEventListener('wheel', fadeHint, { passive: true });
+    canvas.addEventListener('pointerdown', fadeHint);
 
     /* ---------- pointer input ---------- */
     function local(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
@@ -11130,9 +11238,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     /* ---------- toolbar ---------- */
     function renderToolbar() {
       const tb = $('#map-toolbar');
-      if ($('#map-search', tb)) { $('#map-layout').value = S.doc.layoutMode; return; }
+      const syncSeg = () => { for (const b of tb.querySelectorAll('[data-layout]')) b.setAttribute('aria-checked', String(b.dataset.layout === S.doc.layoutMode)); renderHint(); };
+      if ($('#map-search', tb)) { $('#map-layout').value = S.doc.layoutMode; syncSeg(); return; }
       setHTML(tb, html`
-        <select class="select sm" id="map-layout" style="width:auto" aria-label="Layout"><option value="hierarchy">Layout: Uplink tree</option><option value="location">Layout: By site</option></select>
+        <div class="seg" role="radiogroup" aria-label="Layout">
+          <button type="button" role="radio" data-layout="hierarchy" aria-checked="false" title="Every device under its uplink, in rows by role">${icon('map')} Uplink tree</button>
+          <button type="button" role="radio" data-layout="location" aria-checked="false" title="Each site on its own, in rows by role, with its networks">${icon('building')} By site</button>
+        </div>
+        <select id="map-layout" hidden aria-label="Layout"><option value="hierarchy">Layout: Uplink tree</option><option value="location">Layout: By site</option></select>
         <select class="select sm" id="map-filter" style="width:auto" aria-label="Show">
           <option value="all">Show: everything</option><option value="infra">Show: infrastructure</option><option value="network">Show: network gear</option>
           <option value="physical">Show: physical only</option><option value="active">Show: active only</option>
@@ -11145,6 +11258,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         <button type="button" class="btn sm" id="map-png" title="Download the current view as PNG" aria-label="Download PNG">${icon('image')} <span class="btn-text">PNG</span></button>
         <button type="button" class="btn sm" id="map-full" aria-pressed="false" title="Full screen (Esc to leave)" aria-label="Full screen">${icon('maximize')} <span class="btn-text">Full screen</span></button>`);
       $('#map-layout').value = S.doc.layoutMode;
+      syncSeg();
+      for (const b of tb.querySelectorAll('[data-layout]')) b.addEventListener('click', () => { if (b.dataset.layout === S.doc.layoutMode) return; const sel = $('#map-layout'); sel.value = b.dataset.layout; sel.dispatchEvent(new Event('change')); });
+      tb.querySelector('.seg').addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const next = tb.querySelector('[data-layout]:not([aria-checked="true"])'); next.click(); next.focus(); });
       $('#map-filter').value = G.filter;
       $('#map-layout').addEventListener('change', (e) => {
         const v = e.target.value;
@@ -11162,6 +11278,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
         { checkbox: true, label: 'Only when a device is clicked (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); rebuild(false); } },
+        ...(S.doc.layoutMode === 'location' ? [{ checkbox: true, label: 'By site: draw every cable (not only the clicked device\'s)', checked: !!prefs.mapSiteCables, onToggle: (on) => { prefs.mapSiteCables = on; savePrefs(); routeCache.frame = undefined; G.dirty = true; kick(); } }] : []),
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));
@@ -11194,24 +11311,72 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       setTimeout(() => { resize(); fit(); }, 30);
       return true;
     }
+    function renderHint() {
+      const h = $('#map-hint'); if (!h) return;
+      h.textContent = S.doc.layoutMode === 'location' ? 'Click a device to see its connections · Drag to pan · Scroll to zoom' : 'Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type';
+    }
     function renderLegend() {
       const fams = new Set(S.assets.map((a) => C.getCategory(a.category).family));
       const lg = $('#map-legend');
-      setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${lg.classList.contains('open')}" data-act="toggle-legend">${icon('info')} Legend</button>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}
-        ${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}
-        <span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'color-mix(in srgb, var(--cat-' + ls.c + ') ' + Math.round(CABLE_TINT * 100) + '%, var(--wire))' : 'var(--wire)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you select or hover one of its devices; the +N badge counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs hosted on a hypervisor</span>` : ''}${(G.nets || []).length && S.doc.layoutMode !== 'location' ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}
-        <span><span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block"></span>Online</span><span><span style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block"></span>Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span><span style="width:8px;height:8px;border-radius:50%;background:var(--info);display:inline-block"></span>Maintenance</span>` : ''}<span><span style="width:8px;height:8px;border-radius:50%;background:var(--crit);display:inline-block"></span>Offline</span>`);
+      const shut = prefs.mapLegend === false && !lg.classList.contains('open');
+      lg.classList.toggle('shut', prefs.mapLegend === false);
+      const dot = (v) => html`<span class="dot" style="${'width:8px;height:8px;border-radius:50%;display:inline-block;background:var(' + v + ')'}"></span>`;
+      const site = S.doc.layoutMode === 'location';
+      setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${String(!shut)}" data-act="toggle-legend" title="Show or hide the legend">${icon('info')} Legend</button>
+        <div class="lg-sec"><span class="lg-h">Devices</span>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}</div>
+        <div class="lg-sec"><span class="lg-h">${site ? 'Cables · on click' : 'Cables'}</span><span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'color-mix(in srgb, var(--cat-' + ls.c + ') ' + Math.round(CABLE_TINT * 100) + '%, var(--wire))' : 'var(--wire)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you click one of its devices; the +N tab counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() && !site ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}</div>
+        <div class="lg-sec"><span class="lg-h">Groups</span>${site ? html`<span><span class="pod-swatch site-swatch"></span>Site</span>` : ''}${(G.nets || []).length ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs on a hypervisor</span>` : ''}<span title="The device's row: core (CN), core / distribution (CDN), distribution (DN), access (AN)"><span class="role-swatch">CN</span>Network role</span></div>
+        <div class="lg-sec"><span class="lg-h">Status</span><span>${dot('--good')}Online</span><span>${dot('--warn')}Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span>${dot('--info')}Maintenance</span>` : ''}<span>${dot('--crit')}Offline</span></div>`);
+    }
+    // the overview in the corner: every device as a dot of its family colour, the view as a frame; click or drag to move
+    const mini = $('#map-mini'), mctx = mini.getContext('2d');
+    let miniT = null;
+    function drawMini() {
+      const b = bounds();
+      const k = G.view.k, vx0 = -G.view.x / k, vy0 = -G.view.y / k, vx1 = vx0 + G.w / k, vy1 = vy0 + G.h / k;
+      const show = !!b && G.nodes.size > 1 && prefs.mapMini !== false && (b.x0 < vx0 - 40 || b.y0 < vy0 - 40 || b.x1 > vx1 + 40 || b.y1 > vy1 + 40);
+      if (mini.hidden === show) mini.hidden = !show;
+      if (!show) return;
+      const W = 200, H = 130, dpr = G.dpr || 1;
+      if (mini.width !== W * dpr) { mini.width = W * dpr; mini.height = H * dpr; }
+      const pad = 8, s = Math.min((W - pad * 2) / Math.max(1, b.x1 - b.x0), (H - pad * 2) / Math.max(1, b.y1 - b.y0));
+      const ox = (W - (b.x1 - b.x0) * s) / 2 - b.x0 * s, oy = (H - (b.y1 - b.y0) * s) / 2 - b.y0 * s;
+      miniT = { s, ox, oy };
+      const c = mctx, col = G.colors;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, W, H);
+      for (const z of G.zones) { if (!z.site) continue; c.fillStyle = col.text3; c.globalAlpha = 0.08; roundRect(c, ox + z.x * s, oy + z.y * s, z.w * s, z.h * s, 4); c.fill(); }
+      c.globalAlpha = 1;
+      for (const n of G.nodes.values()) {
+        c.fillStyle = n.key === G.selected ? col.accent : famColor(n.asset.category);
+        c.globalAlpha = G.path && !G.path.nodes.has(n.key) ? 0.25 : 0.85;
+        c.fillRect(ox + (n.x - n.w / 2) * s, oy + (n.y - NODE_H / 2) * s, Math.max(1.5, n.w * s), Math.max(1.5, NODE_H * s));
+      }
+      c.globalAlpha = 1;
+      const rx = ox + vx0 * s, ry = oy + vy0 * s, rw = (vx1 - vx0) * s, rh = (vy1 - vy0) * s;
+      c.fillStyle = col.accent; c.globalAlpha = 0.08; c.fillRect(rx, ry, rw, rh); c.globalAlpha = 1;
+      c.strokeStyle = col.accent; c.lineWidth = 1.5; c.strokeRect(rx, ry, rw, rh);
+    }
+    {
+      let down = false;
+      const go = (e) => { if (!miniT) return; const r = mini.getBoundingClientRect(); const wx = (e.clientX - r.left - miniT.ox) / miniT.s, wy = (e.clientY - r.top - miniT.oy) / miniT.s; G.view.x = G.w / 2 - wx * G.view.k; G.view.y = G.h / 2 - wy * G.view.k; G.userMoved = true; G.dirty = true; kick(); };
+      mini.addEventListener('pointerdown', (e) => { down = true; mini.setPointerCapture(e.pointerId); go(e); });
+      mini.addEventListener('pointermove', (e) => { if (down) go(e); });
+      mini.addEventListener('pointerup', () => { down = false; });
+      mini.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(G.w / 2, G.h / 2, e.deltaY < 0 ? 1.15 : 0.87); }, { passive: false });
     }
 
     new ResizeObserver(() => { if (G.visible) { resize(); if (!G.fitted || !G.userMoved) fit(null, 1.2, phoneMinK()); kick(); } }).observe(wrap);
     $('#map-zoom-in').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 1.25));
     $('#map-zoom-out').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 0.8));
     $('#map-fit').addEventListener('click', () => fit());
+    $('#map-zoom-level').addEventListener('click', () => zoomAt(G.w / 2, G.h / 2, 1 / G.view.k));
 
     return {
       rebuild,
       show() {
         G.visible = true;
+        $('#map-hint').classList.remove('faded');
         if (!G.colors) readColors();
         renderToolbar();
         renderLegend();
@@ -11377,7 +11542,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     'merge-now': async () => { if (S.remoteText) { const r = await integrateRemote(S.remoteText, 'merge'); if (r) toast('Merged the teammate’s changes. Your edits are still unsaved.', { tone: 'good' }); } },
     'dismiss-log-warning': () => { S.logWarning = ''; updateNotice(); },
     'clear-owner': () => setDefaultOwner(''),
-    'toggle-legend': (el) => { const lg = $('#map-legend'); const open = lg.classList.toggle('open'); el.setAttribute('aria-expanded', String(open)); },
+    'toggle-legend': (el) => {
+      const lg = $('#map-legend');
+      if (matchMedia('(max-width: 860px)').matches) { const open = lg.classList.toggle('open'); el.setAttribute('aria-expanded', String(open)); return; }
+      prefs.mapLegend = prefs.mapLegend === false; savePrefs(); lg.classList.toggle('shut', prefs.mapLegend === false); el.setAttribute('aria-expanded', String(prefs.mapLegend !== false));
+    },
     'settings-jump': (el) => { const t = document.getElementById(el.getAttribute('data-target')); if (t) t.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto', block: 'start' }); },
     'save-now': () => save(),
     'export-csv-all': () => exportCsv('all'),

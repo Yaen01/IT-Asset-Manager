@@ -65,10 +65,17 @@ The first save asks for your name; it signs your log entries.
   branches wrap into bands joined by a side lane, and maps of thousands of
   devices stay smooth: cables are routed once when the map settles, off-screen
   parts are skipped, and when zoomed far out devices are drawn as plain boxes
-  with each network's name in a readable label) or a by-site layout, pan/zoom/pinch, drag
-  to pin a device (pins are saved in the file), click to trace upstream and
-  downstream paths, click a wire to edit its ports, highlight search, PNG
-  export and full screen.
+  with each network's name in a readable label) or a **by-site layout** (each
+  site in its own panel, laid out like the uplink tree: rows by role, network
+  frames, VM groups; cables appear for the device you click, routed between
+  sites too, or always from *Display*), pan/zoom/pinch, drag to pin a device
+  (pins are saved in the file), click to trace upstream and downstream paths
+  (they glow), click a wire to edit its ports, highlight search, PNG export
+  and full screen. Each device is a card with its family colour along the
+  edge, its status on the right, and tabs for its owner, its network role
+  (CN, CDN, DN, AN) and its hidden links; a sectioned legend that folds away,
+  a zoom readout (click for 100%) and an overview in the corner once you zoom
+  in (click or drag it to move around).
 - **Service history** – repairs, maintenance, upgrades and incidents per
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge

@@ -3,6 +3,27 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.52.000 (2026-12-15)
+
+- **The map has a new look.** Same layout, new drawing:
+  - devices are cards with a soft shadow, the device family's colour along the left edge, a
+    tinted icon tile, hostname, address and type, and the status as a dot on the right (with a
+    halo when it is not online);
+  - small tabs on each card's edges: the owner (other owners, with a lock), the network role
+    from its row (CN, CDN, DN, AN), its hidden additional links (+N) and *Pinned*;
+  - network frames have a header chip with the network's colour, name, range and size; VM groups
+    and the trunk into them are lighter; the traced path glows softly;
+  - the toolbar has a two-way **Uplink tree / By site** switch; the legend is grouped (Devices,
+    Cables, Groups, Status) and folds away (remembered); the zoom buttons show the zoom level
+    (click it for 100%); an **overview** appears in the corner once part of the map is out of
+    view (click or drag it to move, scroll on it to zoom); the hint fades once you move the map.
+- **By site, rebuilt.** Each site is a panel laid out exactly like the uplink tree: rows by role
+  (routers, CN, CDN, DN, AN, devices, VMs), its networks framed, VMs grouped under their host.
+  The site holding the top of the uplink chain comes first. Cables are drawn only for the device
+  you click (its uplinks, what hangs below it, its path), routed around devices and between
+  sites; *Display → draw every cable* shows them all. Zoomed out, each site keeps a readable
+  name chip, and network chips step below it instead of disappearing.
+
 ## 2.51.000 (2026-12-15)
 
 - **Cables look like one set.** Typed cables (fibre, DAC, WAN, VPN, stack, wireless, serial) were
