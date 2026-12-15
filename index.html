@@ -1627,7 +1627,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.48.000';
+  const VERSION = '2.49.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -4965,10 +4965,13 @@
   const PREFS_KEY = 'itam_prefs';
   const DEFAULT_COLUMNS = ['category', 'status', 'lifecycle', 'ip', 'location', 'owner', 'model', 'warranty'];
   const prefs = Object.assign({ columns: DEFAULT_COLUMNS.slice(), density: 'comfortable', collapsed: false, pageSize: 50,
-    mapExtras: true, mapExtrasOnSelect: false, mapPackets: motionOK, mapLabels: true }, (() => {
+    mapExtras: true, mapExtrasOnSelect: true, mapPackets: false, mapLabels: true }, (() => {
     try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); } catch (e) { return {}; }
   })());
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } };
+  // 2.49: the map shows only primary uplinks (the rest when a device is clicked) and no animated traffic, whose dots
+  // read as specks on the wires. Applied once to saved preferences; both can be switched back under Display.
+  if (prefs.mapDefaults !== 2) { prefs.mapPackets = false; if (prefs.mapExtrasOnSelect !== 'always') prefs.mapExtrasOnSelect = true; prefs.mapDefaults = 2; }
   function getUser() { try { return (localStorage.getItem('itam_user') || '').trim(); } catch (e) { return ''; } }
   function setUser(name) { try { localStorage.setItem('itam_user', name); } catch (e) { /* private mode */ } renderUserChip(); }
 
@@ -9294,7 +9297,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const netUp = new Map(); // first device of a block -> the device it uplinks to, in another network
       if (anyNet) for (const a of list) { const p = realParent(a); if (p && C.lower(netName(a)) !== C.lower(netName(p))) netUp.set(C.lower(a.id), C.lower(p.id)); }
       const adopted = new Map(); // device linked only by a backup uplink or a port link -> the device it sits next to
-      const parentOf = (a) => { const k = C.lower(a.id); if (netUp.has(k)) return null; const p = realParent(a); return p || (adopted.has(k) ? byId.get(adopted.get(k)) : null); };
+      const lifted = new Map(); // meshed core layers: device -> the device it is laid out under (null: a tree of its own)
+      const parentOf = (a) => { const k = C.lower(a.id); if (netUp.has(k)) return null; if (lifted.has(k)) return lifted.get(k); const p = realParent(a); return p || (adopted.has(k) ? byId.get(adopted.get(k)) : null); };
       let bandMap = null; // device -> its row (C.MAP_BANDS index), once the uplink tree is known
       const bandKey = (a) => (bandMap ? bandMap.get(C.lower(a.id)) : C.classifyTier(a));
       const sortKids = (arr) => arr.sort((x, y) => bandKey(x) - bandKey(y) || C.naturalCompare(x.hostname, y.hostname));
@@ -9308,7 +9312,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           const b = index.host(h);
           if (!b || !ids.has(C.lower(b.id)) || C.lower(b.id) === C.lower(a.id)) continue;
           const ka = C.lower(a.id), kb = C.lower(b.id);
-          pairs.push([ka, kb]);
+          if (!extrasOnSelect()) pairs.push([ka, kb]); // shortening them only matters when they are always drawn
           for (const [x, y] of [[ka, kb], [kb, ka]]) { if (!partners.has(x)) partners.set(x, []); partners.get(x).push(y); }
         }
       }
@@ -9340,6 +9344,34 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       for (const a of list) {
         const k = C.lower(a.id), ch = kids.get(k) || [];
         bandMap.set(k, C.mapBand(a, { parent: parentOf(a), hasSwitchBelow: switchBelow.has(k) || ch.some((c) => c.category === 'switch') }));
+      }
+      // The core layers (CN, CDN, DN) are meshed: which of a device's links is its "primary" uplink is often
+      // arbitrary, so it never pulls a device below its row. A CN / CDN / DN hangs under its primary uplink when that
+      // is a higher layer; else under a higher device it lists as an additional uplink; else beside a peer of its own
+      // layer (under that peer's uplink); else it starts a tree of its own on its row. Its primary cable is still
+      // drawn, crossing if it must. (Routers and access switches keep their cabling: one behind a lower device
+      // sits under it.)
+      {
+        const index = idx();
+        const sameNet = (x, y) => !anyNet || C.lower(netName(x)) === C.lower(netName(y));
+        const band = (x) => bandMap.get(C.lower(x.id));
+        const linkedFrom = new Map(); // device -> devices that list it as an uplink (primary or additional)
+        const ups = (a) => { const out = []; const p = realParent(a); if (p) out.push(p); for (const h of C.uplinkNames(a, index)) { const b = index.host(h); if (b && ids.has(C.lower(b.id)) && C.lower(b.id) !== C.lower(a.id) && !out.includes(b)) out.push(b); } return out; };
+        for (const a of list) for (const b of ups(a)) { const kb = C.lower(b.id); if (!linkedFrom.has(kb)) linkedFrom.set(kb, []); linkedFrom.get(kb).push(a); }
+        for (const a of list) {
+          const k = C.lower(a.id), b = band(a);
+          if (b < 1 || b > 3 || netUp.has(k)) continue;
+          const own = ups(a).filter((x) => sameNet(x, a));
+          const prim = realParent(a);
+          const higher = own.filter((x) => band(x) < b);
+          if (prim && higher.includes(prim)) continue; // the usual case: nothing to change
+          if (higher.length) { lifted.set(k, higher.reduce((best, x) => (band(x) > band(best) ? x : best))); continue; }
+          const peers = own.concat(linkedFrom.get(k) || []).filter((x) => band(x) === b && sameNet(x, a));
+          let beside = null;
+          for (const q of peers) { const qp = realParent(q); if (qp && band(qp) < b && sameNet(qp, a)) { beside = qp; break; } }
+          lifted.set(k, beside);
+        }
+        if (lifted.size) { kids.clear(); for (const a of list) { const p = parentOf(a); if (p) { const pk = C.lower(p.id); if (!kids.has(pk)) kids.set(pk, []); kids.get(pk).push(a); } } }
       }
       for (const arr of kids.values()) sortKids(arr);
       const netKey = (a) => (anyNet ? C.lower(netName(a)) : '');
@@ -9392,7 +9424,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const yOf = (a) => { const ys = rowY.get(netKey(a)), r = rowOf(a); return r < ys.length ? ys[r] : ys[ys.length - 1] + (r - ys.length + 1) * GAP_Y; };
       const roots = sortKids(list.filter((a) => !parentOf(a)));
       // a tagged device with no links still belongs in its network's frame
-      const anchored = (r) => (kids.get(C.lower(r.id)) || []).length || netUp.has(C.lower(r.id)) || hasKids.has(C.lower(r.id)) || (anyNet && C.networkTag(r));
+      const anchored = (r) => (kids.get(C.lower(r.id)) || []).length || netUp.has(C.lower(r.id)) || hasKids.has(C.lower(r.id)) || lifted.has(C.lower(r.id)) || (anyNet && C.networkTag(r));
       let trees = roots.filter(anchored);
       const loners = roots.filter((r) => !anchored(r));
       let pos, placed, cursor, pods, order, rowRight;
@@ -9895,9 +9927,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const focused = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected || !!(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
     // Additional uplinks and port links: drawn always, only for the selected device, or (the default) decided by
     // the map: a mesh (leaf-spine, dual-homed access, a VPN to every branch) is shown on selection, a few are drawn.
-    const extrasOnSelect = () => prefs.mapExtrasOnSelect === true || (prefs.mapExtrasOnSelect !== 'always' && !!G.manyExtras);
-    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !focused(l);
-    const quiet = (l) => quietExtra(l) || (!!l.bundle && !focused(l));
+    // Only the primary uplinks are drawn; a device's additional uplinks and port links show when it is clicked (or a
+    // path through them is traced), not on hover, so wires do not appear and vanish as the mouse moves.
+    // Display menu: "always" draws them all.
+    const extrasOnSelect = () => prefs.mapExtrasOnSelect !== 'always';
+    const picked = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected;
+    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !picked(l);
+    const quiet = (l) => quietExtra(l) || (!!l.bundle && !picked(l));
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
     // VM frames, so a cable never runs through a device. Routes are cached until a device moves.
@@ -9938,7 +9974,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (routeCache.frame === G.frame && routeCache.frame !== undefined) return routeCache.map;
       // bundled cables are never routed: shown one by one (on selection) they keep their simple tree shape, so
       // selecting a device does not re-route the whole map
-      const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && !l.bundle);
+      // (the cables of the clicked device are routed though, so none of them is drawn through a device)
+      const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && (!l.bundle || picked(l)));
       let key = drawn.length + '|';
       for (const l of drawn) key += l.sig + ':' + l.kind + ';';
       for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
@@ -10024,9 +10061,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const push = (f, st) => { heap.push([f, st]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
         const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
         const goals = pb.filter((g) => free(g.i, g.j));
-        if (!goals.length) continue;
-        const hDist = (i, j) => Math.min(...goals.map((g) => Math.abs(g.i - i) + Math.abs(g.j - j))); // exact: a greedier estimate doubles the crossings
-        for (const s of pa) {
+        // (no free port, e.g. a device inside a tight stacked column: straight to the fallback routes below)
+        const hDist = (i, j) => goals.length === 0 ? 0 : Math.min(...goals.map((g) => Math.abs(g.i - i) + Math.abs(g.j - j))); // exact: a greedier estimate doubles the crossings
+        for (const s of goals.length ? pa : []) {
           if (!free(s.i, s.j)) continue;
           const st = (s.j * W + s.i) * 4 + s.dir;
           const c0 = Math.abs(s.edge.y - cy(s.j)) / CELL;
@@ -10063,6 +10100,20 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             if (throughNodes(pts, [l.a, l.b])) continue;
             const len = Math.abs(pts[1].y - pts[0].y) + Math.abs(bx - ax) + Math.abs(pts[3].y - pts[2].y);
             if (!best || len < best.len) best = { len, pts, top: aTop ? 'a' : 'b' };
+          }
+          const sp = !best && (B.spine ? B : A.spine ? A : null);
+          if (sp) {
+            // a device in a stacked column: along a corridor to the lane beside the column, down it and in from the side
+            const o = sp === B ? A : B, ox = sp === B ? ax : bx, lx = sp.x - sp.w / 2 - 12;
+            const cand = new Set([o.y - NODE_H / 2 - 34, o.y + NODE_H / 2 + 28]);
+            for (const q of G.nodes.values()) if (Math.abs(q.x - sp.x) < 600 && q.y <= sp.y) { cand.add(q.y - NODE_H / 2 - 14); cand.add(q.y + NODE_H / 2 + 14); }
+            for (const y of cand) {
+              const pts = [{ x: ox, y: o.y + (y < o.y ? -1 : 1) * NODE_H / 2 }, { x: ox, y }, { x: lx, y }, { x: lx, y: sp.y }, { x: sp.x - sp.w / 2, y: sp.y }];
+              const len = Math.abs(pts[1].y - pts[0].y) + Math.abs(lx - ox) + Math.abs(sp.y - y) + 12;
+              if (best && len >= best.len) continue;
+              if (throughNodes(pts, [l.a, l.b])) continue;
+              best = { len, pts: sp === B ? pts : pts.slice().reverse(), top: sp === B ? (y < o.y ? 'a' : 'b') : 'b' };
+            }
           }
           if (!best) {
             // two corridors joined by a vertical lane: in the gap beside a network frame, or outside the whole map
@@ -10113,10 +10164,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (settledKey && bundleCache.key === settledKey) return bundleCache.map;
       const map = new Map();
       const centre = (f) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 });
-      if (!settledKey) {
-        for (const b of bundles) { const A = frames[b.a], B = frames[b.b]; if (A && B) { const p = centre(A), q = centre(B); map.set(b, [p, q]); } }
-        return map;
-      }
+      // (no straight placeholder lines: drawn across other networks they flashed on every re-layout)
+      if (!settledKey) return map;
       let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
       for (const f of frames) if (f) { X0 = Math.min(X0, f.x); Y0 = Math.min(Y0, f.y); X1 = Math.max(X1, f.x + f.w); Y1 = Math.max(Y1, f.y + f.h); }
       X0 -= 120; Y0 -= 120; X1 += 120; Y1 += 120;
@@ -10245,7 +10294,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (l.kind === 'primary' || l.kind === 'virtual') {
           const top = A.y <= B.y ? A : B, bot = top === A ? B : A;
           const y1 = top.y + NODE_H / 2, y2 = bot.y - NODE_H / 2;
-          if (bot.spine && !bot.pinned && !top.pinned) {
+          if (bot.spine && !bot.pinned && top.y < bot.y - NODE_H) { // a stacked device keeps its side entry when its uplink is dragged
             const sx = bot.x - bot.w / 2 - 12, busY = y1 + Math.min(BUS, Math.max(8, (bot.y - y1) / 3));
             const pts = [{ x: top.x, y: y1 }, { x: top.x, y: busY }, { x: sx, y: busY }, { x: sx, y: bot.y }, { x: bot.x - bot.w / 2, y: bot.y }];
             return { type: 'p', pts, hit: [pts[3], pts[4]], top: top === A ? 'a' : 'b' };
@@ -10584,7 +10633,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lit = (l) => G.hoverLink === l || (G.path && G.path.links.has(l.sig)) ? 2 : (G.path || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)))) ? 0 : 1;
       const drawOrder = G.links.slice().sort((x, y) => lit(x) - lit(y)); // shared trunks: the highlighted cable is painted last
       const geoms = new Map();
-      for (const l of drawOrder) if (!inPod(l) && !quiet(l)) geoms.set(l, linkGeom(l));
+      // while devices move, cables that need routing (between networks, redundant, port links, ones that would cross a
+      // device) are left out rather than drawn as curves that snap to their routes when the movement stops
+      const needsRoute = (l) => { const t = treeGeom(l); return !t || (G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)); };
+      for (const l of drawOrder) if (!inPod(l) && !quiet(l) && !(G.moving && S.doc.layoutMode !== 'location' && needsRoute(l))) geoms.set(l, linkGeom(l));
       // the part of the map on screen (with a margin): what is outside is not drawn
       const k = G.view.k, vx0 = -G.view.x / k - 200, vy0 = -G.view.y / k - 200, vx1 = (G.w - G.view.x) / k + 200, vy1 = (G.h - G.view.y) / k + 200;
       const onScreen = (x0, y0, x1, y1) => x1 >= vx0 && x0 <= vx1 && y1 >= vy0 && y0 <= vy1;
@@ -11034,7 +11086,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       });
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
-        { checkbox: true, label: 'Only for the selected device (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); renderLegend(); G.dirty = true; kick(); } },
+        { checkbox: true, label: 'Only when a device is clicked (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); rebuild(false); } },
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));

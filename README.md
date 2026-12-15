@@ -280,11 +280,14 @@ router acting as the core). An unknown code (`Switch [XX]`) imports the type
 and is listed in the import summary. In the app the role is the *Network role*
 choice under the asset type; search with `role:cn` or `role:none`.
 
-The **Primary Uplink** still decides what a device hangs under: a device whose
-primary uplink is a lower-class device (a `[CN]` switch whose primary uplink is
-an access switch) is drawn directly under that uplink. If a core switch shows
-up low on the map, check that its *Primary Uplink* names the device above it
-(its router or firewall), not one of the switches below it.
+The core layers (CN, CDN, DN) are meant to be meshed, so their rows hold
+whatever their cabling says: a CN, CDN or DN is never pulled below its row by
+its *Primary Uplink*. It hangs under its primary uplink when that is a higher
+layer; otherwise under a higher device in its *Additional Uplinks*; otherwise
+beside a peer of its own layer; otherwise on its own on its row. Its primary
+cable is still drawn, crossing other cables if it must. Routers, firewalls and
+access switches follow their cabling: one whose primary uplink is a lower-class
+device is drawn directly under that uplink.
 
 ### Networks (map frames)
 
@@ -313,10 +316,10 @@ PLC-L1-01,SW-OT-CORE-01,
   fans out instead of criss-crossing. Hover a bundle for its networks, click it
   to list its cables (click one to edit it); a selected device's own cables are
   drawn one by one.
-- A **mesh of additional uplinks** (leaf-spine, dual-homed access switches)
-  is shown when you select or hover one of its devices, with a *+N* badge
-  meanwhile; a few extra uplinks are always drawn. *Display* lets you show them
-  always or only on selection.
+- The map draws **only primary uplinks**. A device's additional uplinks and
+  port links appear when you click it (a *+N* badge shows how many it has) and
+  go away when you click elsewhere; hovering shows nothing new. *Display* can
+  draw them always instead (untick *Only when a device is clicked*).
 - With no networks set the map looks as it always has.
 - The inventory has a *Network* column and filter, bulk edit can set it, and
   search takes `network:OT`.

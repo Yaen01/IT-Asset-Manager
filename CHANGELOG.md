@@ -3,6 +3,29 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.49.000 (2026-12-15)
+
+- **Fixed: a core switch drawn below the switches it serves.** The CN, CDN and DN layers
+  are meshed, so which of a device's links is "primary" is often arbitrary. A CN / CDN / DN
+  now never drops below its row because of its *Primary Uplink*: it hangs under its primary
+  uplink when that is a higher layer, else under a higher device among its additional
+  uplinks, else beside a peer of its own layer, else alone on its row. Its primary cable is
+  still drawn, crossing if it must. Routers and access switches keep following their cabling.
+- **Only primary uplinks are drawn.** Additional uplinks and port links show when a device is
+  clicked (with a *+N* badge otherwise), and no longer pop in and out on hover. *Display* can
+  still draw them always. Existing saved preferences are switched over once.
+- **Wire glitches fixed:**
+  - while the layout animates, cables that need routing and the bundles between networks
+    are no longer drawn as straight lines across other devices and networks that then snap
+    into place;
+  - a selected device's cables inside a bundle are routed around devices instead of drawn
+    through them;
+  - a device dropped next to a tight stacked column no longer leaves its cables through
+    the stacked devices (no free port above a stacked device made the router give up);
+    stacked devices keep their side entry when their uplink is dragged;
+  - animated traffic is off by default (its dots read as specks and colour flicker on the
+    wires); *Display → Animated traffic* turns it back on.
+
 ## 2.48.000 (2026-12-14)
 
 - **Fixed: a cable's port label showed `?` for a port that was known.** When only one
