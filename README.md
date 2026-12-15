@@ -75,7 +75,15 @@ The first save asks for your name; it signs your log entries.
   edge, its status on the right, and tabs for its owner, its network role
   (CN, CDN, DN, AN) and its hidden links; a sectioned legend that folds away,
   a zoom readout (click for 100%) and an overview in the corner once you zoom
-  in (click or drag it to move around).
+  in (click or drag it to move around). **Readable at every zoom:** close up a
+  card shows everything; further out it shows only the name (and type when
+  there is room) at a size you can read, cut in the middle when it must be so
+  the end that tells devices apart stays (`PLC…-07`); far out devices are boxes
+  and every site and network keeps a name chip. Port labels on cables appear
+  only where they can be read and never cover a card or another label. Several
+  cables from one device into another network or site leave by one port and
+  run as one trunk that branches near the devices; rows that wrap join their
+  parent by a lane right under it.
 - **Service history** – repairs, maintenance, upgrades and incidents per
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge
@@ -406,7 +414,13 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 Test suites and tooling (`tests/`, `package.json`) are kept on the developer's
 machine and are git-ignored, so they are never committed or pushed. Where they
 exist, `node tests/run.mjs` runs the core logic checks and the headless-browser
-checks.
+checks, and `node tests/e2e/readability.mjs` scores the map on a dozen network
+shapes, in both layouts and both themes, at fit and zoomed on a clicked device:
+overlapping cards, cables through cards or labels, colliding labels and tabs,
+crossings, corners and detours, upward flow, the smallest text drawn on screen,
+frames without a readable name, cards under the legend or buttons, how much of
+the screen the map uses, and text contrast (metrics after Dunne & Shneiderman
+and Purchase). It fails on any finding.
 
 ## Shortcuts
 

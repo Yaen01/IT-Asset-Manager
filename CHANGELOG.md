@@ -3,6 +3,28 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.53.000 (2026-12-15)
+
+- **The map is readable at every zoom.** Between 30% and 62% zoom card text was drawn at 4–8px (noise,
+  not text). Cards now have three levels of detail: full cards close up; in between, the name (and the
+  type when there is room) at a fixed readable size across the card's whole width; far out, plain boxes
+  with name chips for each site and network. A name too long for its card is cut in the middle, keeping
+  the end that tells devices apart (`PLC…-07`, not `PLC-…`).
+- **Cable labels never collide.** A port label takes the first clear spot along its cable, and is left
+  out rather than drawn over a card or another label; labels appear only once they are at least 8px.
+- **Fans: one trunk instead of a ribbon.** When a device with many cables into another network or site
+  is clicked, its cables leave by one port and share their way, branching near the devices (a confluent
+  drawing), instead of a ribbon of parallel lines that looped over the frame's header.
+- **Wrapped rows drop straight down.** When a device's branches wrap into a second row, the lane to the
+  lower row is kept free in the middle of the first row, right under the device, instead of along the
+  map's left edge (a data-centre spine's cable to a leaf below it was 5.6 times longer than needed).
+- **By site fills the screen.** Sites are packed at the row width that shows the whole map at the largest
+  zoom (a two-site office went from 20% of the screen to 71%, zoomed from 37% to 70%); a small site is
+  never too narrow for its name.
+- A readability test (`tests/e2e/readability.mjs`) scores every layout: overlaps, occlusion, crossings,
+  corners, detours, upward flow, on-screen text size, unnamed frames, chrome covering cards, screen use and
+  contrast, in both layouts and themes.
+
 ## 2.52.000 (2026-12-15)
 
 - **The map has a new look.** Same layout, new drawing:
