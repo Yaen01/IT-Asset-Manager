@@ -715,6 +715,7 @@
     [data-density="compact"] .host-cell .sub { display: none; }
     .cell-type { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
     .cell-type svg { width: 15px; height: 15px; }
+    .role-chip { font: 700 10.5px var(--mono); letter-spacing: .02em; padding: 1px 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
     .table-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); flex-wrap: wrap; }
     .table-foot .select { width: auto; }
     .pager { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }
@@ -1626,7 +1627,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.46.000';
+  const VERSION = '2.47.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1739,7 +1740,7 @@
   const LOG_FIELDS = FIELDS.filter((f) => f.log !== false).map((f) => f.key);
   const DATE_KEYS = FIELDS.filter((f) => f.type === 'date').map((f) => f.key);
   // Written order: v1 order first so existing files diff cleanly, then newer fields
-  const WRITE_ORDER = ['id', 'hostname', 'category', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
+  const WRITE_ORDER = ['id', 'hostname', 'category', 'role', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'serial', 'lifecycle', 'manufacturer', 'model',
     'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network',
     'createdAt', 'updatedAt', 'posX', 'posY'];
@@ -1884,6 +1885,7 @@
       delete a.tags;
     }
     a.network = a.network.trim();
+    if ('role' in a) { const r = parseRole(a.role); if (r) a.role = r; else delete a.role; }
     // Fields removed on request (asset tags in 2.42; assignment and disposal in 2.43): a value in an older file
     // is kept as a line in the notes ("Assigned To: J. Chen"), never lost, and the key is dropped
     for (const [k, label] of RETIRED_FIELDS) {
@@ -1981,6 +1983,7 @@
       const f = FIELD_BY_KEY[k];
       if (k === 'posX' || k === 'posY') { if (Number.isFinite(v)) out[k] = v; continue; }
       if (k === 'interfaces') { out[k] = normalizeInterfaces(v); continue; }
+      if (k === 'role') { if (NETWORK_ROLES[v]) out.role = v; continue; } // optional: only when declared
       if (f && !f.legacy && str(v) === '') continue; // optional and empty
       out[k] = str(v);
     }
@@ -2059,6 +2062,7 @@
   }
 
   function classifyTier(asset) {
+    if (NETWORK_ROLES[asset.role]) return NETWORK_ROLES[asset.role].tier;
     const cat = asset.category;
     const h = str(asset.hostname).trim().toUpperCase();
     if (cat === 'firewall' || cat === 'router') return 0;
@@ -2083,13 +2087,35 @@
     { key: 'device', code: 'DEV', label: 'Physical devices' },
     { key: 'vm', code: 'VM', label: 'Virtual machines' }
   ];
-  // Which row a device belongs on. Routers and firewalls on top; switches by the CN- / CDN- / DN- / AN- (LCS-)
+  // A declared network role: written after the type in the Asset Type cell ("Switch [CN]") and stored as the
+  // optional "role" key (only when set). It decides the device's row on the map, whatever its name.
+  const NETWORK_ROLES = {
+    rtr: { code: 'RTR', label: 'Router / edge', band: 0, tier: 0 },
+    cn: { code: 'CN', label: 'Core', band: 1, tier: 0 },
+    cdn: { code: 'CDN', label: 'Core / distribution', band: 2, tier: 1 },
+    dn: { code: 'DN', label: 'Distribution', band: 3, tier: 2 },
+    an: { code: 'AN', label: 'Access', band: 4, tier: 3 }
+  };
+  const ROLE_ALIASES = { rtr: 'rtr', router: 'rtr', edge: 'rtr', cn: 'cn', core: 'cn', cdn: 'cdn', dn: 'dn', dist: 'dn', distribution: 'dn', an: 'an', access: 'an', lcs: 'an' };
+  // "CN", "[cn]", "core" -> 'cn'; anything else -> ''
+  function parseRole(v) { return ROLE_ALIASES[lower(str(v).replace(/[[\]\s]/g, ''))] || ''; }
+  // "Switch [CN]" -> { type: 'Switch', role: 'cn', bad: '' }; an unknown code in the brackets is reported as bad
+  function splitTypeCell(v) {
+    const m = /^(.*?)\s*\[([^\]]*)\]\s*$/.exec(str(v));
+    if (!m) return { type: str(v).trim(), role: '', bad: '' };
+    const role = parseRole(m[2]);
+    return { type: m[1].trim(), role, bad: role || !m[2].trim() ? '' : m[2].trim() };
+  }
+  const typeCell = (a) => getCategory(a.category).label + (NETWORK_ROLES[a.role] ? ' [' + NETWORK_ROLES[a.role].code + ']' : '');
+
+  // Which row a device belongs on. A declared role (Asset Type "Switch [CN]") decides it. Otherwise routers and firewalls on top; switches by the CN- / CDN- / DN- / AN- (LCS-)
   // hostname prefix, else by a word in the name (CORE, DIST / AGG / MDF, ACCESS / IDF), else by where they
   // sit: a switch with switches below it is core (or distribution when it hangs off another switch), one without
   // is access. Then every other physical device, then VMs.
   // ctx (optional): { parent, hasSwitchBelow } for switches named without a prefix or keyword; hasSwitchBelow is
   // true when another switch uplinks to it (by its primary or an additional uplink).
   function mapBand(asset, ctx) {
+    if (NETWORK_ROLES[asset.role]) return NETWORK_ROLES[asset.role].band;
     const cat = asset.category;
     const def = getCategory(cat);
     if (def.virtual) return 6;
@@ -2534,7 +2560,7 @@
     os: 'os', firmware: 'os', model: 'model', make: 'manufacturer', mfr: 'manufacturer', manufacturer: 'manufacturer',
     serial: 'serial', sn: 'serial', network: 'network', net: 'network',
     vendor: 'vendor', notes: 'notes', note: 'notes', specs: 'specs', power: 'powerW', watts: 'powerW', ports: 'portCount', uplink: 'uplink', parent: 'uplink',
-    iface: 'interfaces', interface: 'interfaces', family: 'family'
+    iface: 'interfaces', interface: 'interfaces', family: 'family', role: 'role'
   };
 
   function tokenizeQuery(q) {
@@ -2676,6 +2702,7 @@
     }
     const field = SEARCH_ALIASES[t.field];
     const text = fieldText(a, field, ctx.idx);
+    if (field === 'role') return v === 'none' ? !a.role : a.role === parseRole(v);
     if (field === 'status' || field === 'category' || field === 'lifecycle' || field === 'family') {
       return text.split(' ')[0] === v || text.indexOf(v) !== -1;
     }
@@ -3016,7 +3043,7 @@
     for (const a of assets) {
       rows.push(keys.map((k) => {
         switch (k) {
-          case 'category': return getCategory(a.category).label;
+          case 'category': return typeCell(a);
           case 'status': return getStatus(a.status).label;
           case 'lifecycle': return a.lifecycle ? getLifecycle(a.lifecycle).label : '';
           case 'parentId': { const p = idx.get(a.parentId); return p ? p.hostname : ''; }
@@ -3034,8 +3061,8 @@
     // Example rows: every column filled somewhere, and each one shows the kinds of value it takes
     const ex = [
       { hostname: 'FW-HQ-01', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1 (LAN), 203.0.113.10 (WAN)', mac: '00:1A:2B:3C:4D:01 (LAN), 00:1A:2B:3C:4D:09 (WAN)', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', specs: '22x GE RJ45, 4x 10GE SFP+ / 20 Gbps firewall', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Internet edge firewall; ISP circuit ID 88-1234', interfaces: 'port2>SW-HQ-CORE-01:ge-0/0/1 [copper]', portCount: '26', powerW: '120' },
-      { hostname: 'SW-HQ-CORE-01', serial: 'JN1234567', category: 'switch', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2/24', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 23.4R2', specs: '48x 1G PoE+, 4x 10G SFP+', rackUnit: '40', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', eolDate: '2033-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Core switch; config backed up nightly', interfaces: 'ge-0/0/1>FW-HQ-01:port2 [copper]; xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]; ge-0/0/10>SRV-HQ-01:eno1 [copper]', portCount: '52', powerW: '740' },
-      { hostname: 'SW-HQ-F1-01', serial: 'JW3398112', category: 'switch', status: 'warning', lifecycle: 'deployed', ip: '10.0.0.11', mac: '00:1A:2B:3C:4D:21', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Floor 1 IDF', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 22.4R3', specs: '24x 1G PoE+, 4x 10G SFP+', rackUnit: '12', rackHeight: '1', vendor: 'SHI', purchaseDate: '2023-09-05', purchaseCost: '2150.50', warrantyExpires: '2026-09-05', eolDate: '2029-12-31', lastAudited: '2026-06-18', lastSeen: '2026-12-13', network: 'HQ', notes: 'PSU 2 fan alarm, ticket INC-4821', interfaces: 'xe-0/1/0>SW-HQ-CORE-01:xe-0/2/0 [fiber]; ge-0/0/12>WAP-HQ-F1-01:eth0 [copper]', portCount: '28', powerW: '370' },
+      { hostname: 'SW-HQ-CORE-01', serial: 'JN1234567', category: 'switch', role: 'cn', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2/24', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 23.4R2', specs: '48x 1G PoE+, 4x 10G SFP+', rackUnit: '40', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', eolDate: '2033-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Core switch; config backed up nightly', interfaces: 'ge-0/0/1>FW-HQ-01:port2 [copper]; xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]; ge-0/0/10>SRV-HQ-01:eno1 [copper]', portCount: '52', powerW: '740' },
+      { hostname: 'SW-HQ-F1-01', serial: 'JW3398112', category: 'switch', role: 'an', status: 'warning', lifecycle: 'deployed', ip: '10.0.0.11', mac: '00:1A:2B:3C:4D:21', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Floor 1 IDF', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 22.4R3', specs: '24x 1G PoE+, 4x 10G SFP+', rackUnit: '12', rackHeight: '1', vendor: 'SHI', purchaseDate: '2023-09-05', purchaseCost: '2150.50', warrantyExpires: '2026-09-05', eolDate: '2029-12-31', lastAudited: '2026-06-18', lastSeen: '2026-12-13', network: 'HQ', notes: 'PSU 2 fan alarm, ticket INC-4821', interfaces: 'xe-0/1/0>SW-HQ-CORE-01:xe-0/2/0 [fiber]; ge-0/0/12>WAP-HQ-F1-01:eth0 [copper]', portCount: '28', powerW: '370' },
       { hostname: 'SRV-HQ-01', serial: 'SVC7XQ1', category: 'physical_server', status: 'maintenance', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', additionalUplinks: 'SW-HQ-F1-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0 U2', specs: '2x Xeon Gold 6430 / 512 GB RAM / 8x 1.92 TB SSD', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', eolDate: '2031-03-01', lastAudited: '2026-11-03', lastSeen: '2026-12-12', network: 'HQ', notes: 'Patching window: Sundays 02:00', interfaces: 'eno1>SW-HQ-CORE-01:ge-0/0/10 [copper]', portCount: '4', powerW: '800' },
       { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.101, fd00:20::101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'Finance Applications', manufacturer: 'VMware', model: 'Virtual Machine', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB RAM / 120 GB disk', eolDate: '2031-10-14', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Runs the accounts payable app' },
       { hostname: 'WAP-HQ-F1-01', serial: 'UBQ7P0042', category: 'access_point', status: 'online', lifecycle: 'deployed', ip: '10.0.40.21', mac: '001A2B3C4D31', vlan: 'VLAN 40 / 10.0.40.0/23', parentId: 'SW-HQ-F1-01', location: 'HQ Floor 1 Ceiling C4', owner: 'IT Department', manufacturer: 'Ubiquiti', model: 'U7 Pro', os: 'UniFi 7.0.76', specs: 'Wi-Fi 7, 6 GHz', vendor: 'Amazon Business', purchaseDate: '2026-04-20', purchaseCost: '189', warrantyExpires: '2027-04-20', lastSeen: '2026-12-13', network: 'Guest Wi-Fi', interfaces: 'eth0>SW-HQ-F1-01:ge-0/0/12 [copper]', powerW: '21' },
@@ -3183,7 +3210,7 @@
   // opts.mapping: one entry per column, as detectCsvColumns returns, plus 'notes+' (append "Header: value" to notes)
   function importCsv(text, opts) {
     const rows = parseCsv(text);
-    const report = { rows: Math.max(0, rows.length - 1), skippedNoHost: 0, skippedDupe: 0, defaultedType: 0, defaultedStatus: 0, badInterfaces: 0, ignoredColumns: [], header: rows[0] || [] };
+    const report = { rows: Math.max(0, rows.length - 1), skippedNoHost: 0, skippedDupe: 0, defaultedType: 0, defaultedStatus: 0, badInterfaces: 0, badRoles: [], ignoredColumns: [], header: rows[0] || [] };
     if (rows.length < 2) return { assets: [], present: [], report, error: 'The CSV has no asset rows.' };
     const guess = opts && opts.mapping ? { mapping: opts.mapping, fuzzy: [] } : guessCsvColumns(rows[0]);
     const mapping = guess.mapping;
@@ -3212,7 +3239,12 @@
       for (const k of present) {
         if (k === 'hostname' || k === 'parentId' || k === 'additionalUplinks') continue;
         const v = cell(cells, k);
-        if (k === 'category') { const m = mapCategoryLabel(v); if (!m.recognized) report.defaultedType++; a.category = m.value; }
+        if (k === 'category') {
+          const t = splitTypeCell(v), m = mapCategoryLabel(t.type);
+          if (!m.recognized) report.defaultedType++;
+          a.category = m.value;
+          if (t.role) a.role = t.role; else if (t.bad) report.badRoles.push(hostname + ': [' + t.bad + ']');
+        }
         else if (k === 'status') { const m = mapStatusLabel(v); if (!m.recognized) report.defaultedStatus++; a.status = m.value; }
         else if (k === 'lifecycle') a.lifecycle = mapLifecycleLabel(v);
         else if (k === 'interfaces') { const p = parseInterfaceEntries(v); report.badInterfaces += p.errors.length; a.interfaces = p.entries; }
@@ -3292,6 +3324,7 @@
         for (const k of keys) {
           if (k === 'id' || k === 'createdAt' || k === 'updatedAt' || !(k in inc)) continue;
           hit[k] = clone(inc[k]);
+          if (k === 'category' && present) { if (inc.role) hit.role = inc.role; else delete hit.role; }
         }
         byHost.set(lower(hit.hostname), hit);
         if (JSON.stringify(serializeAsset(hit)) === before) unchanged++; else updated++;
@@ -4734,7 +4767,7 @@
 
   // Lookup tables keyed by values that come from files: without a prototype, "constructor", "__proto__" or
   // "toString" in a type, status or report field is simply unknown instead of finding Object's built-ins.
-  for (const t of [FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, CLASSIFICATION_LEVELS, FIELD_BY_KEY, REPORTS, SERVICE_TYPES, CAL_KINDS, LICENSE_LABELS, DEFAULT_RACK_HEIGHT, TYPICAL_POWER_W]) Object.setPrototypeOf(t, null);
+  for (const t of [NETWORK_ROLES, ROLE_ALIASES, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, CLASSIFICATION_LEVELS, FIELD_BY_KEY, REPORTS, SERVICE_TYPES, CAL_KINDS, LICENSE_LABELS, DEFAULT_RACK_HEIGHT, TYPICAL_POWER_W]) Object.setPrototypeOf(t, null);
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
@@ -4742,7 +4775,7 @@
     getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
     LINK_TYPES, linkTypeKey, getLinkType, parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
-    indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, MAP_BANDS, mapBand, deriveSite, connectionsOf, linkInterfaces,
+    indexAssets, uplinkNames, combinedUplinkDisplay, classifyTier, MAP_BANDS, mapBand, NETWORK_ROLES, parseRole, splitTypeCell, typeCell, deriveSite, connectionsOf, linkInterfaces,
     findUplinkCycles, findDanglingRefs, renameReferences,
     isValidIPv4, isValidIPv6, isValidIpField, ipList, normalizeMac, isValidDate, parseMoney, validateAsset,
     todayISO, daysUntil, addDays, warrantyState, computeStats, healthIssues,
@@ -6122,7 +6155,7 @@
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"comms room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
       ['status:offline', 'Field search. Fields: host, ip, mac, vlan, type, status, life, site, loc, owner, user, os, model, make, serial, tag, vendor, uplink, iface, notes'],
-      ['has:serial  no:owner', 'Field is filled in / empty'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['replace:overdue  replace:2027  replace:<365', 'Due for replacement: already, in a year, within N days'],
+      ['has:serial  no:owner', 'Field is filled in / empty'], ['role:cn  role:an  role:none', 'Declared network role (Asset Type "Switch [CN]")'], ['warranty:expired  warranty:soon  warranty:<30', 'Warranty expired, within 90 days, within N days'], ['audited:never  audited:stale  audited:<30', 'Never audited, not audited in a year, audited in the last N days'], ['replace:overdue  replace:2027  replace:<365', 'Due for replacement: already, in a year, within N days'],
       ['eol:passed  eol:<180', 'End-of-life dates'], ['is:changed  is:virtual  is:orphan', 'Unsaved edits, VMs and VDI, no connections'], ['is:mine  is:external', 'Owned by the default owner (or no owner set) / owned by someone else']];
     openModal({ title: 'Search syntax', size: 'wide', body: html`<div class="shortcut-list">${rows.map((r) => html`<code class="mono" style="white-space:nowrap">${r[0]}</code><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
@@ -6337,7 +6370,7 @@
   const COLUMNS = {
     hostname: { label: 'Hostname', fixed: true, sort: (a) => a.hostname },
     category: { label: 'Type', sort: (a) => C.getCategory(a.category).label,
-      cell: (a) => html`<span class="cell-type"><span style="color:${familyColor(a.category)};display:inline-flex">${icon(typeIconName(a.category))}</span>${C.getCategory(a.category).label}</span>` },
+      cell: (a) => html`<span class="cell-type"><span style="color:${familyColor(a.category)};display:inline-flex">${icon(typeIconName(a.category))}</span>${C.getCategory(a.category).label}${C.NETWORK_ROLES[a.role] ? html` <span class="role-chip" title="Declared network role: ${C.NETWORK_ROLES[a.role].label}">${C.NETWORK_ROLES[a.role].code}</span>` : ''}</span>` },
     status: { label: 'Status', cls: 'c-status', sort: (a) => Object.keys(C.STATUSES).indexOf(a.status), cell: (a) => { const st = C.getStatus(a.status); return html`<span class="sdot tone-${st.tone}"><span>${st.label}</span></span>`; } },
     lifecycle: { label: 'Lifecycle', sort: (a) => Object.keys(C.LIFECYCLE).indexOf(C.effectiveLifecycle(a)), cell: (a) => { const l = C.effectiveLifecycle(a); return l === 'deployed' ? html`<span class="quiet">${C.getLifecycle(l).label}</span>` : C.getLifecycle(l).label; } },
     ip: { label: 'IP address', sort: (a) => ipKey(a.ip), cell: (a) => ipCell(a) },
@@ -6765,7 +6798,7 @@
     const p = findAsset(a.parentId);
     const val = (k) => {
       switch (k) {
-        case 'category': return C.getCategory(a.category).label;
+        case 'category': return C.NETWORK_ROLES[a.role] ? html`${C.getCategory(a.category).label} <span class="role-chip" title="Declared network role">${C.NETWORK_ROLES[a.role].code}</span> <span class="faint">${C.NETWORK_ROLES[a.role].label}</span>` : C.getCategory(a.category).label;
         case 'status': return C.getStatus(a.status).label;
         case 'lifecycle': return a.lifecycle ? C.getLifecycle(a.lifecycle).label : '';
         case 'parentId': return p ? html`<button type="button" class="btn sm ghost mono" style="padding:0 4px" data-act="open-asset" data-id="${p.id}">${p.hostname}</button>` : a.parentId;
@@ -6986,7 +7019,8 @@
       const req = key === 'hostname' || key === 'category' || key === 'status';
       let control;
       if (f.custom) control = customControl(f.def, a[key], id);
-      else if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>`;
+      else if (key === 'category') control = html`<select class="select" id="${id}" name="${key}" required><option value="">Choose a type…</option>${Object.entries(C.CATEGORIES).map(([k, c]) => html`<option value="${k}" ${a.category === k ? raw('selected') : ''}>${c.label}</option>`)}${a.category && !C.CATEGORIES[a.category] ? html`<option value="${a.category}" selected>${a.category} (custom)</option>` : ''}</select>
+          <select class="select" id="af-role" aria-label="Network role" style="margin-top:6px" title="Its row on the network map. Automatic: from the hostname (CN-, CDN-, DN-, AN-) or where it is cabled"><option value="">Network role: automatic</option>${Object.entries(C.NETWORK_ROLES).map(([k, r]) => html`<option value="${k}" ${a.role === k ? raw('selected') : ''}>Network role: ${r.code} (${r.label})</option>`)}</select>`;
       else if (key === 'status') control = html`<select class="select" id="${id}" name="${key}" required>${Object.entries(C.STATUSES).map(([k, s]) => html`<option value="${k}" ${a.status === k ? raw('selected') : ''}>${s.label}</option>`)}${a.status && !C.STATUSES[a.status] ? html`<option value="${a.status}" selected>${a.status} (custom)</option>` : ''}</select>`;
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
@@ -7080,6 +7114,7 @@
             if (v) out[d.key] = v; else delete out[d.key];
           }
           out.hostname = out.hostname.trim();
+          { const r = $('#af-role', dlg).value; if (r) out.role = r; else delete out.role; }
           out.interfaces = ta.hidden ? readRows() : C.parseInterfaceEntries(ta.value).entries;
           const ph = $('#af-parentId', dlg).value.trim();
           const pa = ph ? idx().host(ph) || findAsset(ph) : null;
@@ -8772,6 +8807,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (report.defaultedType) notes.push(plural(report.defaultedType, 'unrecognised Asset Type') + ' set to Switch');
       if (report.defaultedStatus) notes.push(plural(report.defaultedStatus, 'unrecognised Status', 'unrecognised Status values') + ' set to Online');
       if (report.badInterfaces) notes.push(plural(report.badInterfaces, 'bad Interfaces entry', 'bad Interfaces entries') + ' skipped');
+      if ((report.badRoles || []).length) notes.push(plural(report.badRoles.length, 'unknown role') + ' in Asset Type ignored (use [RTR], [CN], [CDN], [DN] or [AN]): ' + report.badRoles.slice(0, 3).join(', ') + (report.badRoles.length > 3 ? '…' : ''));
       if (report.ignoredColumns && report.ignoredColumns.length) notes.push('Not template columns, so not imported: ' + report.ignoredColumns.join(', '));
       for (const w of report.warnings || []) notes.push(w);
     }
@@ -9896,10 +9932,21 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // selecting a device does not re-route the whole map
       const drawn = G.links.filter((l) => !inPod(l) && !quietExtra(l) && !l.bundle);
       let key = drawn.length + '|';
+      for (const l of drawn) key += l.sig + ':' + l.kind + ';';
       for (const n of G.nodes.values()) key += '|' + Math.round(n.x / 3) + ',' + Math.round(n.y / 3);
-      if (key === routeCache.key) { routeCache.frame = G.frame; return routeCache.map; }
+      if (key === routeCache.key) {
+        // same cables, same places: keep the routes. A rebuild (any edit) makes new cable objects, so the routes are
+        // carried over to them by cable; looked up by the old objects they were lost, and those cables were drawn
+        // straight through the devices in their way until something moved
+        if (routeCache.links !== G.links) {
+          const bySig = new Map(); for (const [l, r] of routeCache.map) bySig.set(l.sig, r);
+          const m2 = new Map(); for (const l of drawn) if (bySig.has(l.sig)) m2.set(l, bySig.get(l.sig));
+          routeCache.map = m2; routeCache.links = G.links;
+        }
+        routeCache.frame = G.frame; return routeCache.map;
+      }
       const map = new Map();
-      routeCache = { key, map, frame: G.frame };
+      routeCache = { key, map, frame: G.frame, links: G.links };
       const t0 = performance.now();
       G.routeRuns = (G.routeRuns || 0) + 1;
       // which cables need routing

@@ -41,7 +41,8 @@ The first save asks for your name; it signs your log entries.
   clicking another asset switches to that one).
 - **Network map** – **rows by role inside every network, top to bottom:
   routers and firewalls, core (CN), core / distribution (CDN), distribution
-  (DN), access (AN), physical devices, VMs**. Switches take their role from the hostname prefix (`CN-`,
+  (DN), access (AN), physical devices, VMs**. A role declared in the Asset
+  Type cell (`Switch [CN]`, see *Network roles*) wins; otherwise switches take their role from the hostname prefix (`CN-`,
   `CDN-`, `DN-`, `AN-` / `LCS-`), else a word in the name (CORE / SPINE,
   DIST / AGG / MDF, ACCESS / IDF / LEAF / TOR), else where they sit (a switch
   other switches uplink to is core, or distribution under another switch;
@@ -189,7 +190,7 @@ columns, added to notes, or left out.
 | --- | --- | --- |
 | Hostname | `SW-HQ-CORE-01`, `VM-APP-01`, `LT-HQ-101`, `PRN-AUS-01` | Required, unique |
 | Serial Number | `JN1234567`, `C02XK1M3Q6L4`, `PF3ABCDE` | Empty for VMs and items not yet received |
-| Asset Type | `Switch`, `Server / Hypervisor`, `Virtual Server (VM)`, `Laptop`, `UPS / PDU`, `SW`, `VM` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work) |
+| Asset Type | `Switch`, `Switch [CN]`, `Switch [AN]`, `Router [CN]`, `Server / Hypervisor`, `Virtual Server (VM)`, `Laptop`, `UPS / PDU`, `SW`, `VM` | Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU, Other (short forms like `SW`, `VM` work). Optionally a **network role** in brackets at the end: `[RTR]`, `[CN]`, `[CDN]`, `[DN]` or `[AN]` (see *Network roles* below) |
 | Status | `Online`, `Warning`, `Maintenance`, `Offline` | Online, Warning, Maintenance, Offline |
 | Lifecycle | `Deployed`, `Planned`, `In stock`, `In repair`, `Retired` | Planned, In stock, Deployed, In repair, Retired, Disposed (empty = Deployed) |
 | IP Address | `10.0.0.2/24`, `10.0.20.101, fd00:20::101`, `10.0.0.1 (LAN), 203.0.113.10 (WAN)`, `DHCP` | One address, or several in the same cell (see *Several IP and MAC addresses* below). IPv4 (optionally with a prefix, `10.0.0.2/24`), IPv6 or `DHCP`. A value that is not an address still imports, kept as written, with a warning |
@@ -245,6 +246,45 @@ Anything else in brackets is left as part of the port name. On the map, click
 any cable to set its ports and type (ports are optional: a cable with only a
 type is recorded as `uplink` on the downstream device). The type is shown on
 the cable, in the legend and on the details panel's Connections tab.
+
+### Network roles
+
+The map puts every network in rows by role: routers and firewalls, core (CN),
+core / distribution (CDN), distribution (DN), access (AN), physical devices,
+VMs. To say outright which role a device has, put it in brackets at the end of
+its **Asset Type** cell. No new column is needed, and files without roles read
+exactly as before:
+
+```csv
+Hostname,Asset Type,Primary Uplink
+RT-HQ-EDGE-01,Router,
+HQ-SW-01,Switch [CN],RT-HQ-EDGE-01
+HQ-SW-02,Switch [CDN],HQ-SW-01
+ANNEX-SW-01,Switch [DN],HQ-SW-02
+ANNEX-SW-F1,Switch [AN],ANNEX-SW-01
+```
+
+| Role | Also accepted in brackets | Row |
+| --- | --- | --- |
+| `RTR` | router, edge | routers and firewalls (top) |
+| `CN` | core | core |
+| `CDN` | | core / distribution |
+| `DN` | dist, distribution | distribution |
+| `AN` | access, lcs | access |
+
+A declared role wins over the hostname (`CN-`, `CDN-`, `DN-`, `AN-` prefixes)
+and over where the device is cabled. Without one, the role comes from the
+hostname, then from a word in it (CORE, SPINE, DIST, MDF, ACCESS, IDF, LEAF,
+TOR), then from its position. Any type can carry a role (`Router [CN]` for a
+router acting as the core). An unknown code (`Switch [XX]`) imports the type
+and is listed in the import summary. In the app the role is the *Network role*
+choice under the asset type; search with `role:cn` or `role:none`.
+
+The **Primary Uplink** still decides what a device hangs under: a device whose
+primary uplink is a lower-class device (a `[CN]` switch whose primary uplink is
+an access switch) is drawn directly under that uplink. If a core switch shows
+up low on the map, check that its *Primary Uplink* names the device above it
+(its router or firewall), not one of the switches below it.
 
 ### Networks (map frames)
 

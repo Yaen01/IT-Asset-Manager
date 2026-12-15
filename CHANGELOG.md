@@ -3,6 +3,31 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.47.000 (2026-12-14)
+
+- **Declare a device's network role in the Asset Type cell:** `Switch [CN]`, `Switch [CDN]`,
+  `Switch [DN]`, `Switch [AN]` or `Router [RTR]` (also `[core]`, `[access]`, `[LCS]`…, any
+  case). The declared role decides the device's row on the map, ahead of the hostname
+  prefix and its position, and sets its tier when uplinks are split on import. Any type
+  can carry one (`Router [CN]` for a router acting as the core).
+- **No new column.** The role rides inside the existing Asset Type cell, and files without
+  roles read exactly as before. In the JSON data file it is an optional `role` key after
+  `category`, written only when a role is declared (`"role": "cn"`). Exports write it back
+  as `Switch [CN]`, so a CSV round trip keeps it.
+- A merge import that brings the Asset Type column sets or clears the role with it; one
+  without that column leaves roles alone. An unknown code (`Switch [XX]`) still imports
+  the type and is listed in the import summary.
+- In the app: a *Network role* choice under the asset type in the form (automatic by
+  default), a role badge in the inventory's Type column and the details panel, and the
+  search `role:cn`, `role:an`, `role:none`.
+- The CSV template's core and access switch examples now read `Switch [CN]` and
+  `Switch [AN]`; the README has a *Network roles* section, including what to check when a
+  core switch shows up low (its *Primary Uplink* must name the device above it).
+- **Fixed: cables drawn through devices after an edit.** Any change that did not move a
+  device (a note, a role) left the map's routed cables pointing at the old cable objects,
+  so cables between networks and others that need routing were drawn straight through the
+  devices in their way until something moved. Routes now carry over to the rebuilt cables.
+
 ## 2.46.000 (2026-12-14)
 
 - **No tier labels on the map.** The role rows from 2.45 stay (routers and firewalls, CN,
