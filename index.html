@@ -1661,7 +1661,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.54.000';
+  const VERSION = '2.55.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -10181,6 +10181,19 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const cx = (i) => X0 + i * CELL + CELL / 2, cy = (j) => Y0 + j * CELL + CELL / 2;
       const fill = (x0, y0, x1, y1, v) => { for (let j = gy(y0); j <= gy(y1); j++) for (let i = gx(x0); i <= gx(x1); i++) if (block[j * W + i] !== -1) block[j * W + i] = v; };
       (G.hostPods || []).forEach((hp, i) => { const f = podFrame(hp); if (f) fill(f.x - 4, f.y - 4, f.x + f.w + 4, f.y + f.h + 4, i + 1); });
+      // frame borders (networks, sites): a cable may cross one, but not run along it (line and frame would merge)
+      const edgeH = new Uint8Array(W * H), edgeV = new Uint8Array(W * H);
+      for (const f of (G.nets || []).map((net) => netFrame(net)).concat((G.zones || []).filter((z) => z.site))) {
+        if (!f) continue;
+        for (const y of [f.y, f.y + f.h]) for (const yy of new Set([gy(y - 4), gy(y + 4)])) for (let i = gx(f.x); i <= gx(f.x + f.w); i++) edgeH[yy * W + i] = 1;
+        for (const x of [f.x, f.x + f.w]) for (const xx of new Set([gx(x - 4), gx(x + 4)])) for (let j = gy(f.y); j <= gy(f.y + f.h); j++) edgeV[j * W + xx] = 1;
+      }
+      // network bundles too: a thick line drawn over the cables; one running beside it would vanish under it
+      for (const [, bp] of bundleGeoms()) for (let s2 = 1; s2 < bp.length; s2++) {
+        const a = bp[s2 - 1], b = bp[s2];
+        if (a.y === b.y) { for (const yy of new Set([gy(a.y - 8), gy(a.y), gy(a.y + 8)])) for (let i = gx(Math.min(a.x, b.x)); i <= gx(Math.max(a.x, b.x)); i++) edgeH[yy * W + i] = 1; }
+        else if (a.x === b.x) { for (const xx of new Set([gx(a.x - 8), gx(a.x), gx(a.x + 8)])) for (let j = gy(Math.min(a.y, b.y)); j <= gy(Math.max(a.y, b.y)); j++) edgeV[j * W + xx] = 1; }
+      }
       const podIdx = (k) => { const hp = G.podOf && G.podOf.get(k); return hp && !G.nodes.get(k).pinned ? G.hostPods.indexOf(hp) + 1 : 0; };
       for (const n of G.nodes.values()) {
         const badge = (G.hostPods || []).some((hp) => hp.host === n.key) ? 16 : 0;
@@ -10223,7 +10236,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         for (const l of want) {
           const hub = (deg.get(l.a) || 0) >= (deg.get(l.b) || 0) ? l.a : l.b, far = hub === l.a ? l.b : l.a;
           if (frameKey(hub) === frameKey(far)) continue;
-          const gk = hub; // every cable of the device leaving its frame: they part where their ways part
+          const gk = hub + '|' + l.kind + '|' + ((l.types || [])[0] || ''); // a device's cables of one kind and type leaving its frame: they part where their ways part
           if (!groups.has(gk)) groups.set(gk, { hub, links: [], cells: new Set(), ports: null });
           groups.get(gk).links.push(l);
         }
@@ -10266,6 +10279,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             if (!free(ni, nj)) continue;
             const nc = nj * W + ni;
             let step = 1 + (nd !== d ? 6 : 0) + (netCell[nc] && !home.has(netCell[nc]) ? 4 : 0);
+            if (nd % 2 === 1 ? edgeH[nc] : edgeV[nc]) step += 5; // along a frame's border
             if (fan && fan.cells.has(nc * 2 + (nd % 2))) step = 0.35 + (nd !== d ? 6 : 0); // along the fan's own trunk
             else if (nd % 2 === 1) step += useH[nc] ? 6 : useV[nc] ? 1.5 : 0; else step += useV[nc] ? 6 : useH[nc] ? 1.5 : 0;
             const ns = nc * 4 + nd;
@@ -10509,7 +10523,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       return pts[pts.length - 1];
     }
     const HOP = 5;
-    function tracePoly(c, pts, r, hops) {
+    function tracePoly(c, pts, r, hops, sharp) {
       c.moveTo(pts[0].x, pts[0].y);
       const hopTo = (i, x, y) => { // along segment i (horizontal), before heading to x
         const list = hops && hops.get(i);
@@ -10517,18 +10531,67 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const fwd = x > pts[i - 1].x;
         for (const hx of fwd ? list : list.slice().reverse()) {
           c.lineTo(fwd ? hx - HOP : hx + HOP, y);
+          if (G.drawn) G.drawn.hops.push({ x: hx, y });
           if (fwd) c.arc(hx, y, HOP, Math.PI, 0, false); else c.arc(hx, y, HOP, 0, Math.PI, true);
         }
       };
       for (let i = 1; i < pts.length - 1; i++) {
         const a = pts[i - 1], b = pts[i], n = pts[i + 1];
         if (a.y === b.y) hopTo(i, b.x, b.y);
-        const rr = Math.min(r, (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 2, (Math.abs(n.x - b.x) + Math.abs(n.y - b.y)) / 2);
+        // where cables meet (a corner they share, or one landing on another's straight run) the corner stays square:
+        // rounded, each cable would cut it its own way and the lines would part short of the junction dot
+        const rr = sharp && sharp.has(Math.round(b.x * 2) + ',' + Math.round(b.y * 2)) ? 0 : Math.min(r, (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 2, (Math.abs(n.x - b.x) + Math.abs(n.y - b.y)) / 2);
         if (rr < 0.5) c.lineTo(b.x, b.y); else c.arcTo(b.x, b.y, n.x, n.y, rr);
       }
       const last = pts[pts.length - 1], pen = pts[pts.length - 2];
       if (pen.y === last.y) hopTo(pts.length - 1, last.x, last.y);
       c.lineTo(last.x, last.y);
+    }
+    // A dashed cable on a line it may share: stroked one straight run at a time, each from its low end, with the
+    // pattern pinned to the map's own coordinates, so dashed cables sharing a line put dash on dash (each cable's
+    // pattern starting at its own end would put dashes on gaps: a noisy, half solid line)
+    function strokeDashedRuns(c, pts, hops) {
+      const per = c.getLineDash().reduce((t, v) => t + v, 0);
+      for (let i = 1; i < pts.length; i++) {
+        let a = pts[i - 1], b = pts[i];
+        const horiz = a.y === b.y;
+        if ((horiz ? b.x < a.x : b.y < a.y)) [a, b] = [b, a];
+        const lo = horiz ? a.x : a.y;
+        c.lineDashOffset = per ? ((lo % per) + per) % per : 0;
+        c.beginPath();
+        const h = hops && hops.get(i);
+        if (h && horiz) tracePoly(c, [a, b], 0, new Map([[1, h]])); else { c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
+        c.stroke();
+      }
+      c.lineDashOffset = 0;
+    }
+    // Corners where cables meet: a corner two or more cables share, or a corner on another cable's straight run
+    function mergeCorners(geoms) {
+      const key = (q) => Math.round(q.x * 2) + ',' + Math.round(q.y * 2);
+      const count = new Map(), H = new Map(), V = new Map();
+      for (const [l, g] of geoms) {
+        if (g.type !== 'p') continue;
+        const P = g.pts;
+        for (let i = 1; i < P.length - 1; i++) { const k = key(P[i]); count.set(k, (count.get(k) || 0) + 1); }
+        for (let i = 1; i < P.length; i++) {
+          const a = P[i - 1], b = P[i];
+          if (a.y === b.y && a.x !== b.x) { const y = Math.round(a.y * 2); if (!H.has(y)) H.set(y, []); H.get(y).push([Math.min(a.x, b.x), Math.max(a.x, b.x), l]); }
+          else if (a.x === b.x && a.y !== b.y) { const x = Math.round(a.x * 2); if (!V.has(x)) V.set(x, []); V.get(x).push([Math.min(a.y, b.y), Math.max(a.y, b.y), l]); }
+        }
+      }
+      const out = new Set();
+      for (const [l, g] of geoms) {
+        if (g.type !== 'p') continue;
+        const P = g.pts;
+        for (let i = 1; i < P.length - 1; i++) {
+          const q = P[i], k = key(q);
+          if (count.get(k) > 1) { out.add(k); continue; }
+          const onH = (H.get(Math.round(q.y * 2)) || []).some(([x0, x1, o]) => o !== l && q.x > x0 + 0.5 && q.x < x1 - 0.5);
+          const onV = !onH && (V.get(Math.round(q.x * 2)) || []).some(([y0, y1, o]) => o !== l && q.y > y0 + 0.5 && q.y < y1 - 0.5);
+          if (onH || onV) out.add(k);
+        }
+      }
+      return out;
     }
     // Where cables cross without connecting: the horizontal one hops over. Returns Map(link → Map(segment → [x]))
     function cableCrossings(geoms) {
@@ -10732,11 +10795,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     }
     function draw(now) {
       G.frame = (G.frame || 0) + 1;
-      G.drawn = { tabs: [], labels: [] }; // what was placed this frame (world boxes): for the readability checks
+      G.drawn = { tabs: [], labels: [], strokes: [], hops: [], dots: [] }; // what was placed this frame (world boxes): for the readability checks
       let blockers = null; // cards on screen (with their edge tabs), which a cable label must stay clear of
       const hitR = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      let meets = [];
       const clearSpot = (r) => {
         if (!blockers) { blockers = []; for (const n of G.nodes.values()) { const x = n.x - n.w / 2, y = n.y - NODE_H / 2; if (onScreen(x - 10, y - 10, x + n.w + 10, y + NODE_H + 10)) blockers.push({ x: x - 3, y: y - 10, w: n.w + 6, h: NODE_H + 20 }); } }
+        // nor over a point where cables meet or cross: the label would hide how they connect
+        if (meets.some((m) => m.x > r.x - 3 && m.x < r.x + r.w + 3 && m.y > r.y - 3 && m.y < r.y + r.h + 3)) return false;
         return !G.drawn.labels.some((q) => hitR(q, r)) && !blockers.some((q) => hitR(q, r));
       };
       const c = ctx, col = G.colors;
@@ -10867,10 +10933,27 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       };
       // hops over crossing cables: worked out again only when the cables change (not on every animation frame)
       let sig = geoms.size + '|' + S.doc.layoutMode + '|' + (routes() === routeCache.map ? routeCache.key.length : 0);
+      { let h = 0; for (const l of geoms.keys()) for (let i = 0; i < l.sig.length; i++) h = (h * 33 + l.sig.charCodeAt(i)) | 0; sig += '|c' + h; } // which cables, not only how many
       if (!G.moving) { let h = 0; for (const n of G.nodes.values()) h = (h * 31 + Math.round(n.x) * 7 + Math.round(n.y)) | 0; sig += '|' + h + '|' + routeCache.map.size; }
       const hopKey = G.moving || (G.drag && G.drag.node) ? null : sig;
-      const hops = G.moving ? new Map() : hopKey && hopCache.key === hopKey ? hopCache.hops : cableCrossings(geoms);
-      if (hopKey) hopCache = { key: hopKey, hops };
+      const cached = hopKey && hopCache.key === hopKey;
+      const hops = G.moving ? new Map() : cached ? hopCache.hops : cableCrossings(geoms);
+      const sharp = cached && hopCache.sharp ? hopCache.sharp : mergeCorners(geoms);
+      if (hopKey) hopCache = { key: hopKey, hops, sharp };
+      G.drawn.sharp = sharp;
+      meets = Array.from(sharp, (k) => { const [x, y] = k.split(','); return { x: x / 2, y: y / 2 }; }).concat(junctionDots(geoms));
+      for (const [l, m] of hops) { const g = geoms.get(l); if (g && g.type === 'p') for (const [i, xs] of m) for (const x of xs) meets.push({ x, y: g.pts[i].y }); }
+      // the soft glow under the hovered cable and the traced path: all of it first, in one solid colour, so where
+      // highlighted cables share a trunk it is not twice as strong, and it never covers a highlighted line
+      const glowCol = mixColor(col.accent, col.bg, col.dark ? 0.3 : 0.16);
+      for (const l of drawOrder) {
+        if (!geoms.has(l) || !(G.hoverLink === l || (G.path && G.path.links.has(l.sig)))) continue;
+        const g = geoms.get(l); if (!geomOnScreen(g)) continue;
+        c.beginPath();
+        if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l), sharp);
+        else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
+        c.strokeStyle = glowCol; c.lineWidth = 7; c.lineJoin = 'round'; c.setLineDash([]); c.stroke(); c.lineJoin = 'miter';
+      }
       for (const l of drawOrder) {
         if (!geoms.has(l)) continue;
         const g = geoms.get(l);
@@ -10878,22 +10961,30 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const onPath = G.path && G.path.links.has(l.sig);
         const hover = G.hoverLink === l;
         const dim = (G.path && !onPath) || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)));
-        c.globalAlpha = dim ? 0.12 : 1;
+        // dimmed cables are drawn solid in a colour faded towards the background (not see-through): where many share a
+        // trunk, see-through lines would add up to a dark line while their branches stay faint
+        c.globalAlpha = 1;
         c.beginPath();
-        if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l));
+        if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l), sharp);
         else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
         const ls = linkStyle(l.types && l.types[0]);
-        if (hover || onPath) { c.save(); c.strokeStyle = col.accent; c.globalAlpha = col.dark ? 0.22 : 0.12; c.lineWidth = 7; c.lineJoin = 'round'; c.setLineDash([]); c.stroke(); c.restore(); } // a soft glow under the traced path
+ // a soft glow under the traced path
         // a tree cable shares its trunk and bus with its siblings: only its own drop shows its type
         const ownLeg = ls && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
         const typed = ls && !ownLeg;
         c.lineWidth = (hover || onPath ? 2.6 : typed ? ls.w : 1.6);
         c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cable[ls.c] : l.kind === 'extra' ? col.extra : l.kind === 'virtual' ? col.virtual : l.kind === 'iface' ? col.text3 : col.wire;
         c.setLineDash(typed && ls.dash ? ls.dash : l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
-        c.stroke();
+        if (dim) c.strokeStyle = mixColor(c.strokeStyle, col.bg, 0.16);
+        const runs = g.type === 'p' && c.getLineDash().length > 0;
+        if (g.type === 'p') G.drawn.strokes.push({ sig: l.sig, pts: g.pts, color: c.strokeStyle, width: c.lineWidth, dash: c.getLineDash().join(','), a: l.a, b: l.b, anchored: runs });
+        if (runs) strokeDashedRuns(c, g.pts, hops.get(l)); else c.stroke();
         if (ownLeg) {
-          c.beginPath(); tracePoly(c, ownLeg, 10, null);
+          c.beginPath(); tracePoly(c, ownLeg, 10, null, sharp);
           c.lineWidth = ls.w; c.strokeStyle = ls.c != null ? col.cable[ls.c] : col.wire; c.setLineDash(ls.dash || []);
+          if (dim) c.strokeStyle = mixColor(c.strokeStyle, col.bg, 0.16);
+          G.drawn.strokes.push({ sig: l.sig, pts: ownLeg, color: c.strokeStyle, width: c.lineWidth, dash: c.getLineDash().join(','), a: l.a, b: l.b, leg: true, anchored: c.getLineDash().length > 0 });
+          if (c.getLineDash().length) { strokeDashedRuns(c, ownLeg, null); c.beginPath(); }
           c.stroke();
         }
         c.setLineDash([]);
@@ -10955,6 +11046,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // bundles of cables between two networks: one thick line with a count
       const bgeoms = bundleGeoms();
       const bstyle = new Map();
+      const bSharp = mergeCorners(new Map(Array.from(bgeoms, ([b, pts]) => [b, { type: 'p', pts }])));
       for (const [b, pts] of bgeoms) {
         const hover = G.hoverBundle === b;
         const involved = b.links.some((l) => focused(l));
@@ -10963,14 +11055,18 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const wpx = (b.links.length === 1 ? Math.max(1.6, (ls && ls.w) || 1.6) : Math.min(7, 2.5 + Math.log2(b.links.length))) * Math.max(1, 0.55 / G.view.k);
         const stroke = hover ? col.accent : ls && ls.c != null ? col.cable[ls.c] : col.text3;
         bstyle.set(b, { hover, dim });
-        c.globalAlpha = dim ? 0.15 : hover ? 1 : 0.75;
-        c.beginPath(); tracePoly(c, pts, 14 * Math.max(1, 0.55 / G.view.k), null);
+        // solid, faded towards the background (bundles leaving one network share a trunk: see-through, the shared
+        // part would come out darker than its branches)
+        c.globalAlpha = 1;
+        c.beginPath(); tracePoly(c, pts, 14 * Math.max(1, 0.55 / G.view.k), null, bSharp);
         c.lineCap = 'round'; c.lineJoin = 'round';
         c.lineWidth = (hover ? wpx + 1.5 : wpx);
-        c.strokeStyle = stroke;
+        c.strokeStyle = mixColor(stroke, col.bg, dim ? 0.15 : hover ? 1 : 0.75);
+        G.drawn.strokes.push({ sig: b.sig, pts, color: c.strokeStyle, width: c.lineWidth, dash: (ls && ls.dash ? ls.dash.map((d) => d * 1.6) : []).join(','), bundle: true, anchored: !!(ls && ls.dash) });
         c.setLineDash(ls && ls.dash ? ls.dash.map((d) => d * 1.6) : []);
-        c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
-        for (const q of [pts[0], pts[pts.length - 1]]) { c.beginPath(); c.arc(q.x, q.y, wpx * 0.9, 0, Math.PI * 2); c.fillStyle = stroke; c.fill(); }
+        if (ls && ls.dash) strokeDashedRuns(c, pts, null); else c.stroke();
+        c.setLineDash([]); c.lineCap = 'butt';
+        for (const q of [pts[0], pts[pts.length - 1]]) { c.beginPath(); c.arc(q.x, q.y, wpx * 0.9, 0, Math.PI * 2); c.fillStyle = c.strokeStyle; c.fill(); }
       }
       // the counts, after all the lines (so no line crosses a label): each on a stretch that is the bundle's own
       // (not a trunk it shares), nearer its destination, clear of frames and of the other counts
@@ -11013,7 +11109,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // junction dots on buses and spines, and a small cap where each cable meets a device
       c.globalAlpha = G.path || G.matches ? 0.35 : 1;
       c.fillStyle = col.wire;
-      for (const d of junctionDots(geoms)) { c.beginPath(); c.arc(d.x, d.y, 3.4, 0, Math.PI * 2); c.fill(); }
+      for (const d of junctionDots(geoms)) { G.drawn.dots.push(d); c.beginPath(); c.arc(d.x, d.y, 3.4, 0, Math.PI * 2); c.fill(); }
       const caps = new Set();
       for (const [l, g] of geoms) {
         if (g.type !== 'p') continue;

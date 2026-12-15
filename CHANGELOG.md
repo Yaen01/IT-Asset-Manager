@@ -3,6 +3,29 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.55.000 (2026-12-15)
+
+- **Cables that come together into one uplink no longer glitch.** Where cables share a corner, or
+  one lands on another's straight run, the corner is drawn square, so the lines meet at the junction
+  dot instead of each rounding it its own way and leaving a bump and a gap.
+- **Dimmed cables are solid colours faded towards the background**, not see-through lines. Before,
+  a trunk shared by many cables added up to a dark line while its branches stayed faint. Network
+  bundles are drawn the same way.
+- **The highlight glow is drawn once, under every highlighted cable**, so a shared trunk is not
+  twice as bright and the glow never covers a highlighted line.
+- **Dashed cables on one line keep their dashes in step.** The pattern is pinned to the map, so
+  dash lands on dash and the line is not noisy and half solid.
+- **Only cables of one kind and type share a fan trunk.** A dashed extra uplink no longer runs on
+  top of a solid uplink.
+- **Routed cables keep off the edges of network and site frames, and off network bundles.** They
+  can still cross them, but a cable no longer runs along a frame's border or disappears under a
+  thick bundle.
+- **Cable labels keep clear of points where cables meet or cross.**
+- Hops over crossing cables are worked out again whenever the set of drawn cables changes, not
+  only when their number does.
+- New test audit (not committed): `cables.mjs` checks what the map actually strokes, over every
+  test topology in both layouts: at rest, with a hub or an end device clicked, and zoomed in.
+
 ## 2.54.000 (2026-12-15)
 
 - **The map works from the keyboard.** Tab to the map; the arrow keys walk it like a tree (up to the

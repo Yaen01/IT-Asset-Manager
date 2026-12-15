@@ -80,9 +80,13 @@ The first save asks for your name; it signs your log entries.
   there is room) at a size you can read, cut in the middle when it must be so
   the end that tells devices apart stays (`PLC…-07`); far out devices are boxes
   and every site and network keeps a name chip. Port labels on cables appear
-  only where they can be read and never cover a card or another label. Several
-  cables from one device into another network or site leave by one port and
-  run as one trunk that branches near the devices; rows that wrap join their
+  only where they can be read and never cover a card, another label or a point
+  where cables meet or cross. Several cables of one kind and type from one
+  device into another network or site leave by one port and run as one trunk
+  that branches near the devices. Where cables meet, the corner is square and
+  carries a dot; dimmed cables are solid, so a shared trunk is no darker than
+  its branches; dashed cables on one line keep their dashes in step; and no
+  cable runs along a frame's edge or hides under a network bundle. Rows that wrap join their
   parent by a lane right under it. **Keyboard:** Tab to the map, then the arrow
   keys walk it like a tree (up to a device's uplink, down to what it feeds, left
   and right along its row), Home goes to the top, Enter opens the details, Esc
@@ -430,7 +434,12 @@ the screen the map uses, and text contrast (metrics after Dunne & Shneiderman
 and Purchase). It fails on any finding. `node tests/e2e/maptypes.mjs` checks the
 map's structure for ten mixes of asset types (every type at once, Wi-Fi clients,
 PCs behind desk phones, a VDI farm, cloud VMs with no host, a UPS/PDU chain, a
-router WAN, HA pairs, roles set by hand, a 180-device switch), and
+router WAN, HA pairs, roles set by hand, a 180-device switch),
+`node tests/e2e/cables.mjs` checks what the map actually strokes where cables
+meet (lines on one path in different styles, dashes out of step, lines a hair
+apart or under a bundle, hops drawn at joins, rounded shared corners, stray
+junction dots, cable ends off their cards, cables along frame edges, labels on
+junctions) at rest, with a device clicked and zoomed in, and
 `node tests/e2e/ux.mjs` audits every page for text cut short without a tooltip,
 controls hidden under others, targets under 24px, dialogs that leak focus or do
 not give it back, 320px reflow, reduced motion, empty and stress data
