@@ -342,6 +342,7 @@
     .search-box svg { position: absolute; left: 10px; color: var(--text-3); pointer-events: none; }
     .search-box .input { padding-left: 32px; }
     .check { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+    @media (pointer: coarse), (max-width: 860px) { .check { width: 24px; height: 24px; } table.grid td.sel { min-width: 44px; } }
     .switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
     .switch input { appearance: none; width: 34px; height: 20px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--border-strong); position: relative; cursor: pointer; margin: 0; flex: none; }
     .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); transition: transform 0.15s; }
@@ -836,6 +837,10 @@
     .map-zoom .zb svg { width: 17px; height: 17px; }
     .map-zoom .zl { height: 24px; font-size: 10.5px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
     .map-zoom .zsep { height: 1px; background: var(--border); margin: 3px 4px; }
+    #map-canvas:focus { outline: none; }
+    #map-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .map-search-count { font-size: 11.5px; color: var(--text-2); white-space: nowrap; margin-left: 6px; font-variant-numeric: tabular-nums; }
+    .map-search-count:empty { display: none; }
     .map-wrap canvas.map-mini { position: absolute; inset: auto; right: 12px; bottom: 156px; width: 200px; height: 130px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); cursor: crosshair; touch-action: none; }
     .map-hint { position: absolute; right: 12px; top: 12px; font-size: 12px; color: var(--text-3); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; transition: opacity .4s; }
     .map-hint.faded { opacity: 0; pointer-events: none; }
@@ -1186,7 +1191,9 @@
         <section class="view full" id="view-map" aria-labelledby="view-title">
           <div class="map-toolbar" id="map-toolbar"></div>
           <div class="map-wrap" id="map-wrap">
-            <canvas id="map-canvas" role="img" aria-label="Network map. The Inventory view lists the same assets for keyboard and screen-reader use."></canvas>
+            <canvas id="map-canvas" tabindex="0" role="application" aria-roledescription="network map" aria-describedby="map-kbd" aria-label="Network map"></canvas>
+            <p id="map-kbd" class="sr-only">Arrow keys move between devices: up to a device's uplink, down to what it feeds, left and right along a row. Enter opens the details, Escape clears the selection, plus and minus zoom, 0 fits the map. The Inventory view lists the same assets.</p>
+            <div id="map-live" class="sr-only" aria-live="polite"></div>
             <div class="map-empty" id="map-empty" hidden></div>
             <div class="map-hint" id="map-hint">Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type</div>
             <div class="map-legend" id="map-legend"></div>
@@ -1654,7 +1661,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.53.000';
+  const VERSION = '2.54.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -8119,7 +8126,7 @@
     const layouts = new Map(locs.map((l) => [l, C.rackLayout(S.assets, l)]));
     const power = new Map(locs.map((l) => [l, C.rackPower(S.assets, l)]));
     if (!locs.length) {
-      setHTML(el, html`<div class="card"><div class="empty">${icon('rack')}<br><strong>No racks yet.</strong><br>A rack is a location: give rack-mounted assets a location such as <span class="mono">HQ Server Room Rack A</span> and a <b>Rack position (U)</b>, or any location with "Rack" in its name shows up here.</div></div>`);
+      setHTML(el, html`<div class="card"><div class="empty">${icon('rack')}<br><strong>No racks yet.</strong><br>A rack is a location: give rack-mounted assets a location such as <span class="mono">HQ Server Room Rack A</span> and a <b>Rack position (U)</b>, or any location with "Rack" in its name shows up here.<div class="row" style="justify-content:center;margin-top:14px;gap:8px"><button type="button" class="btn primary" data-act="add-asset">${icon('plus')} Add asset</button><button type="button" class="btn" data-act="goto" data-route="inventory">${icon('list')} Set locations in the inventory</button></div></div></div>`);
       return;
     }
     const L = layouts.get(rk.loc);
@@ -9306,6 +9313,16 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     }
     const famColor = (cat) => G.colors.cat[C.colorSlot(cat)];
     const statusColor = (st) => ({ good: G.colors.good, warning: G.colors.warn, info: G.colors.info, critical: G.colors.crit })[C.getStatus(st).tone] || G.colors.text3;
+    // status has a shape as well as a colour (it must not rest on colour alone): online a circle, warning a
+    // triangle, maintenance a diamond, offline a square; the legend uses the same shapes
+    function statusPath(c, st, x, y, r) {
+      const tone = C.getStatus(st).tone;
+      c.beginPath();
+      if (tone === 'warning') { const h = r * 1.3; c.moveTo(x, y - h); c.lineTo(x + h, y + h * 0.75); c.lineTo(x - h, y + h * 0.75); c.closePath(); }
+      else if (tone === 'info') { const h = r * 1.3; c.moveTo(x, y - h); c.lineTo(x + h, y); c.lineTo(x, y + h); c.lineTo(x - h, y); c.closePath(); }
+      else if (tone === 'critical') { const h = r * 0.95; c.rect(x - h, y - h, h * 2, h * 2); }
+      else c.arc(x, y, r, 0, Math.PI * 2);
+    }
 
     function visibleAssets() {
       const f = G.filter;
@@ -10661,10 +10678,13 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       G.path = { nodes, links };
     }
     function updateMatches() {
-      if (!G.query) { G.matches = null; return; }
+      G.matchAt = null;
+      const cnt = $('#map-search-count');
+      if (!G.query) { G.matches = null; if (cnt) cnt.textContent = ''; return; }
       const pred = C.compileQuery(G.query, { idx: idx(), now: Date.now(), changed: changedSet(), defaultOwner: defaultOwner() });
       G.matches = new Set();
       for (const n of G.nodes.values()) if (pred(n.asset)) G.matches.add(n.key);
+      if (cnt) cnt.textContent = G.matches.size ? G.matches.size + ' found' : 'none';
     }
     function select(id, center) {
       const key = id ? C.lower(id) : null;
@@ -11027,7 +11047,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           roundRect(c, x, y, W, NODE_H, 12); c.fillStyle = col.surface; c.fill();
           c.lineWidth = (sel || match ? 3 : 1.2) / k; c.strokeStyle = sel || match ? col.accent : isExternal(a) ? col.text3 : col.cardBorder; c.stroke();
           c.fillStyle = famColor(a.category); c.fillRect(x + 12, y + 12, 36, 36);
-          c.fillStyle = statusColor(a.status); c.fillRect(x + W - 22, y + NODE_H / 2 - 7, 14, 14);
+          c.fillStyle = statusColor(a.status); statusPath(c, a.status, x + W - 16, y + NODE_H / 2, 8); c.fill();
           continue;
         }
         const sel = n.key === G.selected, hov = G.hoverNode === n, match = G.matches && G.matches.has(n.key);
@@ -11070,7 +11090,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           if (two) { c.fillStyle = col.text2; c.font = fs2 + 'px ' + font; c.fillText(fitText(c, typeLine(a), tw), tx, top + fs1 + gap); }
           c.textBaseline = 'alphabetic';
           const sc = statusColor(a.status);
-          c.beginPath(); c.arc(x + W - 13, n.y, Math.max(4.2, 3 / k), 0, Math.PI * 2); c.fillStyle = sc; c.fill();
+          statusPath(c, a.status, x + W - 13, n.y, Math.max(4.2, 3.4 / k)); c.fillStyle = sc; c.fill();
           continue;
         }
         // icon tile, tinted with the device family colour
@@ -11092,7 +11112,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         // status: a dot on the right edge, with a halo when it needs attention
         const sc = statusColor(a.status), sx = x + W - 13, sy = n.y;
         if (a.status && a.status !== 'online') { c.beginPath(); c.arc(sx, sy, 8, 0, Math.PI * 2); c.fillStyle = sc; c.globalAlpha = alpha * 0.18; c.fill(); c.globalAlpha = alpha; }
-        c.beginPath(); c.arc(sx, sy, 4.2, 0, Math.PI * 2); c.fillStyle = sc; c.fill();
+        statusPath(c, a.status, sx, sy, 4.4); c.fillStyle = sc; c.fill();
         if (changed.has(n.key)) { c.beginPath(); c.arc(x + W - 13, y + NODE_H - 12, 3, 0, Math.PI * 2); c.fillStyle = col.warn; c.fill(); }
         // tabs on the card's edges: owner (top left), network role (top right), extra links (bottom right), pinned (bottom left)
         const tab = (label, tx0, ty0, opts) => {
@@ -11320,6 +11340,56 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const f = Math.exp(-(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * 0.0015);
       zoomAt(p.x, p.y, f);
     }, { passive: false });
+    // Keyboard: walk the map like a tree. Up: the uplink; down: what it feeds; left / right: along the row.
+    // The camera follows the device (a short glide, or a jump with reduced motion) and a live region reads it out.
+    let glide = null;
+    const reveal = (n) => {
+      const k = G.view.k, sx = G.view.x + n.tx * k, sy = G.view.y + n.ty * k, m = 90;
+      if (sx > m && sx < G.w - m && sy > m && sy < G.h - 150) return;
+      const to = { x: G.w / 2 - n.tx * k, y: G.h / 2 - n.ty * k };
+      if (!motionOK) { G.view.x = to.x; G.view.y = to.y; G.dirty = true; kick(); return; }
+      const from = { x: G.view.x, y: G.view.y }, t0 = performance.now(), id = {}; glide = id;
+      const stepG = (now) => { if (glide !== id) return; const t = Math.min(1, (now - t0) / 260), e = 1 - (1 - t) ** 3; G.view.x = from.x + (to.x - from.x) * e; G.view.y = from.y + (to.y - from.y) * e; G.dirty = true; kick(); if (t < 1) requestAnimationFrame(stepG); };
+      requestAnimationFrame(stepG);
+    };
+    const announce = (n) => {
+      const a = n.asset, up = G.nodes.get(C.lower(a.parentId || '')), below = Array.from(G.nodes.values()).filter((q) => C.lower(q.asset.parentId || '') === n.key).length;
+      const band = G.bandOf && G.bandOf.get(n.key), role = band != null && C.MAP_BANDS[band] ? C.MAP_BANDS[band].label : '';
+      $('#map-live').textContent = [a.hostname, C.getCategory(a.category).label, C.str(a.ip) || '', C.getStatus(a.status).label, role && 'row: ' + role,
+        up ? 'uplink ' + up.asset.hostname : 'no uplink on the map', below ? below + ' below' : ''].filter(Boolean).join(', ');
+    };
+    const kbdPick = (n) => { if (!n) return; select(n.asset.id); reveal(n); announce(n); };
+    G.reveal = reveal; G.announce = announce;
+    canvas.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const nodes = Array.from(G.nodes.values());
+      if (!nodes.length) return;
+      const cur = G.selected && G.nodes.get(G.selected);
+      const top = () => nodes.reduce((b, q) => (q.ty < b.ty || (q.ty === b.ty && q.tx < b.tx) ? q : b));
+      const nearest = (list, x) => list.reduce((b, q) => (!b || Math.abs(q.tx - x) < Math.abs(b.tx - x) ? q : b), null);
+      let handled = true;
+      if (/^Arrow/.test(e.key) && !cur) kbdPick(top());
+      else if (e.key === 'ArrowUp') {
+        const up = G.nodes.get(C.lower(cur.asset.parentId || ''));
+        kbdPick(up || nearest(nodes.filter((q) => q.ty < cur.ty - 2 && q.ty === Math.max(...nodes.filter((r) => r.ty < cur.ty - 2).map((r) => r.ty))), cur.tx));
+      } else if (e.key === 'ArrowDown') {
+        const kids = nodes.filter((q) => C.lower(q.asset.parentId || '') === cur.key);
+        const below = nodes.filter((q) => q.ty > cur.ty + 2);
+        kbdPick(nearest(kids, cur.tx) || (below.length ? nearest(below.filter((q) => q.ty === Math.min(...below.map((r) => r.ty))), cur.tx) : null));
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        const row = nodes.filter((q) => Math.abs(q.ty - cur.ty) < 2 && (q.tx - cur.tx) * dir > 0);
+        kbdPick(nearest(row, cur.tx));
+      } else if (e.key === 'Home') kbdPick(top());
+      else if ((e.key === 'Enter' || e.key === ' ') && cur) openDrawer(cur.asset.id);
+      else if (e.key === 'Escape' && cur) { select(null); $('#map-live').textContent = 'Selection cleared'; }
+      else if (e.key === '+' || e.key === '=') zoomAt(G.w / 2, G.h / 2, 1.25);
+      else if (e.key === '-' || e.key === '_') zoomAt(G.w / 2, G.h / 2, 0.8);
+      else if (e.key === '0') fit();
+      else handled = false;
+      if (handled) { e.preventDefault(); e.stopPropagation(); }
+    });
+    canvas.addEventListener('focus', () => { if (!G.selected) $('#map-live').textContent = G.nodes.size + ' devices on the map. Press an arrow key to start at the top.'; });
     canvas.addEventListener('dblclick', (e) => { const p = local(e); const n = nodeAt(p.x, p.y); if (n) openAssetForm(n.asset.id); });
 
     /* ---------- toolbar ---------- */
@@ -11337,7 +11407,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           <option value="all">Show: everything</option><option value="infra">Show: infrastructure</option><option value="network">Show: network gear</option>
           <option value="physical">Show: physical only</option><option value="active">Show: active only</option>
           <option value="mine">Show: ours (default owner)</option><option value="external">Show: other owners</option></select>
-        <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" /></div>
+        <div class="search-box">${icon('search')}<input type="search" class="input sm" id="map-search" placeholder="Highlight… (e.g. status:offline)" aria-label="Highlight assets on the map" aria-describedby="map-search-count" title="Enter shows every match, then steps through them (Shift+Enter goes back)" /><span id="map-search-count" class="map-search-count" aria-live="polite"></span></div>
         <span class="grow"></span>
         <button type="button" class="btn sm" id="map-outage" title="What goes down if a device fails" aria-label="Outage impact">${icon('alert')} <span class="btn-text">If it fails…</span></button>
         <button type="button" class="btn sm" id="map-opts" aria-haspopup="menu" aria-label="Display options">${icon('layers')} <span class="btn-text">Display</span></button>
@@ -11359,7 +11429,18 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       let t;
       $('#map-search').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { G.query = e.target.value.trim(); updateMatches(); G.dirty = true; kick(); }, 120); });
       $('#map-search').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && G.matches && G.matches.size) { e.preventDefault(); fit(G.matches, 1.2); }
+        // Enter: first all the matches in view, then each one in turn (Shift+Enter goes back), the camera following
+        if (e.key === 'Enter' && G.matches && G.matches.size) {
+          e.preventDefault();
+          const list = Array.from(G.matches).map((k) => G.nodes.get(k)).filter(Boolean).sort((a, b) => a.ty - b.ty || a.tx - b.tx);
+          const cnt = $('#map-search-count');
+          if (G.matchAt == null && list.length > 1) { fit(G.matches, 1.2); G.matchAt = -1; if (cnt) cnt.textContent = list.length + ' found · Enter for each'; return; }
+          const at = G.matchAt == null || G.matchAt < 0 ? (e.shiftKey ? list.length - 1 : 0) : (G.matchAt + (e.shiftKey ? -1 : 1) + list.length) % list.length;
+          G.matchAt = at;
+          const n = list[at];
+          select(n.asset.id); G.reveal(n); G.announce(n);
+          if (cnt) cnt.textContent = (at + 1) + ' / ' + list.length;
+        }
         if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.target.value = ''; G.query = ''; updateMatches(); G.dirty = true; kick(); }
       });
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
@@ -11407,7 +11488,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const lg = $('#map-legend');
       const shut = prefs.mapLegend === false && !lg.classList.contains('open');
       lg.classList.toggle('shut', prefs.mapLegend === false);
-      const dot = (v) => html`<span class="dot" style="${'width:8px;height:8px;border-radius:50%;display:inline-block;background:var(' + v + ')'}"></span>`;
+      const SHAPES = { '--good': 'border-radius:50%', '--warn': 'clip-path:polygon(50% 0,100% 100%,0 100%);width:10px;height:9px', '--info': 'clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);width:10px;height:10px', '--crit': 'border-radius:1px' };
+      const dot = (v) => html`<span class="dot" style="${'width:8px;height:8px;display:inline-block;background:var(' + v + ');' + (SHAPES[v] || 'border-radius:50%')}"></span>`;
       const site = S.doc.layoutMode === 'location';
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${String(!shut)}" data-act="toggle-legend" title="Show or hide the legend">${icon('info')} Legend</button>
         <div class="lg-sec"><span class="lg-h">Devices</span>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}</div>
@@ -11712,6 +11794,19 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   $('#btn-collapse').addEventListener('click', () => { prefs.collapsed = !prefs.collapsed; savePrefs(); $('#app').classList.toggle('collapsed', prefs.collapsed); setTimeout(() => S.route === 'map' && Map_.show(), 250); });
   $('#btn-palette').addEventListener('click', () => openPalette());
   $('#btn-add').addEventListener('click', () => openAssetForm());
+  // Text cut short (an ellipsis, or clipped) shows in full as a tooltip when pointed at or focused, wherever it is
+  const fullText = (e) => {
+    let el = e.target;
+    for (let i = 0; i < 4 && el && el.nodeType === 1 && el !== document.body; i++, el = el.parentElement) {
+      if (el.title || el.hasAttribute('aria-label') && el.dataset.autotip === undefined) return;
+      if (el.scrollWidth > el.clientWidth + 1 && el.textContent.trim()) {
+        const cs = getComputedStyle(el);
+        if (cs.textOverflow === 'ellipsis' || /hidden|clip/.test(cs.overflowX)) { el.title = el.textContent.trim().replace(/\s+/g, ' '); el.dataset.autotip = ''; return; }
+      }
+    }
+  };
+  document.addEventListener('mouseover', fullText, { passive: true });
+  document.addEventListener('focusin', fullText);
   $('#btn-save').addEventListener('click', (e) => save({ withNote: e.shiftKey }));
   $('#btn-save-menu').addEventListener('click', (e) => openMenu(e.currentTarget, [
     { label: 'Save', icon: 'save', hint: 'Ctrl S', fn: () => save() },

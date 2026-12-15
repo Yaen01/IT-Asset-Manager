@@ -83,7 +83,14 @@ The first save asks for your name; it signs your log entries.
   only where they can be read and never cover a card or another label. Several
   cables from one device into another network or site leave by one port and
   run as one trunk that branches near the devices; rows that wrap join their
-  parent by a lane right under it.
+  parent by a lane right under it. **Keyboard:** Tab to the map, then the arrow
+  keys walk it like a tree (up to a device's uplink, down to what it feeds, left
+  and right along its row), Home goes to the top, Enter opens the details, Esc
+  clears, + − 0 zoom and fit; the view follows and a screen reader reads each
+  device out. In the highlight box, Enter shows every match, then steps through
+  them one by one (Shift+Enter goes back), with a count beside the box. A
+  device's status is shown by shape as well as colour (online ●, warning ▲,
+  maintenance ◆, offline ■).
 - **Service history** – repairs, maintenance, upgrades and incidents per
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge
@@ -420,7 +427,14 @@ overlapping cards, cables through cards or labels, colliding labels and tabs,
 crossings, corners and detours, upward flow, the smallest text drawn on screen,
 frames without a readable name, cards under the legend or buttons, how much of
 the screen the map uses, and text contrast (metrics after Dunne & Shneiderman
-and Purchase). It fails on any finding.
+and Purchase). It fails on any finding. `node tests/e2e/maptypes.mjs` checks the
+map's structure for ten mixes of asset types (every type at once, Wi-Fi clients,
+PCs behind desk phones, a VDI farm, cloud VMs with no host, a UPS/PDU chain, a
+router WAN, HA pairs, roles set by hand, a 180-device switch), and
+`node tests/e2e/ux.mjs` audits every page for text cut short without a tooltip,
+controls hidden under others, targets under 24px, dialogs that leak focus or do
+not give it back, 320px reflow, reduced motion, empty and stress data
+(80-character names, Chinese, Arabic, emoji, huge costs) and keyboard-only use.
 
 ## Shortcuts
 

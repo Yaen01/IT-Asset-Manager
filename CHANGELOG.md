@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.54.000 (2026-12-15)
+
+- **The map works from the keyboard.** Tab to the map; the arrow keys walk it like a tree (up to the
+  uplink, down to what a device feeds, left and right along a row), Home goes to the top, Enter opens
+  the details, Esc clears the selection, + − 0 zoom and fit. The view glides to the device (jumps with
+  reduced motion) and a screen reader reads it out: name, type, address, status, row and uplink.
+- **Highlight search steps through its matches.** Enter shows them all, then each in turn with the view
+  following (Shift+Enter goes back); a count sits beside the box ("3 / 12").
+- **Status is not told by colour alone.** On the map and in its legend: online ●, warning ▲,
+  maintenance ◆, offline ■.
+- **No text is cut short without a way to read it.** Anywhere in the app, pointing at or focusing text
+  that ends in "…" shows it in full.
+- Row checkboxes in the inventory are 24px on phones and touch screens; the empty Racks page offers
+  *Add asset* and a way to the inventory.
+- New test audits (not committed): map structure by asset type (`maptypes.mjs`) and a UX audit of every
+  page (`ux.mjs`).
+
 ## 2.53.000 (2026-12-15)
 
 - **The map is readable at every zoom.** Between 30% and 62% zoom card text was drawn at 4–8px (noise,
