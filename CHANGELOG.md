@@ -3,6 +3,21 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.50.000 (2026-12-15)
+
+- **The two sides of a meshed core sit side by side.** When a network's halves share no
+  primary uplink (each under its own CN, tied only by additional uplinks or port links), they
+  were laid out as separate trees and packed one above the other. Trees tied by any cable now
+  stay on one row, however wide, in their network frame or without networks.
+- **Those ties are always drawn.** An additional uplink or port link that is the only
+  connection between two such trees is shown without clicking; the other secondary links
+  still wait for a click.
+- **CN / CDN branches no longer wrap below each other** inside a tree when they are cabled to
+  each other or there are at most four of them, so every CDN stays on the CDN row. Larger
+  fan-outs of unrelated branches still wrap to keep big maps readable.
+- **Zoomed out, network name chips stay inside their frame** (a short frame drops the count,
+  then shortens the name), and the tiny in-frame title no longer smudges the corner.
+
 ## 2.49.000 (2026-12-15)
 
 - **Fixed: a core switch drawn below the switches it serves.** The CN, CDN and DN layers

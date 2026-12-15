@@ -1627,7 +1627,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.49.000';
+  const VERSION = '2.50.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9461,8 +9461,18 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const first = order.length;
         const before = new Map(rowRight); // what was already placed on each row before this branch
         const bands = [];
-        // (a lone device with nothing below it never wraps: it stays on its row beside its siblings)
-        { let cur = [], w = 0; for (const c of others) { const cw = estW(c); if (cur.length && w + cw > WRAP_W && (kids.get(C.lower(c.id)) || []).length) { bands.push(cur); cur = []; w = 0; } cur.push(c); w += cw; } if (cur.length) bands.push(cur); }
+        // (a lone device with nothing below it never wraps: it stays on its row beside its siblings; nor does a CN / CDN
+        // meshed with a sibling or one of up to four: one side of a meshed core is never put under the other, however wide the map gets)
+        // CN / CDN branches cabled to each other (a secondary link between them) are the two sides of one meshed core
+        const meshed = new Set();
+        if (others.length > 1 && others.some((c) => bandMap.get(C.lower(c.id)) <= 2)) {
+          const owner = new Map();
+          others.forEach((c, i) => { for (const k of subtree(c, new Set())) owner.set(k, i); });
+          for (const [k, i] of owner) for (const o of meshAdj.get(k) || []) { const j = owner.get(o); if (j !== undefined && j !== i) { meshed.add(others[i]); meshed.add(others[j]); } }
+        }
+        const coreKids = others.filter((c) => bandMap.get(C.lower(c.id)) <= 2).length; // a few (a pair, a quad) always share their row
+        const keepRow = (c) => bandMap.get(C.lower(c.id)) <= 2 && (meshed.has(c) || coreKids <= 4);
+        { let cur = [], w = 0; for (const c of others) { const cw = estW(c); if (cur.length && w + cw > WRAP_W && (kids.get(C.lower(c.id)) || []).length && !keepRow(c)) { bands.push(cur); cur = []; w = 0; } cur.push(c); w += cw; } if (cur.length) bands.push(cur); }
         let laneX = null, bandLeft = cursor;
         if (bands.length > 1) { laneX = cursor + 8; cursor += LANE_W; bandLeft = cursor; }
         bands.forEach((band, bi) => {
@@ -9509,6 +9519,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         for (const [ry, r] of rows) { rowRight.set(ry, Math.max(rowRight.get(ry) || -Infinity, r[1])); far = Math.max(far, r[1]); }
         cursor = Math.max(cursor, far + GAP);
         return [Math.min(left, x) + shift, Math.max(right, x) + shift];
+      }
+      // devices joined by any cable (primary, additional uplink, port link): trees joined only by additional uplinks
+      // (two halves of a network, each under its own core switch) are kept side by side
+      const meshAdj = new Map();
+      {
+        const index = idx();
+        const join = (x, y) => { if (!x || !y) return; const kx = C.lower(x.id), ky = C.lower(y.id); if (kx === ky || !ids.has(kx) || !ids.has(ky)) return; for (const [u, v] of [[kx, ky], [ky, kx]]) { if (!meshAdj.has(u)) meshAdj.set(u, new Set()); meshAdj.get(u).add(v); } };
+        for (const a of list) { join(a, realParent(a)); for (const h of C.uplinkNames(a, index)) join(a, index.host(h)); for (const e of a.interfaces || []) join(a, index.host(e.peer)); }
       }
       // Each network (tree) is laid out on its own, then the networks are arranged as a tree of blocks:
       // a network below the network its router uplinks to, side by side otherwise.
@@ -9581,12 +9599,36 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           g.kids.sort((x, y) => C.naturalCompare(x.name, y.name));
           Object.assign(g, netInfo(g));
         }
+        // Blocks of one network joined by cables (only additional uplinks or port links, else they would be one
+        // tree) form a cluster: its blocks sit side by side on one row, never wrapped one under the other, however
+        // wide that makes the network. Clusters (and lone blocks) are packed as before.
+        const blockIdx = new Map(); bs.forEach((b, i) => { for (const k of b.keys) blockIdx.set(k, i); });
+        const clusterShelf = (g, rw) => {
+          const inG = new Set(g.blocks.map((b) => bs.indexOf(b)));
+          const seen = new Set(), clusters = [];
+          for (const b of g.blocks) {
+            if (seen.has(b)) continue;
+            const cl = [], stack = [b]; seen.add(b);
+            while (stack.length) {
+              const x = stack.pop(); cl.push(x);
+              for (const k of x.keys) for (const o of meshAdj.get(k) || []) { const bi = blockIdx.get(o); if (bi === undefined || !inG.has(bi)) continue; const y = bs[bi]; if (!seen.has(y)) { seen.add(y); stack.push(y); } }
+            }
+            cl.sort((x, y) => g.blocks.indexOf(x) - g.blocks.indexOf(y));
+            clusters.push(cl);
+          }
+          const boxes = clusters.map((cl) => ({ w: cl.reduce((t, b) => t + (b.x1 - b.x0), 0) + GAP * 3 * (cl.length - 1), h: Math.max(...cl.map((b) => b.y1 - b.y0)) }));
+          const lay = shelf(boxes, rw, GAP * 3, GAP_Y * 0.6);
+          const at = new Map();
+          clusters.forEach((cl, ci) => { let x = lay.at[ci].x; for (const b of cl) { at.set(b, { x, y: lay.at[ci].y }); x += b.x1 - b.x0 + GAP * 3; } });
+          g.blocks.forEach((b, i) => { b.cluster = clusters.findIndex((cl) => cl.includes(b)); });
+          return { at: g.blocks.map((b) => at.get(b)), w: lay.w, h: lay.h };
+        };
         const tops = groups.filter((g) => !g.up).sort((x, y) => y.keys.length - x.keys.length || C.naturalCompare(x.name, y.name));
         // sizes for a given row width: a network's parts wrap into rows inside its frame, and a network with the
         // networks below it is one unit, the network on top and the ones below in wrapped rows
         const measure = (rw) => {
           const unit = (g) => {
-            g.lay = shelf(g.blocks.map((b) => ({ w: b.x1 - b.x0, h: b.y1 - b.y0 })), rw, GAP * 3, GAP_Y * 0.6);
+            g.lay = clusterShelf(g, rw);
             g.inner = Math.max(g.lay.w, g.minW - NET_PAD * 2); g.w = g.inner + NET_PAD * 2; g.h = g.lay.h + NET_PAD * 2 + NET_HEAD + 14;
             for (const c of g.kids) unit(c);
             g.kidLay = shelf(g.kids.map((c) => ({ w: c.uw, h: c.uh })), Math.max(rw, g.w), NET_GAP, NET_GAP_Y);
@@ -9617,6 +9659,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         tops.forEach((g, i) => put(g, top.at[i].x, top.at[i].y));
         G.netOf = new Map();
         groups.forEach((g, i) => { for (const k of g.keys) G.netOf.set(k, i); });
+        G.blockOf = blockIdx;
       }
       // subtree members, for "where do this branch's redundant uplinks go?"
       const subtree = (a, out) => { out.add(C.lower(a.id)); for (const c of kids.get(C.lower(a.id)) || []) if (!out.has(C.lower(c.id))) subtree(c, out); return out; };
@@ -9763,6 +9806,10 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const hp = l.kind !== 'extra' && l.kind !== 'iface' && (G.podOf.get(l.b) || G.podOf.get(l.a));
         if (hp && (hp.host === l.a || hp.host === l.b)) { l.pod = hp; (hp.links = hp.links || []).push(l); }
       }
+      for (const l of G.links) {
+        const ba = G.blockOf && G.blockOf.get(l.a), bb = G.blockOf && G.blockOf.get(l.b);
+        l.bridge = S.doc.layoutMode !== 'location' && (l.kind === 'extra' || l.kind === 'iface') && ba !== undefined && bb !== undefined && ba !== bb && G.netOf && G.netOf.get(l.a) === G.netOf.get(l.b);
+      }
       for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; l.types = li.types; }
       // Several cables between the same two networks are drawn as one bundle with a count (the cables of a
       // selected or hovered device are still drawn one by one). Many crossing cables between frames are the
@@ -9896,7 +9943,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // test hook: each drawn cable's path in map coordinates, and what the pointer would pick at a point
     G.cablePaths = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { sig: l.sig, a: G.nodes.get(l.a).asset.hostname, b: G.nodes.get(l.b).asset.hostname, types: l.types || [], pts: g.type === 'p' ? g.pts : [pointAt(g, 0), pointAt(g, 0.5), pointAt(g, 1)], own: g.type === 'p' ? g.hit || g.pts : null }; });
     G.hoverSig = () => (G.hoverLink ? G.hoverLink.sig : null);
-    G.cableReport = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { a: l.a, b: l.b, kind: l.kind, type: g.type, routed: !!g.routed, through: g.type === 'p' ? throughNodes(g.pts, [l.a, l.b]) : 0, cross: !!(G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)) }; });
+    G.cableReport = () => G.links.filter((l) => !inPod(l) && !quiet(l)).map((l) => { const g = linkGeom(l); return { a: l.a, b: l.b, kind: l.kind, bridge: !!l.bridge, type: g.type, routed: !!g.routed, through: g.type === 'p' ? throughNodes(g.pts, [l.a, l.b]) : 0, cross: !!(G.netOf && G.netOf.size && G.netOf.get(l.a) !== G.netOf.get(l.b)) }; });
     function netFrame(net, target) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const k of net.keys) {
@@ -9932,7 +9979,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // Display menu: "always" draws them all.
     const extrasOnSelect = () => prefs.mapExtrasOnSelect !== 'always';
     const picked = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected;
-    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !picked(l);
+    // (a cable that is the only tie between two trees of one network, such as the halves under two core switches,
+    // is always drawn: without it the two sides look unconnected)
+    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !l.bridge && !picked(l);
     const quiet = (l) => quietExtra(l) || (!!l.bundle && !picked(l));
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
@@ -10582,6 +10631,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         c.globalAlpha = dim ? 0.3 : 1;
         if (none) c.setLineDash([6, 5]);
         c.strokeStyle = hot ? col.accent : tint; c.lineWidth = (hot ? 2 : 1.4) / Math.min(1, G.view.k); c.stroke(); c.setLineDash([]);
+        // zoomed out, the name chip drawn on top replaces the title (too small to read, it only smudged the corner)
+        if (S.doc.layoutMode !== 'location' && G.view.k < 0.55) { c.globalAlpha = 1; continue; }
         c.save(); c.translate(f.x + 10, f.y + 7); c.scale(14 / 24, 14 / 24);
         c.strokeStyle = tint; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('map')); c.restore();
         c.font = '12px ' + font; const sub = net.sub ? ' · ' + net.sub : ''; const sw = c.measureText(sub).width;
@@ -10897,10 +10948,16 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         const u = 1 / G.view.k; // one screen pixel
         c.globalAlpha = net.keys.every(dimmed) ? 0.4 : 1;
         c.font = '600 ' + 13 * u + 'px ' + font;
-        const name = fitText(c, none ? 'No network' : net.label, Math.max(40 * u, Math.min(220 * u, f.w - 30 * u)));
-        const nw = c.measureText(name).width;
+        // the chip never sticks out of its frame: in a narrow frame the count goes first, then the name is cut short
+        const avail = f.w - 16 * u;
+        if (avail < 44 * u) continue;
         c.font = 11 * u + 'px ' + font;
-        const count = net.keys.length + '', cw = c.measureText(count).width;
+        let count = net.keys.length + '', cw = c.measureText(count).width;
+        c.font = '600 ' + 13 * u + 'px ' + font;
+        const full = c.measureText(none ? 'No network' : net.label).width;
+        if (full + cw + 26 * u > avail) { count = ''; cw = 0; }
+        const name = fitText(c, none ? 'No network' : net.label, Math.min(220 * u, avail - 20 * u - (count ? cw + 6 * u : 0)));
+        const nw = c.measureText(name).width;
         const w = nw + cw + 26 * u, h = 24 * u, x = f.x + 8 * u, y = f.y + 8 * u;
         const sx = G.view.x + x * G.view.k, sy = G.view.y + y * G.view.k, sw = Math.min(w, f.w - 16 * u) * G.view.k, sh = 24;
         if (taken.some((r) => sx < r.x + r.w + 4 && r.x < sx + sw + 4 && sy < r.y + r.h + 4 && r.y < sy + sh + 4)) continue;

@@ -289,6 +289,13 @@ cable is still drawn, crossing other cables if it must. Routers, firewalls and
 access switches follow their cabling: one whose primary uplink is a lower-class
 device is drawn directly under that uplink.
 
+Two sides of a network that share no primary uplink (each under its own core
+switch, tied together only by *Additional Uplinks* or port links) are drawn
+**side by side** on the same rows, however wide that makes the map, and the
+links tying them together are always drawn. Core and core / distribution
+branches under one device stay on their row too when they are cabled to each
+other, or when there are no more than four of them.
+
 ### Networks (map frames)
 
 Give a device a **Network** (one name per device, e.g. `OT`, `Guest Wi-Fi`,
@@ -316,7 +323,8 @@ PLC-L1-01,SW-OT-CORE-01,
   fans out instead of criss-crossing. Hover a bundle for its networks, click it
   to list its cables (click one to edit it); a selected device's own cables are
   drawn one by one.
-- The map draws **only primary uplinks**. A device's additional uplinks and
+- The map draws **only primary uplinks**, plus the links that are the only tie
+  between two separate trees. A device's other additional uplinks and
   port links appear when you click it (a *+N* badge shows how many it has) and
   go away when you click elsewhere; hovering shows nothing new. *Display* can
   draw them always instead (untick *Only when a device is clicked*).
