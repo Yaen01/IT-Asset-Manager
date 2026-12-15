@@ -1627,7 +1627,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.47.000';
+  const VERSION = '2.48.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9918,6 +9918,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       return n;
     }
+    // A cable's ports at each end: that device's own Interfaces entries, or else the port the other end names for
+    // it ("eth0>CDN-HQ-DIST-01:ge-0/0/11" on the server gives the switch end ge-0/0/11 when the switch lists nothing;
+    // it used to show "?")
+    function cableEnds(l) {
+      const endPorts = (own, other) => own.length ? own : other.filter((e) => e.peerInterface).map((e) => ({ name: e.peerInterface, peerInterface: e.name }));
+      return { a: endPorts(l.ifA || [], l.ifB || []), b: endPorts(l.ifB || [], l.ifA || []) };
+    }
+    G.cableEnds = (ha, hb) => { const l = G.links.find((x) => (G.nodes.get(x.a).asset.hostname === ha && G.nodes.get(x.b).asset.hostname === hb) || (G.nodes.get(x.a).asset.hostname === hb && G.nodes.get(x.b).asset.hostname === ha)); if (!l) return null; const e = cableEnds(l); const flip = G.nodes.get(l.a).asset.hostname !== ha; return { [ha]: (flip ? e.b : e.a).map((x) => x.name), [hb]: (flip ? e.a : e.b).map((x) => x.name) }; };
     const NO_ROUTES = new Map();
     let hopCache = { key: null, hops: new Map() };
     function routes() {
@@ -10623,6 +10631,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if ((l.ifA.length || l.ifB.length || typeTxt) && !dim && (G.view.k > 0.85 || hover || onPath) && prefs.mapLabels) {
           c.font = '10px ' + mono;
           const named = (list) => list.filter((e) => !/^uplink(-\d+)?$/i.test(e.name) || e.peerInterface); // "uplink" stands in for an unknown port
+          const { a: portsA, b: portsB } = cableEnds(l);
           const lab = (list, t) => {
             if (!list.length) return;
             const txt = list.length > 1 ? list[0].name + ' +' + (list.length - 1) : list[0].name;
@@ -10636,7 +10645,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           };
           if (g.type === 'p') {
             // one label on the cable's own leg: "top port ↔ bottom port"
-            const topIf = g.top === 'a' ? l.ifA : l.ifB, botIf = g.top === 'a' ? l.ifB : l.ifA;
+            const topIf = g.top === 'a' ? portsA : portsB, botIf = g.top === 'a' ? portsB : portsA;
             const name = (list) => (list.length ? list[0].name + (list.length > 1 ? ' +' + (list.length - 1) : '') : '');
             const own = g.routed ? g.pts.slice(1).reduce((best, p, i) => { const q = g.pts[i]; const len = Math.abs(p.x - q.x) + Math.abs(p.y - q.y); return len > best.len ? { len, seg: [q, p] } : best; }, { len: -1, seg: g.pts.slice(-2) }).seg : g.hit || g.pts.slice(-2);
             const mid = { x: (own[0].x + own[own.length - 1].x) / 2, y: (own[0].y + own[own.length - 1].y) / 2 };
@@ -10650,8 +10659,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             c.textAlign = 'left'; c.textBaseline = 'alphabetic';
           } else {
             const aIsTop = g.type === 'c' ? G.nodes.get(l.a).y <= G.nodes.get(l.b).y : true;
-            lab(named(l.ifA), aIsTop ? 0.22 : 0.78);
-            lab(named(l.ifB), aIsTop ? 0.78 : 0.22);
+            lab(named(portsA), aIsTop ? 0.22 : 0.78);
+            lab(named(portsB), aIsTop ? 0.78 : 0.22);
             if (typeTxt) lab([{ name: typeTxt }], 0.5);
           }
         }

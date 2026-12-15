@@ -3,6 +3,14 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.48.000 (2026-12-14)
+
+- **Fixed: a cable's port label showed `?` for a port that was known.** When only one
+  device listed the connection in its *Interfaces* (the server's `eth0>CDN-HQ-DIST-01:ge-0/0/11`,
+  nothing on the switch), the map labelled the cable `? ↔ eth0`. Each end now takes its own
+  entry, or else the port the other end names for it: `ge-0/0/11 ↔ eth0`. A port nobody
+  names still shows `?`. The details panel already read it this way; the map now matches.
+
 ## 2.47.000 (2026-12-14)
 
 - **Declare a device's network role in the Asset Type cell:** `Switch [CN]`, `Switch [CDN]`,
