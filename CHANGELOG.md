@@ -3,6 +3,50 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.56.000 (2026-12-15)
+
+A new network map engine. Same features, same files: nothing in the JSON or CSV format changes.
+
+- **The map is planned for the screen it is shown on.** Every network, tree and branch keeps a set
+  of shapes it can take, from wide and low to narrow and tall, and the engine packs them in rows
+  (a line-breaking method, as in typesetting) to find the arrangement that makes the most names
+  readable at fit. Devices others depend on count for more. Where a branch folds is taken from the
+  network itself, not from fixed widths.
+- **Infrastructure grows on big maps.** Firewalls, routers and core, distribution and access
+  switches (and, less, hypervisors) are drawn larger when the map is zoomed out, so their names can
+  still be read; they shrink back to normal size as you zoom in. On a small map nothing grows at the
+  cost of a name: a growth that would hide names a smaller one shows is never chosen.
+- **Room for names follows the zoom.** Network names, captions and the gaps between frames keep a
+  readable size on screen, and frame contents move down only where they would sit under the name.
+- **Pairs share a bus.** Devices of one role that serve the same devices (two cores, a spine pair,
+  an HA pair) stand side by side, with what they serve drawn once below them. The second one's
+  uplinks are one dashed line onto the shared bus, not one cable per device.
+- **Rings and lines look like rings and lines.** Devices cabled in a ring or a chain sit in one row
+  in cable order, neighbours joined by straight links, the ring closed by one arch; a long row
+  turns back like a snake.
+- **Links that cost no clutter are always drawn:** links between neighbours on a row, ring links
+  and a pair's shared bus. Other additional uplinks still show when you click a device. Between two
+  separate trees only the most important tie is drawn.
+- **Cable weight shows load:** an uplink is thicker the more devices depend on it.
+- **Captions** over devices hung from another network (`↑ SW-ACC-3 · 7`), type names on the board
+  of unconnected devices, network cards tinted by role, and port jacks coloured by the status of
+  what is plugged in.
+- **Cut names keep whole parts:** `TEL-…-11` instead of `T…B-11`; long names on large cards use two
+  lines.
+- **A card dropped on another slides to the nearest free place**, so cards never hide each other
+  or the cables into them.
+- **Full screen, a resized window or a turned phone re-plan the map for the new shape.** The last
+  plans are kept, so leaving full screen is instant. A map planned while hidden is planned again,
+  before it is drawn, when you open it.
+- **Phones on their side** no longer get a paper-thin strip: the view opens on the top of the map at
+  a readable zoom. Very large maps can be zoomed out until all of them shows.
+- **Faster:** the shapes of blocks are worked out once and reused, so planning 2,500 devices takes
+  under a second.
+- Tests (not committed): core tests for the engine (shape curves, line breaking, row packing, and
+  the whole planner on 60 random networks: every device placed, nothing overlapping, frames holding
+  their devices, nothing above its uplink); a browser scenario for drops, full screen, PNG export
+  and a phone on its side; the map audits now use each card's real size.
+
 ## 2.55.000 (2026-12-15)
 
 - **Cables that come together into one uplink no longer glitch.** Where cables share a corner, or

@@ -59,7 +59,18 @@ The first save asks for your name; it signs your log entries.
   the *Network* field** (see below), each in its own titled frame; cables that are not
   a plain parent-to-child connection are routed through the gaps, never
   through a device; a device linked only by a backup uplink or a port link
-  sits next to the device it links to; **built for large fleets**: networks
+  sits next to the device it links to; **planned for the screen it is shown
+  on**: every network, tree and branch has a range of shapes (wide and low to
+  narrow and tall) and the map takes the arrangement that makes the most names
+  readable, counting most the devices others depend on; on big maps the
+  infrastructure cards (and, less, hypervisors) are drawn larger so their names
+  stay readable from far out, shrinking back as you zoom in, but never at the
+  cost of names a smaller growth would show; full screen, a resized window or a
+  turned phone re-plan it for the new shape; devices of one role that serve
+  the same devices (a core pair, a spine pair) stand side by side over one
+  shared bus; devices cabled in a ring or a chain sit in one row in cable order,
+  the ring closed by one arch; an uplink is drawn thicker the more devices
+  depend on it; **built for large fleets**: networks
   and separate trees are packed into rows shaped like the screen, a switch
   with hundreds of endpoints gets as many columns as it needs, very wide
   branches wrap into bands joined by a side lane, and maps of thousands of
@@ -69,7 +80,8 @@ The first save asks for your name; it signs your log entries.
   site in its own panel, laid out like the uplink tree: rows by role, network
   frames, VM groups; cables appear for the device you click, routed between
   sites too, or always from *Display*), pan/zoom/pinch, drag to pin a device
-  (pins are saved in the file), click to trace upstream and downstream paths
+  (pins are saved in the file; a card dropped on another slides to the
+  nearest free place), click to trace upstream and downstream paths
   (they glow), click a wire to edit its ports, highlight search, PNG export
   and full screen. Each device is a card with its family colour along the
   edge, its status on the right, and tabs for its owner, its network role
@@ -77,8 +89,8 @@ The first save asks for your name; it signs your log entries.
   a zoom readout (click for 100%) and an overview in the corner once you zoom
   in (click or drag it to move around). **Readable at every zoom:** close up a
   card shows everything; further out it shows only the name (and type when
-  there is room) at a size you can read, cut in the middle when it must be so
-  the end that tells devices apart stays (`PLC…-07`); far out devices are boxes
+  there is room) at a size you can read, cut in the middle when it must,
+  keeping whole parts and the end that tells devices apart (`TEL-…-11`); far out devices are boxes
   and every site and network keeps a name chip. Port labels on cables appear
   only where they can be read and never cover a card, another label or a point
   where cables meet or cross. Several cables of one kind and type from one
@@ -352,8 +364,9 @@ PLC-L1-01,SW-OT-CORE-01,
   fans out instead of criss-crossing. Hover a bundle for its networks, click it
   to list its cables (click one to edit it); a selected device's own cables are
   drawn one by one.
-- The map draws **only primary uplinks**, plus the links that are the only tie
-  between two separate trees. A device's other additional uplinks and
+- The map draws **only primary uplinks**, plus the most important link tying
+  two separate trees, links between neighbours on a row, ring links and the
+  shared bus of a pair (they add next to no lines). A device's other additional uplinks and
   port links appear when you click it (a *+N* badge shows how many it has) and
   go away when you click elsewhere; hovering shows nothing new. *Display* can
   draw them always instead (untick *Only when a device is clicked*).
@@ -424,8 +437,8 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 
 Test suites and tooling (`tests/`, `package.json`) are kept on the developer's
 machine and are git-ignored, so they are never committed or pushed. Where they
-exist, `node tests/run.mjs` runs the core logic checks and the headless-browser
-checks, and `node tests/e2e/readability.mjs` scores the map on a dozen network
+exist, `node tests/run.mjs` runs the core logic checks (the map engine among
+them, on random networks) and the headless-browser checks, and `node tests/e2e/readability.mjs` scores the map on a dozen network
 shapes, in both layouts and both themes, at fit and zoomed on a clicked device:
 overlapping cards, cables through cards or labels, colliding labels and tabs,
 crossings, corners and detours, upward flow, the smallest text drawn on screen,
