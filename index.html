@@ -955,6 +955,21 @@
     .field .help { font-size: 12px; color: var(--text-3); }
     .field .err { font-size: 12px; color: var(--crit); }
     .field .wrn { font-size: 12px; color: var(--warn); }
+    .field .hint { font-size: 12px; color: var(--accent); }
+    /* Adding: start from a similar asset, how many, and what this form has added so far */
+    .af-start { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 10px 14px; padding: 12px 14px; margin: -4px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+    .af-start .full { grid-column: 1 / -1; }
+    .af-start #af-last { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .af-preview ol { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    .af-preview li { font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); white-space: nowrap; }
+    .af-preview li.more { border-style: dashed; }
+    .af-added { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft); }
+    .af-added .ok-dot { display: inline-flex; color: var(--good, var(--accent)); }
+    .af-added .names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+    .af-serial { display: flex; gap: 6px; align-items: flex-start; }
+    .af-serial .input, .af-serial .textarea { flex: 1; min-width: 0; }
+    .af-serial .btn { flex: none; height: 34px; }
+    #af-video { margin-top: 6px; max-width: 320px; }
     .form-section { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
     .form-section::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .if-rows { display: flex; flex-direction: column; gap: 6px; }
@@ -1035,7 +1050,7 @@
     @media (max-width: 1200px) and (min-width: 861px) {
       .user-chip #user-name { display: none; } /* avatar only; the name is in Settings and on hover */
       .user-chip { padding-right: 4px; }
-      .search-trigger { min-width: 140px; }
+      .search-trigger { min-width: 44px; } /* shrinks before the bar runs off the side (long titles, "12 unsaved changes") */
       .search-trigger kbd { display: none; }
       .sync-pill { flex: none; white-space: nowrap; }
     }
@@ -1059,6 +1074,7 @@
       .view { padding: 14px 12px 30px; }
       .view.full { padding: 0; }
       .form-grid { grid-template-columns: 1fr; }
+      .af-start { grid-template-columns: minmax(0, 1fr) 84px; padding: 10px; }
       .kv { grid-template-columns: 120px 1fr; }
       .table-scroll { max-height: none; }
       /* Inventory rows become cards */
@@ -1662,7 +1678,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.57.000';
+  const VERSION = '2.58.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1809,6 +1825,34 @@
     let id = base, n = 2;
     while (taken.has(id.toLowerCase())) id = base + '-' + n++;
     return id;
+  }
+  // The next free name in a numbered series (taken: lower-cased names in use). The last number counts up and keeps its
+  // zeros: WS-HQ-101 → WS-HQ-102, AP-09 → AP-10, SW01-A → SW02-A; a name with no number gets one: PRINTER → PRINTER-2
+  function nextHostname(name, taken) {
+    const s = str(name).trim(); if (!s) return '';
+    const m = /^(.*?)(\d+)(\D*)$/.exec(s);
+    const head = m ? m[1] : s + '-', tail = m ? m[3] : '', w = m ? m[2].length : 1;
+    let n = m ? Number(m[2]) : 1;
+    for (let i = 0; i < 100000; i++) { n++; const c = head + String(n).padStart(w, '0') + tail; if (!taken || !taken.has(c.toLowerCase())) return c; }
+    return '';
+  }
+  // A name's series: what comes before its last number (WS-HQ-101 → "ws-hq-"), or '' when it has none
+  const hostSeries = (name) => { const m = /^(.*?)\d+\D*$/.exec(str(name).trim()); return m && m[1].length >= 2 ? m[1].toLowerCase() : ''; };
+  // What other assets of a model, or of a hostname series, have in common: each field at least two in three of them
+  // share. Fills an empty form field when adding (a model brings its maker, type and specs; a series its type and place).
+  const LIKE_KEYS = { model: ['manufacturer', 'category', 'specs', 'os', 'portCount', 'powerW', 'rackHeight'], series: ['category', 'manufacturer', 'model', 'location', 'owner', 'network'] };
+  function likeAssets(assets, by, value) {
+    const v = by === 'series' ? hostSeries(value) : lower(value).trim();
+    if (!v) return { n: 0, values: {} };
+    const list = (assets || []).filter((a) => (by === 'series' ? hostSeries(a.hostname) : lower(a.model).trim()) === v);
+    if (by === 'series' && list.length < 2) return { n: list.length, values: {} };
+    const values = {};
+    for (const k of LIKE_KEYS[by]) {
+      const c = new Map(); for (const a of list) { const x = str(a[k]).trim(); if (x) c.set(x, (c.get(x) || 0) + 1); }
+      let best = '', n = 0; for (const [x, m] of c) if (m > n) { best = x; n = m; }
+      if (n && n * 3 >= list.length * 2) values[k] = best;
+    }
+    return { n: list.length, values };
   }
 
   /* ---------------------------------------------------------------------
@@ -4263,6 +4307,14 @@
     }
     return Array.from(m.keys()).sort(naturalCompare);
   }
+  // Racking several in a row: the lowest free unit above this one in its rack ('' when it has none or the rack is full)
+  function nextRackUnit(a, assets) {
+    const u = rackUnitOf(a); if (u === null) return '';
+    const h = rackHeightOf(a);
+    const busy = (assets || []).filter((o) => o !== a && lower(o.location) === lower(a.location) && rackUnitOf(o) !== null).map((o) => [rackUnitOf(o), rackUnitOf(o) + rackHeightOf(o) - 1]);
+    for (let b = u + h; b + h - 1 <= 99; b++) if (!busy.some(([lo, hi]) => b <= hi && lo <= b + h - 1)) return String(b);
+    return '';
+  }
   function rackLayout(assets, location) {
     const here = assets.filter((a) => lower(a.location) === lower(location) && rackable(a));
     const placed = [], unplaced = [];
@@ -4576,6 +4628,22 @@
     const skipGateway = !(opts && opts.includeGateway) && sub.prefix < 30;
     for (let n = sub.first + (skipGateway ? 1 : 0); n <= sub.last && out.length < (count || 1); n++) if (!used.has(n)) out.push(intToIp(n));
     return out;
+  }
+  // Adding several of a kind: the next free address after one, inside its subnet when the VLAN field names one, and
+  // otherwise never the .0 or .255 of a /24 (used: every address in use, as numbers)
+  function nextIpAfter(ip, used, vlan) {
+    const n0 = ipToInt(ip); if (n0 === null) return '';
+    const sub = parseCidr(vlan), inside = !!sub && inSubnet(n0, sub), last = inside ? sub.last : 0xfffffffe;
+    for (let n = n0 + 1; n <= last; n++) if (!used.has(n) && (inside || ((n & 255) !== 0 && (n & 255) !== 255))) return intToIp(n);
+    return '';
+  }
+  const usedIpv4s = (assets) => { const s = new Set(); for (const a of assets || []) for (const n of ipv4s(a)) s.add(n); return s; };
+  // Every address of an asset moved on to the next free one (labels kept; DHCP stays DHCP; other values are dropped,
+  // they belong to the one device)
+  function nextAddresses(a, used) {
+    const out = ipEntries(a.ip).map((e) => ({ ip: /^dhcp$/i.test(e.ip) ? e.ip : nextIpAfter(e.ip, used, a.vlan), label: e.label })).filter((e) => e.ip);
+    for (const e of out) { const n = ipToInt(e.ip); if (n !== null) used.add(n); } // (taken, for the one after)
+    return formatIpEntries(out);
   }
   function ipOutsideSubnet(a) {
     const d = declaredSubnet(a), ips = ipv4s(a);
@@ -5336,7 +5404,7 @@
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
-    str, lower, clone, slugify, naturalCompare, uniqueId,
+    str, lower, clone, slugify, naturalCompare, uniqueId, nextHostname, hostSeries, likeAssets,
     getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
     LINK_TYPES, linkTypeKey, getLinkType, parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
@@ -5357,7 +5425,7 @@
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
     SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
     duplicateGroups, mergePlan, mergeAssets,
-    ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, ipOutsideSubnet,
+    ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, nextIpAfter, usedIpv4s, nextAddresses, nextRackUnit, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
@@ -6716,6 +6784,7 @@
   function showShortcuts() {
     const rows = [['Ctrl/⌘ K', 'Search assets and commands'], ['Ctrl/⌘ S', 'Save'], ['Ctrl/⌘ Shift S', 'Save with a note'],
       ['Ctrl/⌘ Z', 'Undo'], ['Ctrl/⌘ Shift Z or Ctrl Y', 'Redo'], ['N', 'Add asset'], ['/', 'Search the inventory'],
+      ['Ctrl/⌘ Enter in a form', 'Save it, or add the asset'], ['Ctrl/⌘ Shift Enter when adding', 'Add it and start the next one'], ['Enter when adding', 'Next field (a barcode scanner can fill a field and move on)'],
       ['G then D / I / M / R / N / L / U / A / S', 'Go to Dashboard, Inventory, Map, Racks, Subnets, Licences, Audit, Activity, Settings'], ['↑ ↓ in the table', 'Move between rows'],
       ['Enter', 'Open the focused asset'], ['Space', 'Select the focused row'], ['E', 'Edit the open or focused asset'],
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
@@ -7564,21 +7633,32 @@
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
     notes: 'Circuit IDs, maintenance windows, contacts, LAG members…' };
 
+  // The add form remembers the last asset it added, for "Same as …" the next time it opens
+  const addMemory = { lastId: null };
+  const ADD_MAX = 200; // assets added at once (more: import a spreadsheet)
+  const lastAddedAsset = () => findAsset(addMemory.lastId) || S.assets.filter((x) => x.createdAt).reduce((b, x) => (!b || x.createdAt > b.createdAt ? x : b), null);
+  const takenHosts = () => new Set(S.assets.map((x) => C.lower(x.hostname)));
+  // An asset's details for the next one like it. What belongs to the one device is left out (serial, addresses, ports,
+  // notes, rack unit, service log, audit and sighting dates, map position), and its name moves on in its series.
+  function detailsOf(src) {
+    const a = C.clone(src);
+    a.id = '';
+    a.hostname = C.nextHostname(src.hostname, takenHosts());
+    for (const k of ['ip', 'mac', 'serial', 'notes', 'rackUnit', 'createdAt', 'updatedAt', 'lastAudited', 'lastSeen']) a[k] = '';
+    delete a.posX; delete a.posY; delete a.service;
+    a.interfaces = [];
+    return a;
+  }
+
   function openAssetForm(editId, opts) {
     opts = opts || {};
     const editing = editId ? findAsset(editId) : null;
     if (editId && !editing) { toast('That asset no longer exists.'); return; }
+    const adding = !editing;
     let a;
     if (editing) a = C.clone(editing);
-    else if (opts.duplicateOf) {
-      const src = findAsset(opts.duplicateOf);
-      a = C.clone(src);
-      a.id = '';
-      a.hostname = src.hostname + '-COPY';
-      for (const k of ['ip', 'mac', 'serial', 'createdAt', 'updatedAt', 'posX', 'posY', 'lastAudited']) a[k] = '';
-      delete a.posX; delete a.posY;
-      a.interfaces = [];
-    } else {
+    else if (opts.duplicateOf) a = detailsOf(findAsset(opts.duplicateOf));
+    else {
       a = C.normalizeAsset(Object.assign({ id: '', hostname: '', category: '', status: 'online' }, opts.preset || {}));
     }
     const hostOptions = S.assets.filter((x) => !editing || x.id !== editing.id).map((x) => x.hostname).sort(C.naturalCompare);
@@ -7595,6 +7675,10 @@
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
+      else if (key === 'serial' && adding) control = html`<div class="af-serial"><input class="input mono" id="${id}" name="serial" value="${a.serial}" placeholder="${PLACEHOLDERS.serial}" autocomplete="off" spellcheck="false" />
+          <textarea class="textarea mono" id="af-serials" rows="4" hidden spellcheck="false" placeholder="One per line, in the order of the names: scan them one after another" aria-label="Serial numbers, one per line"></textarea>
+          ${canScanCamera() ? html`<button type="button" class="btn sm" id="af-scan" aria-pressed="false" title="Read the serial number from its barcode with the camera">${icon('scan')} Scan</button>` : ''}</div>
+        ${canScanCamera() ? html`<div class="sc-video" id="af-video" hidden><video playsinline muted aria-label="Camera preview"></video></div>` : ''}<div class="help" id="af-serials-n" hidden></div>`;
       else if (key === 'interfaces') control = html`<div class="if-rows" id="if-rows"></div><div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="if-add">${icon('plus')} Add interface</button><button type="button" class="btn sm ghost" id="if-text">Edit as text</button></div>
         <textarea class="textarea mono" id="if-textarea" rows="4" hidden placeholder="One per line: local>PEER-HOST:peer-port [type], e.g. ge-0/0/1>SW-CORE:xe-0/0/1 [fiber]"></textarea>`;
       else if (f.type === 'date') control = html`<input class="input" type="date" id="${id}" name="${key}" value="${a[key]}" />`;
@@ -7615,9 +7699,25 @@
       ${['location', 'owner', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].map((k) => html`<datalist id="dl-${k}">${uniqueValues(k).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
     const title = editing ? 'Edit ' + editing.hostname : opts.duplicateOf ? 'Duplicate asset' : 'Add asset';
     let acknowledged = '';
+    let batch = false; // adding several at once
+    const added = []; // what this form added, one group per click: { list, label }
+    // adding: start from a similar asset, and how many to add
+    const last = adding && !opts.duplicateOf && !opts.preset ? lastAddedAsset() : null;
+    const startBar = adding ? html`<div class="af-start">
+        <div class="field"><label for="af-from">Copy details from</label>
+          <div class="row" style="gap:6px;flex-wrap:wrap"><input class="input mono" id="af-from" list="dl-hosts" placeholder="Hostname of a similar asset" autocomplete="off" spellcheck="false" style="flex:1;min-width:150px" />
+          ${adding && !opts.duplicateOf && !opts.preset ? html`<button type="button" class="btn sm" id="af-last" data-id="${last ? last.id : ''}" title="${last ? 'Copy the details of ' + last.hostname + ', the last asset added' : ''}" ${last ? '' : raw('hidden')}>${icon('copy')} Same as <span class="mono">${last ? last.hostname : ''}</span></button>` : ''}</div>
+          <div class="help">Everything but its name, serial number, addresses and ports.</div></div>
+        <div class="field"><label for="af-qty">How many</label><input class="input" id="af-qty" type="number" min="1" max="${ADD_MAX}" step="1" value="1" inputmode="numeric" />
+          <div class="help">Numbered in turn</div></div>
+        <div class="af-preview full" id="af-preview" hidden aria-live="polite"></div>
+        <div class="af-added full" id="af-added" hidden aria-live="polite"></div>
+      </div>` : '';
     const m = openModal({ title, size: 'wide', focus: '#af-hostname', dismissOnBackdrop: false,
-      body: html`<div class="form-grid">${FORM_LAYOUT.concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => [d.key, 1])]] : []).map(([g, fields]) => html`<div class="form-section">${g}</div>${fields.map(([k, s]) => fieldHTML(k, s))}`)}</div>${datalists}${customDatalists()}`,
-      foot: html`<span class="left faint" style="font-size:12px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to save</span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="af-submit">${editing ? 'Save changes' : 'Add asset'}</button>`,
+      body: html`${startBar}<div class="form-grid">${FORM_LAYOUT.concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => [d.key, 1])]] : []).map(([g, fields]) => html`<div class="form-section">${g}</div>${fields.map(([k, s]) => fieldHTML(k, s))}`)}</div>${datalists}${customDatalists()}`,
+      foot: editing ? html`<span class="left faint" style="font-size:12px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to save</span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="af-submit">Save changes</button>`
+        : html`<span class="left faint hide-sm" style="font-size:12px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to add, with <kbd>Shift</kbd> to add and start the next</span><button type="button" class="btn" data-close id="af-cancel">Cancel</button>
+          <button type="button" class="btn" id="af-next" title="Add it and start the next one with the same details: the name counts up, the serial empties (Ctrl + Shift + Enter)">${icon('plus')} <span>Add &amp; next</span></button><button type="submit" class="btn primary" id="af-submit">Add asset</button>`,
       onCancel: () => true,
       setup: (dlg, close) => {
         // next free IP from the subnet in the VLAN field
@@ -7634,7 +7734,7 @@
         const drawRows = (list, focusLast) => {
           if (!list.length) list = [{ ip: '', mac: '', label: '' }];
           setHTML(ipRows, html`${list.map((e, i) => html`<div class="ip-row"><input class="input mono" id="ip-v-${i}" data-ipv value="${e.ip}" placeholder="${i ? 'e.g. 10.1.30.11' : PLACEHOLDERS.ip}" autocomplete="off" spellcheck="false" aria-label="${i ? 'Address ' + (i + 1) : 'Primary IP address'}" />
-            <input class="input mono" data-ipm value="${e.mac || ''}" placeholder="${i ? 'MAC (optional)' : PLACEHOLDERS.mac || 'MAC (optional)'}" autocomplete="off" spellcheck="false" aria-label="${'MAC address ' + (i + 1)}" />
+            <input class="input mono" data-ipm value="${batch ? '' : e.mac || ''}" placeholder="${batch ? 'Add MACs later' : i ? 'MAC (optional)' : PLACEHOLDERS.mac || 'MAC (optional)'}" autocomplete="off" spellcheck="false" aria-label="${'MAC address ' + (i + 1)}" ${batch ? raw('disabled') : ''} />
             <input class="input" data-ipl list="dl-iplabels" value="${e.label}" placeholder="${i ? 'Label, e.g. iDRAC' : 'Label (optional)'}" autocomplete="off" aria-label="${'Label for address ' + (i + 1)}" />
             <button type="button" class="btn sm ghost icon" data-ipdel="${i}" title="Remove this address" aria-label="${'Remove address ' + (i + 1)}" ${list.length === 1 ? raw('disabled') : ''}>${icon('x')}</button></div>`)}`);
           if (focusLast) $$('[data-ipv]', ipRows).pop().focus();
@@ -7696,17 +7796,193 @@
           return out;
         };
         const showMsgs = (v) => {
-          for (const fEl of $$('.field', dlg)) { $('.msg', fEl).innerHTML = ''; const c = $('input,select,textarea', fEl); if (c) c.removeAttribute('aria-invalid'); }
+          for (const fEl of $$('.field', dlg)) { const box = $('.msg', fEl); if (!box) continue; box.innerHTML = ''; for (const c of $$('input,select,textarea', fEl)) c.removeAttribute('aria-invalid'); }
           const put = (list, cls) => list.forEach((m2) => {
             const fEl = $('.field[data-field="' + (m2.field === 'mac' ? 'ip' : m2.field) + '"]', dlg);
             if (!fEl) return;
             const d = document.createElement('div'); d.className = cls; d.textContent = m2.message;
             $('.msg', fEl).appendChild(d);
-            if (cls === 'err') { const c = $('input,select,textarea', fEl); if (c) c.setAttribute('aria-invalid', 'true'); }
+            if (cls === 'err') { const c = $$('input,select,textarea', fEl).find((x) => !x.hidden && !x.disabled); if (c) c.setAttribute('aria-invalid', 'true'); }
           });
           put(v.errors, 'err'); put(v.warnings, 'wrn');
         };
-        const submit = (e) => {
+        // ---- adding: several at once, one after another, from a similar asset ----
+        const qtyEl = $('#af-qty', dlg), serialEl = $('#af-serial', dlg), serialsEl = $('#af-serials', dlg);
+        const qty = () => (adding ? Math.max(1, Math.min(ADD_MAX, parseInt(qtyEl.value, 10) || 1)) : 1);
+        // (one serial a line, in the order of the names; a blank line skips one)
+        const serialLines = () => { const L = serialsEl ? serialsEl.value.split(/\r?\n/).map((x) => x.trim()) : []; while (L.length && !L[L.length - 1]) L.pop(); return L; };
+        // the assets a form adds: the first as typed, each next one numbered on from the one before
+        const series = (cand, n) => {
+          const lines = batch ? serialLines() : [cand.serial];
+          const hosts = takenHosts(); hosts.add(C.lower(cand.hostname));
+          const used = C.usedIpv4s(S.assets); for (const x of C.ipList(cand.ip)) { const k = C.ipToInt(x); if (k !== null) used.add(k); }
+          const out = [Object.assign(C.clone(cand), { serial: lines[0] || '' }, n > 1 ? { mac: '', interfaces: [] } : {})];
+          for (let k = 1; k < n; k++) {
+            const prev = out[k - 1], x = C.clone(prev);
+            x.hostname = C.nextHostname(prev.hostname, hosts); hosts.add(C.lower(x.hostname));
+            x.ip = C.nextAddresses(prev, used);
+            x.rackUnit = C.nextRackUnit(prev, S.assets.concat(out));
+            x.serial = lines[k] || ''; x.id = '\u0000new' + k;
+            out.push(x);
+          }
+          return out;
+        };
+        const setText = (el, t) => { if (el) { const sp = $('span', el); if (sp) sp.textContent = t; else el.textContent = t; } };
+        const resetButtons = () => { const n = qty(); setText($('#af-submit', dlg), adding ? (n > 1 ? 'Add ' + n + ' assets' : 'Add asset') : 'Save changes'); setText($('#af-next', dlg), n > 1 ? 'Add ' + n + ' & next' : 'Add & next'); };
+        const preview = () => {
+          const box = $('#af-preview', dlg); if (!box) return;
+          if (!batch) { box.hidden = true; return; }
+          const list = series(collect(), qty()), more = list.length - 7;
+          const line = (x) => html`<li><span class="mono">${x.hostname || '(no name)'}</span>${C.ipList(x.ip)[0] ? html` <span class="faint mono">${C.ipList(x.ip)[0]}</span>` : ''}${x.serial ? html` <span class="faint">· ${x.serial}</span>` : ''}${x.rackUnit ? html` <span class="faint">· U${x.rackUnit}</span>` : ''}</li>`;
+          setHTML(box, html`<div class="faint" style="font-size:12px">${'Adds ' + list.length + ':'}</div><ol>${(more > 0 ? list.slice(0, 6) : list).map(line)}${more > 0 ? html`<li class="more faint">… ${more} more, to <span class="mono">${list[list.length - 1].hostname}</span></li>` : ''}</ol>`);
+          box.hidden = false;
+        };
+        let previewT = 0;
+        const previewSoon = () => { if (!batch) return; clearTimeout(previewT); previewT = setTimeout(preview, 120); };
+        const syncQty = () => {
+          if (!adding) return;
+          const many = qty() > 1;
+          if (many !== batch) {
+            // one serial field, or one line per asset; MACs, ports and interfaces belong to one device
+            if (many) serialsEl.value = serialEl.value.trim() ? serialEl.value.trim() + '\n' : '';
+            else serialEl.value = serialLines()[0] || '';
+            batch = many;
+            const had = document.activeElement === serialEl || document.activeElement === serialsEl;
+            serialEl.hidden = many; serialsEl.hidden = !many;
+            if (had) (many ? serialsEl : serialEl).focus(); // (the cursor follows the field it was in)
+            const lab = $('.field[data-field="serial"] > label', dlg); lab.textContent = many ? 'Serial numbers (one per line)' : 'Serial number'; lab.htmlFor = many ? 'af-serials' : 'af-serial';
+            drawRows(readIpRows()); syncIp();
+            $('.field[data-field="interfaces"]', dlg).hidden = many && !readRows().length;
+          }
+          const n2 = $('#af-serials-n', dlg), got = serialLines().filter(Boolean).length;
+          n2.hidden = !many; n2.textContent = got + ' of ' + qty() + ' entered' + (got ? '' : ' (optional)');
+          resetButtons(); previewSoon();
+        };
+        if (adding) {
+          qtyEl.addEventListener('input', syncQty);
+          qtyEl.addEventListener('change', () => { qtyEl.value = qty(); syncQty(); });
+          // scanning more serials than asked for adds that many
+          serialsEl.addEventListener('input', () => { const n = serialLines().length; if (n > qty()) qtyEl.value = Math.min(ADD_MAX, n); syncQty(); });
+          dlg.addEventListener('input', (e) => { if (e.target !== qtyEl) previewSoon(); });
+        }
+        let autoVals = {}; // what the form filled in itself (name, addresses, rack unit): a copy may replace those
+        // writes an asset's values into the form
+        const setValues = (v) => {
+          autoVals = { hostname: C.str(v.hostname), ip: C.str(v.ip), rackUnit: C.str(v.rackUnit) };
+          for (const f of C.FIELDS) {
+            if (['ip', 'mac', 'parentId', 'interfaces'].includes(f.key)) continue;
+            const el = dlg.querySelector('[name="' + f.key + '"]'); if (!el) continue;
+            const val = C.str(v[f.key]);
+            if (el.tagName === 'SELECT' && val && !Array.from(el.options).some((o) => o.value === val)) { const o = document.createElement('option'); o.value = val; o.textContent = val + ' (custom)'; el.appendChild(o); }
+            el.value = val;
+          }
+          for (const d of C.customFields()) { const el = dlg.querySelector('[name="' + d.key + '"]'); if (el) el.value = C.str(v[d.key]); }
+          $('#af-role', dlg).value = v.role || '';
+          const pa = findAsset(v.parentId); $('#af-parentId', dlg).value = pa ? pa.hostname : C.str(v.parentId).replace(/^\u0000/, '');
+          drawRows(C.addressPairs(C.str(v.ip), batch ? '' : C.str(v.mac))); syncIp();
+          if (!ta.hidden) $('#if-text', dlg).click();
+          rowsEl.innerHTML = ''; (v.interfaces || []).forEach(addRow);
+          syncNext();
+        };
+        // the details of a similar asset; what was already typed for this one device stays
+        const copyFrom = (src) => {
+          if (!src) return false;
+          const now = collect(), v = detailsOf(src);
+          for (const k of ['hostname', 'serial', 'ip', 'mac', 'notes', 'rackUnit']) if (C.str(now[k]).trim() && now[k] !== autoVals[k]) v[k] = now[k];
+          if (now.interfaces.length) v.interfaces = now.interfaces;
+          setValues(v); syncQty(); showMsgs({ errors: [], warnings: [] }); acknowledged = ''; resetButtons();
+          const h = $('#af-hostname', dlg); h.focus(); h.select();
+          $('#map-live').textContent = 'Copied the details of ' + src.hostname;
+          return true;
+        };
+        if (adding) {
+          const from = $('#af-from', dlg);
+          const take = () => { const src = idx().host(from.value.trim()); if (src && copyFrom(src)) { from.value = ''; return; } if (from.value.trim()) toast('No asset is named "' + from.value.trim() + '".', { tone: 'warn' }); };
+          from.addEventListener('change', () => { if (idx().host(from.value.trim())) take(); });
+          from.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); take(); } });
+          const lastBtn = $('#af-last', dlg);
+          if (lastBtn) lastBtn.addEventListener('click', () => copyFrom(findAsset(lastBtn.getAttribute('data-id'))));
+        }
+        // Empty fields fill themselves from what similar assets share (adding only; nothing typed is ever replaced):
+        // a model brings its maker, type and specs; a hostname series (WS-HQ-…) its type and place; an uplink its place
+        const hint = (field, text) => { const fEl = $('.field[data-field="' + field + '"] .msg', dlg); if (!fEl) return; for (const h of $$('.hint', fEl)) h.remove(); if (!text) return; const d = document.createElement('div'); d.className = 'hint'; d.textContent = text; fEl.appendChild(d); };
+        const fillEmpty = (values) => {
+          const got = [];
+          for (const [k, val] of Object.entries(values)) {
+            const el = dlg.querySelector('[name="' + k + '"]'); if (!el || C.str(el.value).trim()) continue;
+            if (el.tagName === 'SELECT' && !Array.from(el.options).some((o) => o.value === val)) continue;
+            el.value = val; got.push(k === 'category' ? 'type' : C.fieldLabel(k).toLowerCase());
+          }
+          if (got.includes(C.fieldLabel('vlan').toLowerCase())) syncNext();
+          return got;
+        };
+        const words = (list) => (list.length < 2 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]);
+        const fillFromModel = () => {
+          const r = C.likeAssets(S.assets, 'model', $('#af-model', dlg).value); if (!r.n) return [];
+          const got = fillEmpty(r.values);
+          hint('model', got.length ? 'Filled in ' + words(got) + ' from ' + plural(r.n, 'asset') + ' of this model.' : '');
+          return got;
+        };
+        if (adding) {
+          $('#af-model', dlg).addEventListener('change', () => { fillFromModel(); previewSoon(); });
+          $('#af-parentId', dlg).addEventListener('change', () => {
+            const pa = idx().host($('#af-parentId', dlg).value.trim()), loc = $('#af-location', dlg);
+            if (pa && pa.location && !loc.value.trim()) { loc.value = pa.location; hint('parentId', 'Location from ' + pa.hostname + '.'); } else hint('parentId', '');
+          });
+        }
+        const showAdded = () => {
+          const box = $('#af-added', dlg); if (!box) return;
+          const all = added.flatMap((g) => g.list);
+          box.hidden = !all.length;
+          $('#af-cancel', dlg).textContent = all.length ? 'Done' : 'Cancel';
+          const lastBtn = $('#af-last', dlg), lst = lastAddedAsset();
+          if (lastBtn && lst) { lastBtn.hidden = false; lastBtn.setAttribute('data-id', lst.id); $('.mono', lastBtn).textContent = lst.hostname; lastBtn.title = 'Copy the details of ' + lst.hostname + ', the last asset added'; }
+          if (!all.length) return;
+          const names = all.slice(-6).map((x) => x.hostname).join(', ');
+          setHTML(box, html`<span class="ok-dot">${icon('check')}</span><b>${plural(all.length, 'asset')} added</b><span class="names faint mono" title="${all.map((x) => x.hostname).join(', ')}">${all.length > 6 ? '…, ' : ''}${names}</span>
+            <button type="button" class="btn sm ghost" id="af-undo" title="${'Take back ' + (added[added.length - 1].list.length === 1 ? added[added.length - 1].list[0].hostname : 'the last ' + added[added.length - 1].list.length) + ' and edit it again'}">${icon('undo')} Undo last</button>`);
+          $('#af-undo', dlg).addEventListener('click', undoLast);
+        };
+        const addNow = (list) => {
+          const taken = new Set(S.assets.map((x) => C.lower(x.id)));
+          for (const c of list) { c.id = C.uniqueId(c.hostname, taken); taken.add(C.lower(c.id)); }
+          const label = list.length === 1 ? 'Added ' + list[0].hostname : 'Added ' + plural(list.length, 'asset') + ' (' + list[0].hostname + ' to ' + list[list.length - 1].hostname + ')';
+          commit(label, () => { S.assets = S.assets.concat(list); }, { onlyId: list.length === 1 ? list[0].id : undefined, toast: false });
+          added.push({ list, label });
+          addMemory.lastId = list[list.length - 1].id;
+          inv.focusId = list[list.length - 1].id;
+        };
+        // the next one: the same details, its name and addresses counted on, its rack unit the next free one up;
+        // what belongs to one device (serial, MAC, ports, notes) starts empty
+        const startNext = (list) => {
+          const prev = list[list.length - 1], nx = C.clone(prev);
+          nx.hostname = C.nextHostname(prev.hostname, takenHosts());
+          nx.ip = C.nextAddresses(prev, C.usedIpv4s(S.assets));
+          nx.rackUnit = C.nextRackUnit(prev, S.assets);
+          Object.assign(nx, { serial: '', mac: '', notes: '', interfaces: [] });
+          setValues(nx);
+          if (serialsEl) serialsEl.value = '';
+          for (const k of ['model', 'parentId', 'hostname']) hint(k, '');
+          showMsgs({ errors: [], warnings: [] }); acknowledged = ''; syncQty(); resetButtons(); showAdded();
+          $('.modal-body', dlg).scrollTop = 0;
+          const to = batch ? serialsEl : /\d/.test(prev.hostname) ? serialEl : $('#af-hostname', dlg);
+          to.focus(); if (to.select) to.select();
+          $('#map-live').textContent = (list.length === 1 ? 'Added ' + prev.hostname : 'Added ' + list.length + ' assets') + '. Next: ' + nx.hostname;
+        };
+        // takes the last add back and puts it in the form again
+        function undoLast() {
+          const g = added[added.length - 1]; if (!g) return;
+          if (!S.undo.length || S.undo[S.undo.length - 1].label !== g.label) { toast('Use Undo in the top bar.', { tone: 'warn' }); return; }
+          undo(); added.pop();
+          const first = Object.assign(C.clone(g.list[0]), { id: '' });
+          qtyEl.value = g.list.length; syncQty();
+          setValues(first);
+          if (batch) { serialsEl.value = g.list.map((x) => x.serial).join('\n'); syncQty(); }
+          addMemory.lastId = added.length ? added[added.length - 1].list.slice(-1)[0].id : last ? last.id : null;
+          showAdded(); resetButtons();
+          const h = $('#af-hostname', dlg); h.focus(); h.select();
+        }
+        const submit = (e, next) => {
           if (e) e.preventDefault();
           const cand = collect();
           // An unlabelled MAC is matched to an IP by position, which only holds for the rows above it: ask for labels instead of guessing
@@ -7716,7 +7992,15 @@
             $$('[data-ipl]', ipRows).find((x) => !x.value.trim())?.focus();
             return;
           }
-          const v = C.validateAsset(Object.assign({}, cand, { parentId: cand.parentId.startsWith('\u0000') ? '' : cand.parentId, id: editing ? editing.id : cand.id }), S.assets);
+          const list = adding ? series(cand, qty()) : [cand];
+          const real = (x) => Object.assign({}, x, { parentId: x.parentId.startsWith('\u0000') ? '' : x.parentId });
+          const v = C.validateAsset(Object.assign(real(cand), { id: editing ? editing.id : cand.id }), S.assets);
+          // each one after the first: what is its own (name, addresses, serial, rack unit), named
+          for (let k = 1; k < list.length; k++) {
+            const r = C.validateAsset(real(list[k]), S.assets.concat(list.slice(0, k).map(real)));
+            for (const [to, from] of [[v.errors, r.errors], [v.warnings, r.warnings]]) for (const m2 of from) if (['hostname', 'ip', 'serial', 'rackUnit'].includes(m2.field)) to.push({ field: m2.field, message: list[k].hostname + ': ' + m2.message });
+          }
+          if (batch && readRows().length) v.errors.push({ field: 'interfaces', message: 'Ports belong to one device: add several without them, then add each one\'s ports.' });
           if (cand.parentId.startsWith('\u0000')) v.errors.push({ field: 'parentId', message: 'No asset is named "' + cand.parentId.slice(1) + '".' });
           if (editing && cand.parentId && C.lower(cand.parentId) === C.lower(editing.id)) v.errors.push({ field: 'parentId', message: 'An asset cannot uplink to itself.' });
           for (const d of C.customFields()) { const el = dlg.querySelector('[name="' + d.key + '"]'); const e2 = el ? C.validateCustomValue(d, el.value) : null; if (e2) v.errors.push({ field: d.key, message: e2 }); }
@@ -7726,21 +8010,68 @@
           if (v.warnings.length && acknowledged !== wsig) {
             acknowledged = wsig;
             $('#af-submit', dlg).textContent = 'Save anyway';
+            setText($('#af-next', dlg), 'Save anyway & next');
             const w = $('.wrn', dlg); if (w) w.scrollIntoView({ block: 'center' });
             return;
           }
-          close(cand);
+          if (editing) { close(cand); return; }
+          addNow(list);
+          if (next) startNext(list); else close(list);
         };
         $('form', dlg).addEventListener('submit', submit);
         $('#af-submit', dlg).addEventListener('click', submit);
-        dlg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(e); });
+        if (adding) $('#af-next', dlg).addEventListener('click', (e) => submit(e, true));
+        dlg.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || e.altKey || e.isComposing) return;
+          if (e.ctrlKey || e.metaKey) { submit(e, adding && e.shiftKey); return; }
+          // adding: Enter moves on to the next field rather than adding a half-filled asset (a barcode scanner presses
+          // Enter after each code); in the list of serials it starts a new line
+          if (!adding || e.shiftKey || !e.target.matches('input') || e.target.matches('[type=checkbox], [type=radio], [type=button], [type=submit]')) return;
+          e.preventDefault();
+          const all = $$('input, select, textarea', $('.modal-body', dlg)).filter((x) => !x.disabled && x.type !== 'hidden' && x.offsetParent && x.id !== 'af-from');
+          const nx = all[all.indexOf(e.target) + 1];
+          if (nx) { nx.focus(); if (nx.select && nx.tagName === 'INPUT') nx.select(); }
+        });
         $('#af-hostname', dlg).addEventListener('blur', (e) => {
           const t = e.target.value.trim();
           if (t && t !== t.toUpperCase() && /^[a-z]+-/i.test(t) && S.assets.filter((x) => x.hostname === x.hostname.toUpperCase()).length > S.assets.length * 0.8) e.target.value = t.toUpperCase();
+          // a known series (WS-HQ-...) brings its type and place
+          if (!adding || !e.target.value.trim()) return;
+          const r = C.likeAssets(S.assets, 'series', e.target.value), got = fillEmpty(r.values);
+          if (got.includes(C.fieldLabel('model').toLowerCase())) fillFromModel();
+          hint('hostname', got.length ? 'Filled in ' + words(got) + ' from ' + plural(r.n, 'asset') + ' named ' + C.hostSeries(e.target.value).toUpperCase() + '\u2026' : '');
+          previewSoon();
         });
+        // the camera reads serial numbers: into the field, or a line each when adding several
+        const scanBtn = $('#af-scan', dlg);
+        if (scanBtn) scanBtn.addEventListener('click', async () => {
+          const box = $('#af-video', dlg);
+          const off = () => { stopScanCamera(); box.hidden = true; scanBtn.setAttribute('aria-pressed', 'false'); };
+          if (scanUI.stream) { off(); return; }
+          box.hidden = false; scanBtn.setAttribute('aria-pressed', 'true');
+          const on = await readCodes($('video', box), (code) => {
+            auditBeep('found');
+            if (batch) { serialsEl.value = serialLines().concat(code).join('\n') + '\n'; serialsEl.dispatchEvent(new Event('input', { bubbles: true })); return; }
+            serialEl.value = code; serialEl.dispatchEvent(new Event('input', { bubbles: true })); off();
+          });
+          if (!on) off();
+        });
+        if (adding) { syncQty(); resetButtons(); }
       }
     });
+    m.done.then(stopScanCamera);
     m.done.then((cand) => {
+      if (adding) {
+        // (each add was made as it was clicked; closing only says what was added)
+        const all = added.flatMap((g) => g.list);
+        if (all.length === 1) toast('Added ' + all[0].hostname + '.', { tone: 'good', action: { label: 'Open', fn: () => openDrawer(all[0].id) } });
+        else if (all.length) toast('Added ' + plural(all.length, 'asset') + ' (' + all[0].hostname + ' to ' + all[all.length - 1].hostname + ').', { tone: 'good', action: { label: 'Undo', fn: () => {
+          // (each click was its own step; take them back while they are still the latest)
+          let n = 0; for (let i = added.length - 1; i >= 0 && S.undo.length && S.undo[S.undo.length - 1].label === added[i].label; i--) { undo(); n++; }
+          if (!n) toast('Use Undo in the top bar.', { tone: 'warn' });
+        } } });
+        return;
+      }
       if (!cand) return;
       if (editing) {
         const oldName = editing.hostname;
@@ -7754,12 +8085,6 @@
           if (oldName !== cand.hostname) refs = C.renameReferences(S.assets, oldName, cand.hostname);
         }, { onlyId: editing.id, toast: false });
         toast('Updated ' + cand.hostname + (refs ? ' and ' + plural(refs, 'reference') + ' to its old name' : '') + '.', { tone: 'good', action: { label: 'Undo', fn: undo } });
-      } else {
-        const taken = new Set(S.assets.map((x) => C.lower(x.id)));
-        cand.id = C.uniqueId(cand.hostname, taken);
-        commit('Added ' + cand.hostname, () => { S.assets = S.assets.concat([cand]); }, { onlyId: cand.id, toast: false });
-        toast('Added ' + cand.hostname + '.', { tone: 'good', action: { label: 'Open', fn: () => openDrawer(cand.id) } });
-        inv.focusId = cand.id;
       }
     });
   }
@@ -8414,6 +8739,30 @@
     clearTimeout(scanUI.timer);
     if (scanUI.stream) for (const t of scanUI.stream.getTracks()) t.stop();
     scanUI.stream = null;
+  }
+  // Reads barcodes from the camera into a <video> until stopScanCamera(); each new code once (false: no camera)
+  async function readCodes(video, onCode) {
+    try { scanUI.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+    catch (err) { toast('Camera not available: ' + (err.message || err.name), { tone: 'warn' }); return false; }
+    video.srcObject = scanUI.stream;
+    await video.play().catch(() => {});
+    let detector;
+    try { detector = new window.BarcodeDetector(); } catch (err) { toast('This browser cannot read barcodes from the camera.', { tone: 'warn' }); stopScanCamera(); return false; }
+    const tick = async () => {
+      if (!scanUI.stream) return;
+      try {
+        const now = Date.now();
+        for (const c of await detector.detect(video)) {
+          const v = C.str(c.rawValue).trim();
+          if (!v || now - (scanUI.recent.get(v) || 0) < 2500) continue;
+          scanUI.recent.set(v, now); onCode(v);
+          if (!scanUI.stream) return;
+        }
+      } catch (err) { /* frame not ready */ }
+      scanUI.timer = setTimeout(tick, 220);
+    };
+    tick();
+    return true;
   }
   function scanDialog() {
     scanUI.audit = !!prefs.scanAudit;

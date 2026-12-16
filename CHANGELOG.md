@@ -3,6 +3,38 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.58.000 (2026-12-16)
+
+Adding assets, made for adding many. Nothing in the JSON or CSV format changes.
+
+- **Add & next.** A second button (Ctrl/⌘ Shift Enter) adds the asset and keeps the form open
+  for the next one with the same details. The hostname counts on, keeping its zeros
+  (`WS-HQ-101` → `WS-HQ-102`, `AP-09` → `AP-10`, names in use skipped); each IP address moves to
+  the next free one in its subnet (DHCP stays DHCP, labels stay); a racked device moves to the
+  next free unit above. The serial, MACs, ports and notes empty, and the cursor waits in the
+  serial field, ready for the next scan. The form lists what it has added, *Cancel* becomes
+  *Done*, and closing it says what was added, with Undo for all of it.
+- **Several at once.** *How many* (up to 200) turns the serial field into a list, one per line in
+  the order of the names: scan them one after another, and a scan past the count raises it. The
+  names, first addresses, serials and rack units are previewed before adding; each one is checked
+  (a name or address already in use is named), and they are added in one undo step. MACs and
+  ports belong to one device, so they are left for later.
+- **Start from a similar asset.** *Copy details from* takes any hostname; *Same as …* takes the
+  last one added. Either fills in everything but its name (the next in its series), serial,
+  addresses, ports, notes, rack unit and service log, and what was typed for the new one stays.
+  *Duplicate* in the asset menu does the same, named as the next in the series instead of `-COPY`.
+- **Empty fields fill themselves** from what similar assets share (two in three of them agree),
+  with a note under the field saying where it came from: a known hostname series brings its type,
+  place, model and owner; a model brings its maker, type and specs; an uplink brings its location.
+  Nothing typed is ever replaced.
+- **Undo last**, in the form, takes the last add back and puts it in the form to fix.
+- **Enter moves to the next field** while adding, instead of adding a half-filled asset (a barcode
+  scanner presses Enter after each code). Ctrl/⌘ Enter adds, as before. Where the browser can read
+  barcodes, a *Scan* button beside the serial reads it with the camera (each code a line when
+  adding several).
+- **The top bar fits a 1024 px screen** with unsaved changes: the search box shrinks before the
+  bar runs off the side.
+
 ## 2.57.000 (2026-12-16)
 
 The by-site map, redrawn. Nothing in the JSON or CSV format changes.

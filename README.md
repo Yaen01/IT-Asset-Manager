@@ -111,6 +111,21 @@ The first save asks for your name; it signs your log entries.
   them one by one (Shift+Enter goes back), with a count beside the box. A
   device's status is shown by shape as well as colour (online ●, warning ▲,
   maintenance ◆, offline ■).
+- **Adding assets** – the *Add asset* form is made for adding many. *Add &
+  next* (Ctrl/⌘ Shift Enter) adds the asset and keeps the form open with the
+  same details: the hostname counts on (`WS-HQ-101` → `WS-HQ-102`), the IP
+  addresses move to the next free ones and the rack unit to the next free U,
+  while the serial, MACs, ports and notes empty, and the cursor waits in the
+  serial field for the next scan. *How many* adds several at once: scan or
+  paste one serial per line, see the names before adding, and they are added
+  as one undo step. *Copy details from* (any hostname) or *Same as …* (the
+  last one added) fills in everything but what belongs to one device. Empty
+  fields fill themselves from what similar assets share: a known hostname
+  series brings its type, place and model, a model its maker and specs, an
+  uplink its location; nothing typed is ever replaced. Enter moves to the next
+  field, so a barcode scanner can fill one and move on. *Duplicate* names the
+  copy as the next in its series. *Undo last* in the form takes an add back
+  and puts it in the form to fix.
 - **Service history** – repairs, maintenance, upgrades and incidents per
   asset with cost, ticket/RMA and downtime; total cost of ownership; log the
   same work on many assets at once. Concurrent records from teammates merge
@@ -470,6 +485,7 @@ not give it back, 320px reflow, reduced motion, empty and stress data
 | Ctrl/⌘ S / Shift S | Save / save with a note |
 | Ctrl/⌘ Z, Ctrl/⌘ Shift Z | Undo, redo |
 | N | Add asset |
+| Ctrl/⌘ Enter, Ctrl/⌘ Shift Enter | In the asset form: add (or save), add and start the next |
 | / | Search the inventory |
 | G then D / I / M / P / R / N / L / U / A / S | Go to a view (on phones the last six are under **More**) |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
