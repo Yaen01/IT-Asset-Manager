@@ -33,7 +33,7 @@ The first save asks for your name; it signs your log entries.
   a replacement plan by year with its budget, asset value (straight-line book
   value) and recent activity. Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
-  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `has:serial`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
+  `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `has:serial`, `no:site`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable
   columns, density, multi-select with bulk edit / mark audited / export /
   delete, saved and suggested views (Views button), and a details panel with
@@ -77,8 +77,9 @@ The first save asks for your name; it signs your log entries.
   devices stay smooth: cables are routed once when the map settles, off-screen
   parts are skipped, and when zoomed far out devices are drawn as plain boxes
   with each network's name in a readable label) or a **by-site layout** (each
-  site in its own panel, laid out and cabled like the uplink tree: rows by role,
-  network frames, VM groups, every cable inside the site drawn. A cable to
+  site, from the *Site* field, in its own panel, laid out and cabled like the uplink tree: rows by role,
+  VM groups, every cable inside the site drawn; the site is the only frame, so
+  networks are not framed or tinted inside it. A cable to
   another site is named at both ends by a tag on the card and on the site's
   header (`↑ HQ`: its uplink is in HQ; `↓ ANNEX`: it feeds devices there) and is
   drawn when you click the device, or all of a site's when you click its name or
@@ -207,7 +208,7 @@ The first save asks for your name; it signs your log entries.
 Fields per asset: hostname, type, status, lifecycle, IP addresses (each with an optional label), MAC,
 VLAN, location, rack position and height, primary and additional uplinks, interfaces/ports, last seen on the network, specs,
 make, model, serial, OS, owner, vendor, cost, purchase date,
-warranty end, end of life, last audited, network, notes and service history,
+warranty end, end of life, last audited, network, site, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
 file are kept as they are. Licences are stored in the same file under
 `licenses`.
@@ -232,8 +233,8 @@ the disposal columns (*Disposed On*, *Disposal Method*, *Data Wipe*,
 *Disposal Reference*, *Disposal Proceeds*) were removed. A file that still
 has any of these columns imports normally, and each value is kept in the
 notes as `Header: value` (`Assigned To: J. Chen`); a JSON file with these
-fields does the same when it is opened. The newer columns *Ports* and
-*Power (W)* come after the original ones and are optional; leave them out
+fields does the same when it is opened. The newer columns *Ports*,
+*Power (W)* and *Site* (2.59) come after the original ones and are optional; leave them out
 and nothing changes.
 
 The columns below are exactly the ones the import understands and the
@@ -275,6 +276,7 @@ columns, added to notes, or left out.
 | Interfaces | `eth0>SW-HQ-F1-01:ge-0/0/12 [copper]`, `ge-0/0/1>FW-HQ-01:port2 [copper];xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]` | `port>peer-host:peer-port`, several separated by `;`; an optional connection type in brackets at the end (see below) |
 | Ports | `52`, `28`, `4` | Number of ports on a switch, router, firewall or server |
 | Power (W) | `740`, `21`, `2700` (a UPS's capacity) | Watts the device draws; on a UPS / PDU, the capacity it supplies |
+| Site | `HQ`, `Austin`, `Plant 2` | The site the device is at, a short name or code (kept in capitals: `hq` and `HQ` are one site). Empty: the site of the device it uplinks to; with no Site anywhere up the chain, guessed as before (the code in a switch's hostname, `SW-HQ-CORE-01` → HQ, else the first word of the location). See *Sites* below |
 | *Custom fields* | | One column per field, named by its label |
 
 ### Connection types
@@ -389,9 +391,31 @@ PLC-L1-01,SW-OT-CORE-01,
   port links appear when you click it (a *+N* badge shows how many it has) and
   go away when you click elsewhere; hovering shows nothing new. *Display* can
   draw them always instead (untick *Only when a device is clicked*).
-- With no networks set the map looks as it always has.
+- With no networks set the map looks as it always has. The by-site layout
+  does not frame networks: there the site is the only frame.
 - The inventory has a *Network* column and filter, bulk edit can set it, and
   search takes `network:OT`.
+
+### Sites
+
+Give a device a **Site** (a short name or code: `HQ`, `Austin`, `Plant 2`) in
+the asset form, by bulk edit, or in the CSV's *Site* column. Sites are kept in
+capitals, so `hq` and `HQ` are one site. The by-site map, the inventory's Site
+column and filter, `site:HQ` in search, audits by site and the reports' site
+option all go by it.
+
+- A device with no Site takes the Site of the nearest device up its uplinks,
+  so setting it on a site's firewall or core switch is often enough.
+- With no Site anywhere up the chain, the site is guessed as before: the code
+  in a switch's hostname (`SW-HQ-CORE-01` → HQ), else the first word of the
+  location. The form, the details panel and the inventory show such a site
+  faintly, with where it comes from.
+- **Sites…** (command palette, or *Display → Name the sites…* on the by-site
+  map) lists every site as it is worked out now, with its assets and how many
+  are guessed. Saving writes the names into the Site field of every asset
+  listed, in one undo step: rename a wrong guess (`ACC` → `MAIN`), give two
+  the same name to merge them, or empty one to go back to guessing.
+- `has:site` and `no:site` find the assets with and without a Site of their own.
 
 ### Several IP and MAC addresses
 

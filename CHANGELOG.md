@@ -3,6 +3,29 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.59.000 (2026-12-16)
+
+A Site field, and a by-site map without network frames. **The CSV gains one optional column,
+*Site*, at the end (column 31), at your request**; files without it import exactly as before.
+In the JSON, `site` is written only on assets that have one, so existing files are unchanged.
+
+- **By site, no network highlights.** Each site's panel is now the only frame: networks are no
+  longer framed or tinted inside it, and the legend drops its network group. The uplink tree
+  still frames networks as before.
+- **Site field.** In the asset form (beside the location), the details panel, the inventory's Site
+  column, bulk edit, and the CSV (*Site*, also read from *Site Name*, *Site Code* or *Campus*).
+  It is kept in capitals, so `hq` and `HQ` are one site.
+- **Where a site comes from.** Its own Site; else the Site of the nearest device up its uplinks;
+  else the old guess (the code in a switch's hostname, else the first word of the location). An
+  empty Site in the form says which site the asset will get and why, and the table and details
+  panel show a guessed site faintly, with its source.
+- **Sites dialog** (command palette *Sites…*, or *Display → Name the sites…* on the by-site map):
+  every site as worked out now, with its assets and how they got it. Saving writes the names
+  into the Site field in one undo step: rename a wrong guess (`ACC` → `MAIN`), give two the
+  same name to merge them, or empty one to guess again.
+- The map, the Site filter, `site:` search, audits and reports all follow the Site field.
+  `has:site` / `no:site` find what still lacks one. A hostname series brings its site when adding.
+
 ## 2.58.000 (2026-12-16)
 
 Adding assets, made for adding many. Nothing in the JSON or CSV format changes.

@@ -956,6 +956,13 @@
     .field .err { font-size: 12px; color: var(--crit); }
     .field .wrn { font-size: 12px; color: var(--warn); }
     .field .hint { font-size: 12px; color: var(--accent); }
+    .site-input { text-transform: uppercase; }
+    .site-input::placeholder { text-transform: none; }
+    .site-rows { display: flex; flex-direction: column; gap: 8px; }
+    .site-row { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .site-row:last-child { border-bottom: 0; }
+    .site-info { font-size: 13px; min-width: 0; padding-top: 6px; }
+    .site-hosts { font-size: 12px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* Adding: start from a similar asset, how many, and what this form has added so far */
     .af-start { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 10px 14px; padding: 12px 14px; margin: -4px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
     .af-start .full { grid-column: 1 / -1; }
@@ -1678,7 +1685,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.58.000';
+  const VERSION = '2.59.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -1780,6 +1787,7 @@
     { key: 'portCount',         label: 'Ports',                 group: 'network',   csv: 'Ports', aliases: ['ports', 'port count', 'number of ports', 'switch ports', 'total ports'] },
     { key: 'lastSeen',          label: 'Last seen on network',  group: 'network',   csv: 'Last Seen', aliases: ['last seen', 'last scanned', 'seen'], type: 'date' },
     { key: 'network',           label: 'Network',               group: 'network',   csv: 'Network', aliases: ['network', 'network name', 'network tag', 'net', 'tags', 'tag', 'labels'] },
+    { key: 'site',              label: 'Site',                  group: 'location',  csv: 'Site', aliases: ['site', 'site name', 'site code', 'campus'] },
     { key: 'interfaces',        label: 'Interfaces',            group: 'network',   legacy: true, csv: 'Interfaces', aliases: ['interfaces', 'interface'], type: 'interfaces' },
     { key: 'createdAt',         label: 'Created',               group: 'system',    log: false },
     { key: 'updatedAt',         label: 'Last changed',          group: 'system',    log: false }
@@ -1793,7 +1801,7 @@
   // Written order: v1 order first so existing files diff cleanly, then newer fields
   const WRITE_ORDER = ['id', 'hostname', 'category', 'role', 'status', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount',
     'location', 'os', 'specs', 'owner', 'notes', 'interfaces', 'serial', 'lifecycle', 'manufacturer', 'model',
-    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network',
+    'rackUnit', 'rackHeight', 'powerW', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'site',
     'createdAt', 'updatedAt', 'posX', 'posY'];
   const KNOWN_DOC_KEYS = ['schemaVersion', 'theme', 'layoutMode', 'classification', 'defaultOwner', 'lastSaved', 'updatedBy', 'assets', 'licenses', 'customFields', 'exportedAt'];
 
@@ -1840,7 +1848,7 @@
   const hostSeries = (name) => { const m = /^(.*?)\d+\D*$/.exec(str(name).trim()); return m && m[1].length >= 2 ? m[1].toLowerCase() : ''; };
   // What other assets of a model, or of a hostname series, have in common: each field at least two in three of them
   // share. Fills an empty form field when adding (a model brings its maker, type and specs; a series its type and place).
-  const LIKE_KEYS = { model: ['manufacturer', 'category', 'specs', 'os', 'portCount', 'powerW', 'rackHeight'], series: ['category', 'manufacturer', 'model', 'location', 'owner', 'network'] };
+  const LIKE_KEYS = { model: ['manufacturer', 'category', 'specs', 'os', 'portCount', 'powerW', 'rackHeight'], series: ['category', 'manufacturer', 'model', 'site', 'location', 'owner', 'network'] };
   function likeAssets(assets, by, value) {
     const v = by === 'series' ? hostSeries(value) : lower(value).trim();
     if (!v) return { n: 0, values: {} };
@@ -1951,6 +1959,9 @@
      --------------------------------------------------------------------- */
   const RETIRED_FIELDS = [['assetTag', 'Asset Tag'], ['assignedTo', 'Assigned To'], ['dueBack', 'Due Back'], ['disposedOn', 'Disposed On'],
     ['disposalMethod', 'Disposal Method'], ['dataWipe', 'Data Wipe'], ['disposalRef', 'Disposal Reference'], ['disposalProceeds', 'Disposal Proceeds']];
+  // A site is a short name or code kept in capitals ("hq " → "HQ", "Austin  branch" → "AUSTIN BRANCH"), so one
+  // site is never two spellings; the map, filters, audits and reports group by it
+  const normalizeSite = (v) => str(v).replace(/\s+/g, ' ').trim().toUpperCase();
   function normalizeAsset(raw) {
     const a = clone(raw) || {};
     for (const k of TEXT_KEYS) a[k] = str(a[k]);
@@ -1964,6 +1975,7 @@
       delete a.tags;
     }
     a.network = a.network.trim();
+    a.site = normalizeSite(a.site);
     if ('role' in a) { const r = parseRole(a.role); if (r) a.role = r; else delete a.role; }
     // Fields removed on request (asset tags in 2.42; assignment and disposal in 2.43): a value in an older file
     // is kept as a line in the notes ("Assigned To: J. Chen"), never lost, and the key is dropped
@@ -2745,21 +2757,30 @@
   }
 
   // Site code: from the first switch up the uplink chain named like XX-SITE-..., else the location's first word
-  function deriveSite(asset, idx) {
-    const seen = new Set();
-    let cur = asset;
-    while (cur && !seen.has(lower(cur.id))) {
-      seen.add(lower(cur.id));
-      if (cur.category === 'switch') {
+  // An asset's site: its Site field; else the Site of the nearest device up its uplinks; else (no Site anywhere up
+  // the chain) the old guess: the code in the nearest switch's hostname (SW-HQ-CORE-01 → HQ), else the first word
+  // of its location. how: 'set' | 'uplink' | 'hostname' | 'location' | '' (none); from: the asset it came from.
+  function siteInfo(asset, idx) {
+    const own = normalizeSite(asset.site);
+    if (own) return { site: own, how: 'set', from: asset };
+    const seen = new Set([lower(asset.id)]);
+    let guess = null;
+    for (let cur = asset; cur;) {
+      if (cur !== asset && normalizeSite(cur.site)) return { site: normalizeSite(cur.site), how: 'uplink', from: cur };
+      if (!guess && cur.category === 'switch') {
         const parts = str(cur.hostname).split('-');
         const code = parts.length > 2 ? parts[1].trim().split(/\s+/)[0] : '';
-        if (code) return code.toUpperCase();
+        if (code) guess = { site: code.toUpperCase(), how: 'hostname', from: cur };
       }
-      cur = idx.get(cur.parentId);
+      const up = idx.get(cur.parentId);
+      if (!up || seen.has(lower(up.id))) break;
+      seen.add(lower(up.id)); cur = up;
     }
+    if (guess) return guess;
     const loc = str(asset.location).trim().split(/\s+/)[0];
-    return loc ? loc.toUpperCase() : '';
+    return loc ? { site: loc.toUpperCase(), how: 'location', from: asset } : { site: '', how: '', from: null };
   }
+  const deriveSite = (asset, idx) => siteInfo(asset, idx).site;
 
   // Every relationship of one asset, for the detail panel and the map
   function connectionsOf(asset, idx, assets) {
@@ -3638,7 +3659,7 @@
   const CSV_LEGACY_KEYS = ['hostname', 'serial', 'category', 'status', 'lifecycle', 'ip', 'mac', 'vlan',
     'parentId', 'additionalUplinks', 'location', 'owner', 'manufacturer', 'model', 'os', 'specs',
     'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
-  const CSV_ADDED_KEYS = ['portCount', 'powerW'];
+  const CSV_ADDED_KEYS = ['portCount', 'powerW', 'site']; // (Site: 2.59, on request)
   const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
   // The name of a field's CSV column, exactly as the template and the README write it (a custom field's column is its label)
   const csvColumnName = (key) => (FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].csv || FIELD_BY_KEY[key].label : key);
@@ -3668,20 +3689,21 @@
   // A ready-to-fill CSV: every importable column (custom fields included) and example rows that import cleanly
   function csvTemplate() {
     // Example rows: every column filled somewhere, and each one shows the kinds of value it takes
+    // (Site: the VM and the access point have none, so they take their uplink's)
     const ex = [
-      { hostname: 'FW-HQ-01', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1 (LAN), 203.0.113.10 (WAN)', mac: '00:1A:2B:3C:4D:01 (LAN), 00:1A:2B:3C:4D:09 (WAN)', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', specs: '22x GE RJ45, 4x 10GE SFP+ / 20 Gbps firewall', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Internet edge firewall; ISP circuit ID 88-1234', interfaces: 'port2>SW-HQ-CORE-01:ge-0/0/1 [copper]', portCount: '26', powerW: '120' },
-      { hostname: 'SW-HQ-CORE-01', serial: 'JN1234567', category: 'switch', role: 'cn', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2/24', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 23.4R2', specs: '48x 1G PoE+, 4x 10G SFP+', rackUnit: '40', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', eolDate: '2033-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Core switch; config backed up nightly', interfaces: 'ge-0/0/1>FW-HQ-01:port2 [copper]; xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]; ge-0/0/10>SRV-HQ-01:eno1 [copper]', portCount: '52', powerW: '740' },
-      { hostname: 'SW-HQ-F1-01', serial: 'JW3398112', category: 'switch', role: 'an', status: 'warning', lifecycle: 'deployed', ip: '10.0.0.11', mac: '00:1A:2B:3C:4D:21', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Floor 1 IDF', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 22.4R3', specs: '24x 1G PoE+, 4x 10G SFP+', rackUnit: '12', rackHeight: '1', vendor: 'SHI', purchaseDate: '2023-09-05', purchaseCost: '2150.50', warrantyExpires: '2026-09-05', eolDate: '2029-12-31', lastAudited: '2026-06-18', lastSeen: '2026-12-13', network: 'HQ', notes: 'PSU 2 fan alarm, ticket INC-4821', interfaces: 'xe-0/1/0>SW-HQ-CORE-01:xe-0/2/0 [fiber]; ge-0/0/12>WAP-HQ-F1-01:eth0 [copper]', portCount: '28', powerW: '370' },
-      { hostname: 'SRV-HQ-01', serial: 'SVC7XQ1', category: 'physical_server', status: 'maintenance', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', additionalUplinks: 'SW-HQ-F1-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0 U2', specs: '2x Xeon Gold 6430 / 512 GB RAM / 8x 1.92 TB SSD', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', eolDate: '2031-03-01', lastAudited: '2026-11-03', lastSeen: '2026-12-12', network: 'HQ', notes: 'Patching window: Sundays 02:00', interfaces: 'eno1>SW-HQ-CORE-01:ge-0/0/10 [copper]', portCount: '4', powerW: '800' },
+      { hostname: 'FW-HQ-01', site: 'HQ', serial: 'FGT100F0001', category: 'firewall', status: 'online', lifecycle: 'deployed', ip: '10.0.0.1 (LAN), 203.0.113.10 (WAN)', mac: '00:1A:2B:3C:4D:01 (LAN), 00:1A:2B:3C:4D:09 (WAN)', vlan: 'VLAN 1 / 10.0.0.0/24', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 100F', os: 'FortiOS 7.4.3', specs: '22x GE RJ45, 4x 10GE SFP+ / 20 Gbps firewall', rackUnit: '42', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '3200', warrantyExpires: '2028-01-15', eolDate: '2032-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Internet edge firewall; ISP circuit ID 88-1234', interfaces: 'port2>SW-HQ-CORE-01:ge-0/0/1 [copper]', portCount: '26', powerW: '120' },
+      { hostname: 'SW-HQ-CORE-01', site: 'HQ', serial: 'JN1234567', category: 'switch', role: 'cn', status: 'online', lifecycle: 'deployed', ip: '10.0.0.2/24', mac: '00:1A:2B:3C:4D:02', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'FW-HQ-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX4100-48P', os: 'Junos 23.4R2', specs: '48x 1G PoE+, 4x 10G SFP+', rackUnit: '40', rackHeight: '1', vendor: 'CDW', purchaseDate: '2025-01-15', purchaseCost: '6400', warrantyExpires: '2030-01-15', eolDate: '2033-01-15', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Core switch; config backed up nightly', interfaces: 'ge-0/0/1>FW-HQ-01:port2 [copper]; xe-0/2/0>SW-HQ-F1-01:xe-0/1/0 [fiber]; ge-0/0/10>SRV-HQ-01:eno1 [copper]', portCount: '52', powerW: '740' },
+      { hostname: 'SW-HQ-F1-01', site: 'HQ', serial: 'JW3398112', category: 'switch', role: 'an', status: 'warning', lifecycle: 'deployed', ip: '10.0.0.11', mac: '00:1A:2B:3C:4D:21', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Floor 1 IDF', owner: 'IT Department', manufacturer: 'Juniper', model: 'EX2300-24P', os: 'Junos 22.4R3', specs: '24x 1G PoE+, 4x 10G SFP+', rackUnit: '12', rackHeight: '1', vendor: 'SHI', purchaseDate: '2023-09-05', purchaseCost: '2150.50', warrantyExpires: '2026-09-05', eolDate: '2029-12-31', lastAudited: '2026-06-18', lastSeen: '2026-12-13', network: 'HQ', notes: 'PSU 2 fan alarm, ticket INC-4821', interfaces: 'xe-0/1/0>SW-HQ-CORE-01:xe-0/2/0 [fiber]; ge-0/0/12>WAP-HQ-F1-01:eth0 [copper]', portCount: '28', powerW: '370' },
+      { hostname: 'SRV-HQ-01', site: 'HQ', serial: 'SVC7XQ1', category: 'physical_server', status: 'maintenance', lifecycle: 'deployed', ip: '10.0.20.11 (Management), 10.0.30.11 (iDRAC)', mac: '00:1A:2B:3C:4D:10 (Management), 00:1A:2B:3C:4D:11 (iDRAC)', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SW-HQ-CORE-01', additionalUplinks: 'SW-HQ-F1-01', location: 'HQ Server Room Rack A', owner: 'IT Department', manufacturer: 'Dell', model: 'PowerEdge R660', os: 'VMware ESXi 8.0 U2', specs: '2x Xeon Gold 6430 / 512 GB RAM / 8x 1.92 TB SSD', rackUnit: '20', rackHeight: '2', vendor: 'Dell', purchaseDate: '2025-03-01', purchaseCost: '14800', warrantyExpires: '2030-03-01', eolDate: '2031-03-01', lastAudited: '2026-11-03', lastSeen: '2026-12-12', network: 'HQ', notes: 'Patching window: Sundays 02:00', interfaces: 'eno1>SW-HQ-CORE-01:ge-0/0/10 [copper]', portCount: '4', powerW: '800' },
       { hostname: 'VM-APP-01', category: 'virtual_server', status: 'online', lifecycle: 'deployed', ip: '10.0.20.101, fd00:20::101', vlan: 'VLAN 20 / 10.0.20.0/24', parentId: 'SRV-HQ-01', location: 'Hosted on SRV-HQ-01', owner: 'Finance Applications', manufacturer: 'VMware', model: 'Virtual Machine', os: 'Windows Server 2022', specs: '4 vCPU / 16 GB RAM / 120 GB disk', eolDate: '2031-10-14', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Runs the accounts payable app' },
       { hostname: 'WAP-HQ-F1-01', serial: 'UBQ7P0042', category: 'access_point', status: 'online', lifecycle: 'deployed', ip: '10.0.40.21', mac: '001A2B3C4D31', vlan: 'VLAN 40 / 10.0.40.0/23', parentId: 'SW-HQ-F1-01', location: 'HQ Floor 1 Ceiling C4', owner: 'IT Department', manufacturer: 'Ubiquiti', model: 'U7 Pro', os: 'UniFi 7.0.76', specs: 'Wi-Fi 7, 6 GHz', vendor: 'Amazon Business', purchaseDate: '2026-04-20', purchaseCost: '189', warrantyExpires: '2027-04-20', lastSeen: '2026-12-13', network: 'Guest Wi-Fi', interfaces: 'eth0>SW-HQ-F1-01:ge-0/0/12 [copper]', powerW: '21' },
-      { hostname: 'LT-HQ-101', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', mac: '00:1A:2B:3C:4D:41 (Wi-Fi)', location: 'HQ Floor 1', owner: 'Sales', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro 23H2', specs: 'Core Ultra 7 / 32 GB RAM / 1 TB SSD', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', eolDate: '2030-02-16', lastAudited: '2026-11-03', lastSeen: '2026-12-11', network: 'HQ', notes: 'BitLocker on' },
-      { hostname: 'LT-STOCK-07', serial: 'C02XK1M3Q6L4', category: 'laptop', status: 'offline', lifecycle: 'in_stock', location: 'HQ IT Store, Shelf 2', owner: 'IT Department', manufacturer: 'Apple', model: 'MacBook Air 13 M3', os: 'macOS 15.2', specs: 'M3 / 16 GB RAM / 512 GB SSD', vendor: 'Apple Business', purchaseDate: '2026-10-01', purchaseCost: '1299', warrantyExpires: '2027-10-01', lastAudited: '2026-11-03', notes: 'Spare, wiped and ready to issue' },
-      { hostname: 'UPS-HQ-A1', serial: 'AS2214011234', category: 'power', status: 'online', lifecycle: 'deployed', ip: '10.0.0.50', mac: '00-1a-2b-3c-4d-50', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'Facilities', manufacturer: 'APC', model: 'Smart-UPS SRT 3000', os: 'NMC3 v2.5', specs: '3 kVA / 2.7 kW, 8x C13 + 2x C19', rackUnit: '1', rackHeight: '2', vendor: 'CDW', purchaseDate: '2022-05-10', purchaseCost: '2890', warrantyExpires: '2025-05-10', eolDate: '2027-05-10', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Battery replaced 2025-11', portCount: '10', powerW: '2700' },
-      { hostname: 'PRN-AUS-01', serial: 'VNB3K12345', category: 'printer', status: 'offline', lifecycle: 'in_repair', ip: '192.168.10.30', mac: '001A.2B3C.4D60', vlan: '192.168.10.0/24', location: 'Austin Branch, Front Office', owner: 'Austin Office', manufacturer: 'HP', model: 'LaserJet Pro MFP 4101fdw', os: 'FutureSmart 5.7', vendor: 'Staples', purchaseDate: '2024-08-12', purchaseCost: '549.99', warrantyExpires: '2025-08-12', lastAudited: '2026-05-02', lastSeen: '2026-11-28', network: 'Austin Branch', notes: 'Out for fuser repair, RMA 55102', powerW: '600' },
-      { hostname: 'PLC-PLANT-03', serial: 'S7C1500-8841', category: 'other', status: 'online', lifecycle: 'deployed', ip: '172.16.3.10', mac: '00:1A:2B:3C:4D:70', vlan: 'VLAN 300 / 172.16.3.0/24', location: 'Plant 2, Line 3 Cabinet', owner: 'Operations', manufacturer: 'Siemens', model: 'SIMATIC S7-1500', os: 'Firmware V3.1', specs: 'CPU 1515-2 PN', vendor: 'Rexel', purchaseDate: '2021-06-30', purchaseCost: '4100', eolDate: '2035-06-30', lastAudited: '2026-09-15', lastSeen: '2026-12-13', network: 'OT', notes: 'Change only in a planned line stop', powerW: '15' },
-      { hostname: 'FW-AUS-01', category: 'firewall', status: 'offline', lifecycle: 'planned', location: 'Austin Branch, Comms Closet', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 40F', vendor: 'CDW', purchaseCost: '650', network: 'Austin Branch', notes: 'On order, PO 2026-118', portCount: '5', powerW: '13' },
-      { hostname: 'SW-OLD-02', serial: 'CAT0917Z1AB', category: 'switch', status: 'offline', lifecycle: 'retired', location: 'HQ IT Store, Shelf 5', owner: 'IT Department', manufacturer: 'Cisco', model: 'Catalyst 2960-X', os: 'IOS 15.2(7)E', vendor: 'CDW', purchaseDate: '2016-03-14', purchaseCost: '2400', warrantyExpires: '2021-03-14', eolDate: '2022-10-31', lastAudited: '2026-11-03', notes: 'Replaced by SW-HQ-F1-01; awaiting e-waste pickup', portCount: '28' }
+      { hostname: 'LT-HQ-101', site: 'HQ', serial: 'PF3ABCDE', category: 'laptop', status: 'online', lifecycle: 'deployed', ip: 'DHCP', mac: '00:1A:2B:3C:4D:41 (Wi-Fi)', location: 'HQ Floor 1', owner: 'Sales', manufacturer: 'Lenovo', model: 'ThinkPad T14 Gen 5', os: 'Windows 11 Pro 23H2', specs: 'Core Ultra 7 / 32 GB RAM / 1 TB SSD', vendor: 'CDW', purchaseDate: '2026-02-16', purchaseCost: '1450', warrantyExpires: '2029-02-16', eolDate: '2030-02-16', lastAudited: '2026-11-03', lastSeen: '2026-12-11', network: 'HQ', notes: 'BitLocker on' },
+      { hostname: 'LT-STOCK-07', site: 'HQ', serial: 'C02XK1M3Q6L4', category: 'laptop', status: 'offline', lifecycle: 'in_stock', location: 'HQ IT Store, Shelf 2', owner: 'IT Department', manufacturer: 'Apple', model: 'MacBook Air 13 M3', os: 'macOS 15.2', specs: 'M3 / 16 GB RAM / 512 GB SSD', vendor: 'Apple Business', purchaseDate: '2026-10-01', purchaseCost: '1299', warrantyExpires: '2027-10-01', lastAudited: '2026-11-03', notes: 'Spare, wiped and ready to issue' },
+      { hostname: 'UPS-HQ-A1', site: 'HQ', serial: 'AS2214011234', category: 'power', status: 'online', lifecycle: 'deployed', ip: '10.0.0.50', mac: '00-1a-2b-3c-4d-50', vlan: 'VLAN 1 / 10.0.0.0/24', parentId: 'SW-HQ-CORE-01', location: 'HQ Server Room Rack A', owner: 'Facilities', manufacturer: 'APC', model: 'Smart-UPS SRT 3000', os: 'NMC3 v2.5', specs: '3 kVA / 2.7 kW, 8x C13 + 2x C19', rackUnit: '1', rackHeight: '2', vendor: 'CDW', purchaseDate: '2022-05-10', purchaseCost: '2890', warrantyExpires: '2025-05-10', eolDate: '2027-05-10', lastAudited: '2026-11-03', lastSeen: '2026-12-13', network: 'HQ', notes: 'Battery replaced 2025-11', portCount: '10', powerW: '2700' },
+      { hostname: 'PRN-AUS-01', site: 'Austin', serial: 'VNB3K12345', category: 'printer', status: 'offline', lifecycle: 'in_repair', ip: '192.168.10.30', mac: '001A.2B3C.4D60', vlan: '192.168.10.0/24', location: 'Austin Branch, Front Office', owner: 'Austin Office', manufacturer: 'HP', model: 'LaserJet Pro MFP 4101fdw', os: 'FutureSmart 5.7', vendor: 'Staples', purchaseDate: '2024-08-12', purchaseCost: '549.99', warrantyExpires: '2025-08-12', lastAudited: '2026-05-02', lastSeen: '2026-11-28', network: 'Austin Branch', notes: 'Out for fuser repair, RMA 55102', powerW: '600' },
+      { hostname: 'PLC-PLANT-03', site: 'Plant 2', serial: 'S7C1500-8841', category: 'other', status: 'online', lifecycle: 'deployed', ip: '172.16.3.10', mac: '00:1A:2B:3C:4D:70', vlan: 'VLAN 300 / 172.16.3.0/24', location: 'Plant 2, Line 3 Cabinet', owner: 'Operations', manufacturer: 'Siemens', model: 'SIMATIC S7-1500', os: 'Firmware V3.1', specs: 'CPU 1515-2 PN', vendor: 'Rexel', purchaseDate: '2021-06-30', purchaseCost: '4100', eolDate: '2035-06-30', lastAudited: '2026-09-15', lastSeen: '2026-12-13', network: 'OT', notes: 'Change only in a planned line stop', powerW: '15' },
+      { hostname: 'FW-AUS-01', site: 'Austin', category: 'firewall', status: 'offline', lifecycle: 'planned', location: 'Austin Branch, Comms Closet', owner: 'IT Department', manufacturer: 'Fortinet', model: 'FortiGate 40F', vendor: 'CDW', purchaseCost: '650', network: 'Austin Branch', notes: 'On order, PO 2026-118', portCount: '5', powerW: '13' },
+      { hostname: 'SW-OLD-02', site: 'HQ', serial: 'CAT0917Z1AB', category: 'switch', status: 'offline', lifecycle: 'retired', location: 'HQ IT Store, Shelf 5', owner: 'IT Department', manufacturer: 'Cisco', model: 'Catalyst 2960-X', os: 'IOS 15.2(7)E', vendor: 'CDW', purchaseDate: '2016-03-14', purchaseCost: '2400', warrantyExpires: '2021-03-14', eolDate: '2022-10-31', lastAudited: '2026-11-03', notes: 'Replaced by SW-HQ-F1-01; awaiting e-waste pickup', portCount: '28' }
     ].map((o, i) => normalizeAsset(Object.assign({ id: 'tpl-' + i }, o, { interfaces: o.interfaces ? parseInterfaceEntries(o.interfaces).entries : [] })));
     for (const a of ex) { const p = ex.find((x) => x.hostname === a.parentId); a.parentId = p ? p.id : ''; }
     return exportCsv(ex);
@@ -3866,6 +3888,7 @@
         }
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') { const m = normalizeMacField(v); a.mac = m === null ? v : m; }
+        else if (k === 'site') a.site = normalizeSite(v);
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
         else a[k] = v;
       }
@@ -5404,7 +5427,7 @@
   root.ITAMCore = {
     VERSION, SCHEMA_VERSION, DATA_FILE, LOG_FILE, LOG_CAP, WARRANTY_SOON_DAYS,
     isExternal, FAMILIES, CATEGORIES, STATUSES, LIFECYCLE, DEFAULT_LIFECYCLE, CLASSIFICATION_LEVELS, FIELDS, FIELD_BY_KEY, LOG_FIELDS,
-    str, lower, clone, slugify, naturalCompare, uniqueId, nextHostname, hostSeries, likeAssets,
+    str, lower, clone, slugify, naturalCompare, uniqueId, nextHostname, hostSeries, likeAssets, normalizeSite, siteInfo,
     getCategory, colorSlot, getStatus, getLifecycle, effectiveLifecycle, isActive,
     LINK_TYPES, linkTypeKey, getLinkType, parseInterfaceEntries, formatInterfaceEntry, encodeInterfaces, normalizeInterfaces, canonicalInterfaces, normalizeTags,
     normalizeAsset, normalizeAssets, parseDataFileText, serializeAsset, buildDataFileContent,
@@ -6685,6 +6708,7 @@
       { title: 'Go to Network map', icon: 'map', hint: 'G M', fn: () => go('map') },
       { title: 'Add a custom field…', sub: 'Cost centre, PO number, contract…', icon: 'plus', fn: () => customFieldDialog() },
       { title: 'Find duplicate assets…', sub: 'Same serial or MAC; merge them', icon: 'merge', fn: duplicatesDialog },
+      { title: 'Sites…', sub: 'Name each site once: set the Site field instead of guessing from hostnames', icon: 'building', fn: () => sitesDialog() },
       { title: 'Go to Racks', sub: 'Rack elevations: what sits in which unit', icon: 'rack', hint: 'G R', fn: () => go('racks') },
       { title: 'Go to Subnets', sub: 'IP address usage, free addresses, conflicts', icon: 'subnet', hint: 'G N', fn: () => go('subnets') },
       { title: 'Go to Licences', sub: 'Software licences, seats and renewals', icon: 'key', hint: 'G L', fn: () => go('licenses') },
@@ -7017,7 +7041,7 @@
     vlan: { label: 'VLAN / subnet' },
     uplink: { label: 'Uplink', sort: (a) => { const p = findAsset(a.parentId); return p ? p.hostname : ''; },
       cell: (a) => { const p = findAsset(a.parentId); const extra = C.uplinkNames(a, idx()).length; return html`<span class="mono">${p ? p.hostname : ''}</span>${extra ? html` <span class="chip">+${extra}</span>` : ''}`; } },
-    site: { label: 'Site', sort: (a) => C.deriveSite(a, idx()), cell: (a) => C.deriveSite(a, idx()) },
+    site: { label: 'Site', sort: (a) => C.deriveSite(a, idx()), cell: (a) => { const i = C.siteInfo(a, idx()); return i.how === 'set' || !i.site ? i.site : html`<span class="faint" title="${'No Site set: ' + siteHow(i, a)}">${i.site}</span>`; } },
     location: { label: 'Location' },
     owner: { label: 'Owner / unit' },
     ports: { label: 'Ports', sort: (a) => (C.str(a.portCount).trim() ? C.portUsage(a, S.assets, idx()).pct : -1), cell: (a) => {
@@ -7478,11 +7502,12 @@
           const pairs = C.addressPairs(a.ip, macs.length > 1 || (macs[0] && macs[0].label) ? a.mac : '');
           return html`<ul class="ip-list">${pairs.map((e, i) => html`<li>${e.ip ? html`<span class="mono">${e.ip}</span>${copyBtn(e.ip)}` : ''}${e.mac ? html` <span class="mono mac" title="MAC address">${e.mac}</span>` : ''} ${e.label ? html`<span class="badge">${e.label}</span>` : ''}${i === 0 && e.ip ? html` <span class="faint" style="font-size:12px">primary</span>` : ''}</li>`)}</ul>`;
         }
+        case 'site': { const i = C.siteInfo(a, idx()); return !i.site ? '' : i.how === 'set' ? i.site : html`${i.site} <span class="faint" style="font-size:12px">(${siteHow(i, a)})</span>`; }
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
     };
     const groups = [['Identity', ['serial', 'category', 'status', 'lifecycle']], ['Network', ['network', 'ip', 'mac', 'vlan', 'parentId', 'additionalUplinks', 'portCount', 'lastSeen']],
-      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['location', 'rackUnit', 'owner']],
+      ['Hardware & software', ['manufacturer', 'model', 'os', 'specs', 'powerW']], ['Ownership & location', ['site', 'location', 'rackUnit', 'owner']],
       ['Purchase & lifecycle', ['vendor', 'purchaseDate', 'purchaseCost', 'serviceCost', 'tco', 'warrantyExpires', 'eolDate', 'replaceBy', 'bookValue', 'lastAudited']]]
       .concat(C.customFields().length ? [['Custom fields', C.customFields().map((d) => d.key)]] : []);
     let empty = 0;
@@ -7616,7 +7641,7 @@
     ['Identity', [['hostname', 1], ['category', 1], ['status', 1], ['lifecycle', 1], ['serial', 1]]],
     ['Network', [['network', 1], ['ip', 2], ['vlan', 1], ['parentId', 1], ['portCount', 1], ['additionalUplinks', 2], ['interfaces', 2], ['lastSeen', 1]]],
     ['Hardware & software', [['manufacturer', 1], ['model', 1], ['os', 1], ['specs', 1], ['powerW', 1]]],
-    ['Ownership & location', [['location', 1], ['owner', 1], ['rackUnit', 1], ['rackHeight', 1]]],
+    ['Ownership & location', [['site', 1], ['location', 1], ['rackUnit', 1], ['rackHeight', 1], ['owner', 1]]],
     ['Purchase & lifecycle', [['vendor', 1], ['purchaseCost', 1], ['purchaseDate', 1], ['warrantyExpires', 1], ['eolDate', 1], ['lastAudited', 1]]],
     ['Notes', [['notes', 2]]]
   ];
@@ -7633,6 +7658,12 @@
     serial: 'Manufacturer serial or service tag', manufacturer: 'e.g. Dell', model: 'e.g. PowerEdge R760', vendor: 'Where it was bought', purchaseCost: 'e.g. 1650.00',
     notes: 'Circuit IDs, maintenance windows, contacts, LAG members…' };
 
+  // Every site the inventory has (set or worked out), for the Site field's suggestions
+  const knownSites = () => Array.from(new Set(S.assets.map((x) => C.deriveSite(x, idx())).filter(Boolean))).sort(C.naturalCompare);
+  // Where a site without a Site field comes from, in words
+  const siteHow = (i, a) => i.how === 'set' ? 'set' : i.how === 'uplink' ? 'the Site of ' + i.from.hostname + ' up its uplinks'
+    : i.how === 'hostname' ? 'guessed from ' + (i.from === a || i.from.id === a.id ? 'its' : i.from.hostname + '\u2019s') + ' hostname'
+    : i.how === 'location' ? 'guessed from the first word of its location' : '';
   // The add form remembers the last asset it added, for "Same as …" the next time it opens
   const addMemory = { lastId: null };
   const ADD_MAX = 200; // assets added at once (more: import a spreadsheet)
@@ -7675,6 +7706,8 @@
       else if (key === 'lifecycle') control = html`<select class="select" id="${id}" name="${key}"><option value="">Deployed (default)</option>${Object.entries(C.LIFECYCLE).filter(([k]) => k !== 'deployed').map(([k, l]) => html`<option value="${k}" ${a.lifecycle === k ? raw('selected') : ''}>${l.label}</option>`)}${a.lifecycle === 'deployed' ? html`<option value="deployed" selected>Deployed</option>` : ''}</select>`;
       else if (key === 'parentId') control = html`<input class="input mono" id="${id}" name="parentId" list="dl-hosts" value="${parent ? parent.hostname : a.parentId}" placeholder="${PLACEHOLDERS.parentId}" autocomplete="off" />`;
       else if (key === 'notes') control = html`<textarea class="textarea" id="${id}" name="notes" rows="3" placeholder="${PLACEHOLDERS.notes}">${a.notes}</textarea>`;
+      else if (key === 'site') control = html`<input class="input site-input" id="${id}" name="site" value="${a.site}" list="dl-site" autocomplete="off" spellcheck="false" autocapitalize="characters" />
+        <div class="help" id="af-site-auto"></div>`;
       else if (key === 'serial' && adding) control = html`<div class="af-serial"><input class="input mono" id="${id}" name="serial" value="${a.serial}" placeholder="${PLACEHOLDERS.serial}" autocomplete="off" spellcheck="false" />
           <textarea class="textarea mono" id="af-serials" rows="4" hidden spellcheck="false" placeholder="One per line, in the order of the names: scan them one after another" aria-label="Serial numbers, one per line"></textarea>
           ${canScanCamera() ? html`<button type="button" class="btn sm" id="af-scan" aria-pressed="false" title="Read the serial number from its barcode with the camera">${icon('scan')} Scan</button>` : ''}</div>
@@ -7695,6 +7728,7 @@
     };
     function uniqueIpLabels() { const out = new Set(); for (const x of S.assets) for (const e of C.ipEntries(x.ip)) if (e.label) out.add(e.label); return Array.from(out).sort(C.naturalCompare); }
     const datalists = html`<datalist id="dl-hosts">${hostOptions.map((h) => html`<option value="${h}"></option>`)}</datalist>
+      <datalist id="dl-site">${knownSites().map((v) => html`<option value="${v}"></option>`)}</datalist>
       <datalist id="dl-network">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>
       ${['location', 'owner', 'manufacturer', 'model', 'vendor', 'os', 'vlan'].map((k) => html`<datalist id="dl-${k}">${uniqueValues(k).map((v) => html`<option value="${v}"></option>`)}</datalist>`)}`;
     const title = editing ? 'Edit ' + editing.hostname : opts.duplicateOf ? 'Duplicate asset' : 'Add asset';
@@ -7784,6 +7818,7 @@
             if (v) out[d.key] = v; else delete out[d.key];
           }
           out.hostname = out.hostname.trim();
+          out.site = C.normalizeSite(out.site);
           { const r = $('#af-role', dlg).value; if (r) out.role = r; else delete out.role; }
           out.interfaces = ta.hidden ? readRows() : C.parseInterfaceEntries(ta.value).entries;
           const ph = $('#af-parentId', dlg).value.trim();
@@ -7806,6 +7841,16 @@
           });
           put(v.errors, 'err'); put(v.warnings, 'wrn');
         };
+        // an empty Site: the one it will have, and where that comes from
+        const siteAuto = () => {
+          const el = $('#af-site-auto', dlg); if (!el) return;
+          if ($('#af-site', dlg).value.trim()) { el.textContent = ''; return; }
+          const c = collect(); if (c.parentId.startsWith('\u0000')) c.parentId = '';
+          const i = C.siteInfo(c, idx());
+          el.textContent = i.site ? 'Empty: ' + i.site + ', ' + siteHow(i, c) + '.' : 'Empty: no site.';
+        };
+        for (const k of ['site', 'hostname', 'category', 'parentId', 'location']) { const el = dlg.querySelector('[name="' + k + '"]'); if (el) el.addEventListener(k === 'site' ? 'input' : 'change', siteAuto); }
+        siteAuto();
         // ---- adding: several at once, one after another, from a similar asset ----
         const qtyEl = $('#af-qty', dlg), serialEl = $('#af-serial', dlg), serialsEl = $('#af-serials', dlg);
         const qty = () => (adding ? Math.max(1, Math.min(ADD_MAX, parseInt(qtyEl.value, 10) || 1)) : 1);
@@ -7882,7 +7927,7 @@
           drawRows(C.addressPairs(C.str(v.ip), batch ? '' : C.str(v.mac))); syncIp();
           if (!ta.hidden) $('#if-text', dlg).click();
           rowsEl.innerHTML = ''; (v.interfaces || []).forEach(addRow);
-          syncNext();
+          syncNext(); siteAuto();
         };
         // the details of a similar asset; what was already typed for this one device stays
         const copyFrom = (src) => {
@@ -7914,6 +7959,7 @@
             el.value = val; got.push(k === 'category' ? 'type' : C.fieldLabel(k).toLowerCase());
           }
           if (got.includes(C.fieldLabel('vlan').toLowerCase())) syncNext();
+          siteAuto();
           return got;
         };
         const words = (list) => (list.length < 2 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]);
@@ -9514,6 +9560,55 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     });
   }
 
+  /* ---- Sites: name each site once, in the Site field ---- */
+  // Lists every site as the app sees it now (set, taken from an uplink, or guessed from hostnames and locations)
+  // with a name to keep or change. Saving writes the names into the Site field of every asset listed (one undo
+  // step), so sites no longer depend on hostnames: rename a wrong guess (ACC → MAIN), give two the same name to
+  // merge them, or empty a name to go back to working it out.
+  function sitesDialog() {
+    const ix = idx(), groups = new Map();
+    for (const a of S.assets) {
+      const i = C.siteInfo(a, ix), k = i.site;
+      if (!groups.has(k)) groups.set(k, { site: k, list: [], how: { set: 0, uplink: 0, hostname: 0, location: 0 } });
+      const g = groups.get(k); g.list.push(a); if (i.how) g.how[i.how]++;
+    }
+    const rows = Array.from(groups.values()).sort((x, y) => (!x.site) - (!y.site) || y.list.length - x.list.length || C.naturalCompare(x.site, y.site));
+    if (!S.assets.length) { toast('No assets yet.'); return; }
+    const howText = (g) => [g.how.set && g.how.set + ' set', g.how.uplink && g.how.uplink + ' from an uplink\u2019s Site', g.how.hostname && g.how.hostname + ' guessed from a switch\u2019s hostname', g.how.location && g.how.location + ' guessed from the location'].filter(Boolean).join(' · ');
+    const guessed = rows.reduce((t, g) => t + g.list.length - g.how.set, 0);
+    const m = openModal({ title: 'Sites', size: 'wide', focus: '.site-name',
+      body: html`<p class="muted" style="margin-top:0">${guessed ? plural(guessed, 'asset') + ' ' + (guessed === 1 ? 'has' : 'have') + ' no Site of ' + (guessed === 1 ? 'its' : 'their') + ' own: ' + (guessed === 1 ? 'its site is' : 'their sites are') + ' worked out from uplinks, hostnames and locations. ' : 'Every asset has its Site set. '}Saving writes these names into the <b>Site</b> field of every asset listed. Rename a wrong guess, give two sites the same name to merge them, or empty a name to work it out again.</p>
+        <div class="site-rows">${rows.map((g, i) => html`<div class="site-row">
+          <input class="input site-input site-name" data-i="${i}" value="${g.site}" placeholder="${g.site ? 'Work it out again' : 'No site'}" list="dl-site-s" aria-label="${'Name for ' + (g.site || 'assets with no site')}" />
+          <div class="site-info"><b>${plural(g.list.length, 'asset')}</b>${g.site ? '' : html` <span class="faint">with no site</span>`} <span class="faint">· ${howText(g) || 'nothing to work it out from'}</span>
+            <div class="faint mono site-hosts" title="${g.list.map((a) => a.hostname).join(', ')}">${g.list.slice(0, 8).map((a) => a.hostname).join(', ')}${g.list.length > 8 ? ', \u2026' : ''}</div></div></div>`)}</div>
+        <datalist id="dl-site-s">${rows.filter((g) => g.site).map((g) => html`<option value="${g.site}"></option>`)}</datalist>`,
+      foot: html`<span class="left faint" style="font-size:12px" id="site-sum"></span><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Save sites</button>`,
+      setup: (dlg, close) => {
+        // what saving would change
+        const plan = () => {
+          const ch = [];
+          for (const inp of $$('.site-name', dlg)) {
+            const g = rows[+inp.getAttribute('data-i')], name = C.normalizeSite(inp.value);
+            for (const a of g.list) if (C.normalizeSite(a.site) !== name && (name || a.site)) ch.push([a.id, name]);
+          }
+          return ch;
+        };
+        const sum = () => { const n = plan().length; $('#site-sum', dlg).textContent = n ? 'Sets the Site of ' + plural(n, 'asset') : 'Nothing to change'; $('[data-ok]', dlg).disabled = !n; };
+        dlg.addEventListener('input', sum); sum();
+        $('[data-ok]', dlg).addEventListener('click', () => close(plan()));
+      }
+    });
+    m.done.then((ch) => {
+      if (!ch || !ch.length) return;
+      const to = new Map(ch);
+      commit('Set the site of ' + plural(ch.length, 'asset'), () => {
+        S.assets = S.assets.map((a) => { if (!to.has(a.id)) return a; const c = C.clone(a); c.site = to.get(a.id); return c; });
+      }, { toast: 'Set the site of ' + plural(ch.length, 'asset') + '.' });
+    });
+    return m;
+  }
+
   /* ---- Bulk edit ---- */
   function bulkEdit() {
     const ids = Array.from(inv.selection);
@@ -9526,6 +9621,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         ${row('lifecycle', 'Lifecycle', html`<select class="select" name="lifecycle" disabled>${optionList(C.LIFECYCLE)}</select>`)}
         ${row('category', 'Asset type', html`<select class="select" name="category" disabled>${optionList(C.CATEGORIES)}</select>`)}
         ${row('parentId', 'Primary uplink', html`<input class="input mono" name="parentId" list="dl-hosts-b" placeholder="Hostname (empty to clear)" disabled />`)}
+        ${row('site', 'Site', html`<input class="input site-input" name="site" list="dl-site-b" placeholder="Site (empty: worked out again)" disabled />`)}
         ${row('location', 'Location / rack', html`<input class="input" name="location" disabled />`)}
         ${row('owner', 'Owner / unit', html`<input class="input" name="owner" disabled />`)}
         ${row('vendor', 'Vendor', html`<input class="input" name="vendor" disabled />`)}
@@ -9533,7 +9629,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         ${row('eolDate', 'End of life', html`<input class="input" type="date" name="eolDate" disabled />`)}
         ${row('network', 'Network', html`<input class="input" name="network" list="dl-network-b" placeholder="Network name (empty to clear)" disabled />`)}
         ${C.customFields().map((d) => row(d.key, d.label, customControl(d, '', 'bulk-' + d.key, 'disabled')))}
-      </div>${customDatalists()}<datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist><datalist id="dl-network-b">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>`,
+      </div>${customDatalists()}<datalist id="dl-hosts-b">${S.assets.map((x) => html`<option value="${x.hostname}"></option>`)}</datalist><datalist id="dl-site-b">${knownSites().map((v) => html`<option value="${v}"></option>`)}</datalist><datalist id="dl-network-b">${Array.from(new Set(S.assets.map((x) => x.network).filter(Boolean))).sort(C.naturalCompare).map((t) => html`<option value="${t}"></option>`)}</datalist>`,
       foot: html`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-ok>Apply to ${plural(ids.length, 'asset')}</button>`,
       setup: (dlg, close) => {
         dlg.addEventListener('change', (e) => {
@@ -9544,6 +9640,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           const changes = {};
           for (const sw of $$('[data-on]', dlg)) if (sw.checked) changes[sw.getAttribute('data-on')] = $('[name="' + sw.getAttribute('data-on') + '"]', dlg).value.trim();
           if (!Object.keys(changes).length) { toast('Switch on at least one field.'); return; }
+          if ('site' in changes) changes.site = C.normalizeSite(changes.site);
           for (const d of C.customFields()) if (d.key in changes) { const e2 = C.validateCustomValue(d, changes[d.key]); if (e2) { toast(d.label + ': ' + e2, { tone: 'warn' }); return; } changes[d.key] = C.cleanCustomValue(d, changes[d.key]); }
           if (changes.parentId) {
             const p = idx().host(changes.parentId);
@@ -10233,7 +10330,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // Where the network changes along an uplink, the device below starts a new block of its network; the
       // blocks of one network share one frame, and that uplink becomes a cable between two networks.
       const hasKids = new Set(list.map(realParent).filter(Boolean).map((p) => C.lower(p.id)));
-      const anyNet = list.some((a) => C.networkTag(a));
+      // (by site, a site is the only frame: networks are not drawn inside it)
+      const tagOf = (a) => (tied ? '' : C.networkTag(a));
+      const anyNet = list.some((a) => tagOf(a));
       const netMemo = new Map();
       const netName = (a0) => {
         const walk = []; let a = a0, v = '';
@@ -10241,7 +10340,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           const k = C.lower(a.id);
           if (netMemo.has(k)) { v = netMemo.get(k); break; }
           netMemo.set(k, ''); walk.push(k);
-          const own = C.networkTag(a); if (own) { v = own; break; }
+          const own = tagOf(a); if (own) { v = own; break; }
           const p = realParent(a); if (!p) break;
           a = p;
         }
@@ -12478,7 +12577,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       setHTML(tb, html`
         <div class="seg" role="radiogroup" aria-label="Layout">
           <button type="button" role="radio" data-layout="hierarchy" aria-checked="false" title="Every device under its uplink, in rows by role">${icon('map')} Uplink tree</button>
-          <button type="button" role="radio" data-layout="location" aria-checked="false" title="Each site on its own, in rows by role, with its networks">${icon('building')} By site</button>
+          <button type="button" role="radio" data-layout="location" aria-checked="false" title="Each site on its own (from the Site field), in rows by role">${icon('building')} By site</button>
         </div>
         <select id="map-layout" hidden aria-label="Layout"><option value="hierarchy">Layout: Uplink tree</option><option value="location">Layout: By site</option></select>
         <select class="select sm" id="map-filter" style="width:auto" aria-label="Show">
@@ -12526,7 +12625,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         { checkbox: true, label: 'Only when a device is clicked (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); rebuild(false); } },
         ...(S.doc.layoutMode === 'location' ? [{ checkbox: true, label: 'By site: always draw the cables between sites', checked: !!prefs.mapSiteCables, onToggle: (on) => { prefs.mapSiteCables = on; savePrefs(); routeCache.frame = undefined; G.dirty = true; kick(); } }] : []),
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
-        { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
+        { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } },
+        ...(S.doc.layoutMode === 'location' ? ['-', { label: 'Name the sites\u2026', icon: 'building', fn: () => sitesDialog() }] : [])
       ]));
       $('#map-reset').addEventListener('click', () => {
         const pinned = S.assets.filter((a) => Number.isFinite(a.posX));
