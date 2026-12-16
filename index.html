@@ -829,6 +829,7 @@
     .map-legend .ln.port { border-top-style: dotted; border-color: var(--text-3); }
     .map-legend .pod-swatch.net-swatch { border-color: var(--cat-1); background: color-mix(in srgb, var(--cat-1) 10%, transparent); }
     .map-legend .site-swatch { border-color: var(--border-strong) !important; background: var(--surface-3) !important; border-radius: 5px; }
+    .map-legend .site-tag { font-size: 9.5px; font-weight: 700; color: var(--text-2); border: 1px dashed var(--accent); border-radius: 8px; padding: 0 5px; line-height: 14px; white-space: nowrap; }
     .map-legend .role-swatch { font-size: 9.5px; font-weight: 700; color: var(--text); border: 1px solid var(--cat-1); background: color-mix(in srgb, var(--cat-1) 12%, var(--surface)); border-radius: 8px; padding: 0 5px; line-height: 14px; }
     .map-legend .pod-swatch { width: 18px; height: 12px; border: 1.5px solid var(--cat-5); border-radius: 4px; background: color-mix(in srgb, var(--cat-5) 12%, transparent); }
     .map-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 3px; }
@@ -1661,7 +1662,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.56.000';
+  const VERSION = '2.57.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -9871,7 +9872,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       for (const a of list) { const seen = new Set([a]); let p = up(a); while (p && !seen.has(p)) { const k = C.lower(p.id); seen.add(p); down.set(k, (down.get(k) || 0) + 1); p = up(p); } }
       return down;
     }
-    function mapModel(list) {
+    // (tied: devices with a cable to another site, in the By site layout: connected, though not inside their site)
+    function mapModel(list, tied) {
       const down = G.down;
       const ids = new Set(list.map((a) => C.lower(a.id)));
       const byId = new Map(list.map((a) => [C.lower(a.id), a]));
@@ -9924,6 +9926,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         for (const a of list) {
           const k = C.lower(a.id);
           if (parentOf(a) || kidOf.has(k)) continue;
+          // (By site: one whose uplink is in another site starts a tree of its own here, beside the others that do)
+          const up = tied && index.get(a.parentId); if (up && C.lower(up.id) !== k && !ids.has(C.lower(up.id))) continue;
           const mine = C.lower(netName(a));
           const cand = (partners.get(k) || []).filter((o) => o !== k && !leadsTo(o, k) && (!anyNet || !mine || C.lower(netName(byId.get(o))) === mine));
           if (cand.length) { adopted.set(k, cand[0]); if (!mine) netMemo.set(k, netName(byId.get(cand[0]))); } // (and joins its network)
@@ -10078,7 +10082,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const kidKeys = new Map();
       for (const [k, arr] of kids) { const l = arr.map((a) => C.lower(a.id)).filter((x) => !spouseOf.has(x)); if (l.length) kidKeys.set(k, arrange(l, k)); }
       // a tagged device with no links still belongs in its network's frame; with no tag either, it is "not connected"
-      const anchored = (a) => { const k = C.lower(a.id); return (kids.get(k) || []).length || netUp.has(k) || hasKids.has(k) || lifted.has(k) || spouseOf.has(k) || spouses.has(k) || cutAt.has(k) || (anyNet && C.networkTag(a)); };
+      const anchored = (a) => { const k = C.lower(a.id); return (kids.get(k) || []).length || netUp.has(k) || hasKids.has(k) || lifted.has(k) || spouseOf.has(k) || spouses.has(k) || cutAt.has(k) || (anyNet && C.networkTag(a)) || (tied && tied.has(k)); };
       const tops = list.filter((a) => !layoutParent(a));
       const loners = tops.filter((a) => !anchored(a));
       const lone = new Set(loners.map((a) => C.lower(a.id)));
@@ -10143,7 +10147,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       G.theta = plan.theta; G.planK = plan.zoom;
       G.hostPods = plan.pods; G.patches = plan.patches; G.blockOf = plan.blockOf;
       G.zones = []; G.nets = []; G.netOf = new Map(); G.siteOf = sites ? new Map() : null;
-      if (sites) for (const q of plan.sites) { const s = sites[q.i]; G.zones.push({ site: true, label: s.site === '—' ? 'No site' : s.site, sub: plural(s.n, 'asset'), x: q.x, y: q.y, w: q.w, h: q.h }); for (const k of models[q.i].nodes.keys()) G.siteOf.set(k, q.i); }
+      G.siteNames = sites ? sites.map((s) => (s.site === '—' ? 'No site' : s.site)) : null;
+      if (sites) for (const q of plan.sites) { const s = sites[q.i]; G.zones.push({ site: true, i: q.i, label: G.siteNames[q.i], sub: plural(s.n, 'asset'), x: q.x, y: q.y, w: q.w, h: q.h }); for (const k of models[q.i].nodes.keys()) G.siteOf.set(k, q.i); }
       for (const z of plan.zones) G.zones.push({ label: 'Not connected (' + z.n + ')', x: z.x, y: z.y, w: z.w, h: z.h });
       return plan;
     }
@@ -10163,11 +10168,17 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const SITE_HEAD = 46, SITE_CHIP_K = 0.8; // below that zoom a site's name is a fixed-size chip
     function layoutSites(list) {
       const index = idx();
-      const groups = new Map();
+      const groups = new Map(), siteOf = new Map();
       for (const a of list) {
         const s = C.deriveSite(a, index) || '—';
         if (!groups.has(s)) groups.set(s, []);
-        groups.get(s).push(a);
+        groups.get(s).push(a); siteOf.set(C.lower(a.id), s);
+      }
+      // devices cabled to another site (an uplink, a backup uplink, a port link): not "not connected" in their own
+      const tied = new Set();
+      for (const a of list) {
+        const k = C.lower(a.id), ends = [index.get(a.parentId)].concat(C.uplinkNames(a, index).map((h) => index.host(h)), (a.interfaces || []).map((e) => index.host(e.peer)));
+        for (const b of ends) { const o = b && C.lower(b.id); if (o && o !== k && siteOf.has(o) && siteOf.get(o) !== siteOf.get(k)) { tied.add(k); tied.add(o); } }
       }
       // upstream sites first: the site holding the top of the uplink chain (the edge, the core) leads
       const depthMemo = new Map();
@@ -10177,7 +10188,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const models = [], sites = [];
       G.down = dependents(list);
       order.forEach((site, i) => {
-        const m = mapModel(groups.get(site));
+        const m = mapModel(groups.get(site), tied);
         // (one network can have devices in several sites: its frame in each is its own)
         const tag = (n) => i + '/' + n;
         for (const n of m.nodes.values()) n.net = tag(n.net);
@@ -10268,7 +10279,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       for (const l of G.links) {
         const ba = G.blockOf && G.blockOf.get(l.a), bb = G.blockOf && G.blockOf.get(l.b);
-        l.bridge = S.doc.layoutMode !== 'location' && (l.kind === 'extra' || l.kind === 'iface') && ba !== undefined && bb !== undefined && ba !== bb && G.netOf && G.netOf.get(l.a) === G.netOf.get(l.b);
+        l.bridge = !(G.siteOf && G.siteOf.get(l.a) !== G.siteOf.get(l.b)) && (l.kind === 'extra' || l.kind === 'iface') && ba !== undefined && bb !== undefined && ba !== bb && G.netOf && G.netOf.get(l.a) === G.netOf.get(l.b);
       }
       for (const l of G.links) { const li = C.linkInterfaces(G.nodes.get(l.a).asset, G.nodes.get(l.b).asset); l.ifA = li.a; l.ifB = li.b; l.types = li.types; }
       // Several cables between the same two networks are drawn as one bundle with a count (the cables of a
@@ -10279,11 +10290,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         G.manyExtras = extra > 12 && extra > 0.15 * (G.links.length - extra);
       }
       G.bundles = [];
-      if (mode !== 'location' && G.netOf && G.netOf.size) {
+      if (G.netOf && G.netOf.size) {
         const byPair = new Map();
         for (const l of G.links) {
           l.bundle = null;
-          if (l.pod) continue;
+          if (l.pod || (G.siteOf && G.siteOf.get(l.a) !== G.siteOf.get(l.b))) continue; // (a cable to another site shows on its own, on click)
           const na = G.netOf.get(l.a), nb = G.netOf.get(l.b);
           if (na === undefined || nb === undefined || na === nb) continue;
           const key = Math.min(na, nb) + '|' + Math.max(na, nb);
@@ -10302,6 +10313,18 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           G.bundles.push(b);
         }
       } else for (const l of G.links) l.bundle = null;
+      // By site: which other sites each device, and each site, has cables to (and which way: ↑ its uplink is there,
+      // ↓ it feeds devices there): the tags that say a cable leaves the site, before it is clicked
+      G.offSite = new Map(); G.siteLinks = new Map();
+      if (G.siteOf) {
+        const note = (m, k, site, d) => { if (!m.has(k)) m.set(k, { sites: new Map(), up: 0, down: 0, n: 0 }); const o = m.get(k); o.sites.set(site, (o.sites.get(site) || 0) + 1); o.n++; if (d > 0) o.down++; else if (d < 0) o.up++; };
+        for (const l of G.links) {
+          const sa = G.siteOf.get(l.a), sb = G.siteOf.get(l.b); if (sa === sb || sa === undefined || sb === undefined) continue;
+          const d = l.kind === 'iface' ? 0 : 1; // (l.a is the uplink end of an uplink cable)
+          note(G.offSite, l.a, sb, d); note(G.offSite, l.b, sa, -d); note(G.siteLinks, sa, sb, d); note(G.siteLinks, sb, sa, -d);
+        }
+      }
+      { const i = G.siteSel != null && G.siteNames ? G.siteNames.indexOf(G.siteSelName) : -1; G.siteSel = i >= 0 ? i : null; } // (by name: an edit can renumber the sites)
       motifs();
       if (G.selected && !G.nodes.has(G.selected)) G.selected = null;
       computePath();
@@ -10491,8 +10514,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     // (a cable that is the only tie between two trees of one network, such as the halves under two core switches,
     // is always drawn: without it the two sides look unconnected)
     // (and so is one that costs no room: a straight link between neighbours, the cable that closes a ring)
-    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !l.bridge && !l.straight && !l.ring && !l.run && !picked(l);
-    const siteQuiet = (l) => S.doc.layoutMode === 'location' && !prefs.mapSiteCables && !picked(l);
+    // By site: each site draws its own cables like the uplink tree. A cable to another site shows for the clicked device,
+    // or for every device of a clicked site (its header, or the "↑ HQ" tag on it); Display can draw them all.
+    const offSite = (l) => !!(G.siteOf && G.siteOf.get(l.a) !== G.siteOf.get(l.b));
+    const siteFocus = (l) => G.siteSel != null && !!G.siteOf && (G.siteOf.get(l.a) === G.siteSel || G.siteOf.get(l.b) === G.siteSel);
+    const quietExtra = (l) => (l.kind === 'extra' || l.kind === 'iface') && extrasOnSelect() && !l.bridge && !l.straight && !l.ring && !l.run && !picked(l) && !(siteFocus(l) && offSite(l));
+    const siteQuiet = (l) => offSite(l) && !prefs.mapSiteCables && !picked(l) && !siteFocus(l);
     const quiet = (l) => quietExtra(l) || siteQuiet(l) || (!!l.bundle && !picked(l));
     // Cables that are not a plain parent-to-child connection (redundant uplinks, port links, links between networks,
     // cables of dragged devices) are routed on a grid through the gaps, around every device box, its owner chip and
@@ -11095,6 +11122,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const w = toWorld(sx, sy);
       let hit = null;
       for (const n of G.nodes.values()) { const z = drawScale(n) / 2; if (Math.abs(w.x - n.x) <= n.bw * z && Math.abs(w.y - n.y) <= NODE_H * z) hit = n; }
+      // (a card's "↑ HQ" tag sticks out of it: a click on any of it picks the card)
+      if (!hit && G.siteOf && G.drawn) for (const t of G.drawn.tabs) if (t.site && w.x >= t.x && w.x <= t.x + t.w && w.y >= t.y && w.y <= t.y + t.h) hit = G.nodes.get(t.key) || null;
       return hit;
     }
     function linkAt(sx, sy) {
@@ -11188,8 +11217,27 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       for (const n of G.nodes.values()) if (pred(n.asset)) G.matches.add(n.key);
       if (cnt) cnt.textContent = G.matches.size ? G.matches.size + ' found' : 'none';
     }
+    // "↑ HQ": its uplink is in HQ; "↓ ANNEX": it feeds devices there; "↔ 3 sites": some of each, or port links
+    const siteTag = (o) => (o.up === o.n ? '↑ ' : o.down === o.n ? '↓ ' : '↔ ') + (o.sites.size === 1 ? G.siteNames[o.sites.keys().next().value] : o.sites.size + ' sites');
+    const siteTagTitle = (name, o) => name + ': ' + plural(o.n, 'cable') + ' to ' + Array.from(o.sites, ([i, n]) => G.siteNames[i] + (o.sites.size > 1 ? ' (' + n + ')' : '')).join(', ') + ' · click to show';
+    // By site: a click on a site's header (or its name chip, or its "↑ HQ" tag) shows all its cables to other sites
+    function pickSite(i) {
+      G.siteSel = i == null ? null : i; G.siteSelName = i == null ? null : G.siteNames[i];
+      if (i != null && G.selected) { G.selected = null; computePath(); }
+      G.dirty = true; kick();
+      const o = i == null ? null : G.siteLinks.get(i);
+      $('#map-live').textContent = i == null ? 'Site cleared' : G.siteNames[i] + (o ? ': ' + plural(o.n, 'cable') + ' to other sites shown' : ': no cables to other sites');
+    }
+    function siteAt(sx, sy) {
+      if (!G.siteOf || !G.drawn) return null;
+      for (const r of (G.drawn.sitePills || []).concat((G.drawn.chips || []).filter((ch) => ch.site))) if (sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h) return r.i;
+      const w = toWorld(sx, sy);
+      for (const z of G.zones) if (z.site && w.x >= z.x && w.x <= z.x + z.w && w.y >= z.y && w.y <= z.y + SITE_HEAD - 6) return z.i;
+      return null;
+    }
     function select(id, center) {
       const key = id ? C.lower(id) : null;
+      if (key && G.siteSel != null) { G.siteSel = null; G.siteSelName = null; }
       if (G.selected === key && !center) return;
       G.selected = key && G.nodes.has(key) ? key : null;
       computePath();
@@ -11279,23 +11327,39 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // the part of the map on screen (with a margin): what is outside is not drawn
       const k = G.view.k, vx0 = -G.view.x / k - 200, vy0 = -G.view.y / k - 200, vx1 = (G.w - G.view.x) / k + 200, vy1 = (G.h - G.view.y) / k + 200;
       const onScreen = (x0, y0, x1, y1) => x1 >= vx0 && x0 <= vx1 && y1 >= vy0 && y0 <= vy1;
+      // a site's "↑ HQ" tag (u: world units per screen pixel; right: x is its right end); its screen box is kept for clicks
+      function sitePill(c, txt, x, y, u, on, i, right, max) {
+        c.font = '650 ' + 12 * u + 'px ' + font;
+        const t = fitText(c, txt, max != null ? max : 200 * u), w = c.measureText(t).width + 28 * u, h = 24 * u, x0 = right ? x - w : x;
+        roundRect(c, x0, y, w, h, h / 2);
+        c.fillStyle = col.surface; c.fill(); if (on) { c.fillStyle = col.accent; c.globalAlpha = 0.16; c.fill(); c.globalAlpha = 1; }
+        c.strokeStyle = col.accent; c.lineWidth = (on ? 2 : 1.3) * u; if (!on) c.setLineDash([4 * u, 3 * u]); c.stroke(); c.setLineDash([]);
+        c.save(); c.translate(x0 + 8 * u, y + 6 * u); c.scale(12 * u / 24, 12 * u / 24); c.strokeStyle = col.accent; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('link')); c.restore();
+        c.fillStyle = on ? col.accent : col.text2; c.textBaseline = 'middle'; c.fillText(t, x0 + 22 * u, y + h / 2 + 0.5 * u); c.textBaseline = 'alphabetic';
+        (G.drawn.sitePills = G.drawn.sitePills || []).push({ i, x: G.view.x + x0 * G.view.k, y: G.view.y + y * G.view.k, w: w * G.view.k, h: h * G.view.k, label: t });
+        return w;
+      }
       // zones
       const px1 = 1 / G.view.k; // one screen pixel
       for (const z of G.zones) {
         if (z.site) {
           // a site: a raised panel with a header band (building icon, name, asset count)
+          // (the clicked site, and the sites it has cables to, are outlined in the accent colour)
+          const sl = G.siteLinks && G.siteLinks.get(z.i), on = G.siteSel === z.i, peer = G.siteSel != null && !on && !!G.siteLinks.get(G.siteSel) && G.siteLinks.get(G.siteSel).sites.has(z.i);
           roundRect(c, z.x, z.y, z.w, z.h, 22);
           c.fillStyle = col.surface; c.globalAlpha = col.dark ? 0.35 : 0.7; c.fill(); c.globalAlpha = 1;
-          c.strokeStyle = col.cardBorder; c.lineWidth = Math.max(1.2, px1); c.stroke();
+          c.strokeStyle = on || peer ? col.accent : col.cardBorder; c.lineWidth = on ? Math.max(2.4, 2 * px1) : peer ? Math.max(1.6, 1.5 * px1) : Math.max(1.2, px1); if (peer) c.setLineDash([8 * Math.max(1, px1), 5 * Math.max(1, px1)]); c.stroke(); c.setLineDash([]);
           c.save(); roundRect(c, z.x, z.y, z.w, z.h, 22); c.clip();
-          c.fillStyle = col.text3; c.globalAlpha = col.dark ? 0.08 : 0.06; c.fillRect(z.x, z.y, z.w, SITE_HEAD - 6); c.globalAlpha = 1;
+          c.fillStyle = on ? col.accent : col.text3; c.globalAlpha = on ? 0.1 : col.dark ? 0.08 : 0.06; c.fillRect(z.x, z.y, z.w, SITE_HEAD - 6); c.globalAlpha = 1;
           c.restore();
           if (G.view.k >= SITE_CHIP_K) {
             roundRect(c, z.x + 16, z.y + 9, 24, 24, 7); c.fillStyle = col.accent; c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1;
             c.save(); c.translate(z.x + 19, z.y + 12); c.scale(18 / 24, 18 / 24); c.strokeStyle = col.accent; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('building')); c.restore();
-            c.fillStyle = col.text; c.font = '650 15px ' + font; c.fillText(fitText(c, z.label, z.w - 160), z.x + 50, z.y + 27);
-            const lw = c.measureText(fitText(c, z.label, z.w - 160)).width;
-            c.fillStyle = col.text3; c.font = '12.5px ' + font; c.fillText(z.sub || '', z.x + 50 + lw + 10, z.y + 27);
+            // its cables to other sites, on the right of the header: "↑ HQ", "↓ 12 sites"
+            const pw = sl ? sitePill(c, siteTag(sl), z.x + z.w - 14, z.y + 9, 1, on, z.i, true, Math.max(60, z.w - 200)) : 0;
+            c.fillStyle = col.text; c.font = '650 15px ' + font; const nm = fitText(c, z.label, z.w - 160 - pw); c.fillText(nm, z.x + 50, z.y + 27);
+            const lw = c.measureText(nm).width;
+            c.fillStyle = col.text3; c.font = '12.5px ' + font; if (50 + lw + 10 + c.measureText(z.sub || '').width + pw + 24 < z.w) c.fillText(z.sub || '', z.x + 50 + lw + 10, z.y + 27);
           }
           continue;
         }
@@ -11392,7 +11456,9 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       }
       c.globalAlpha = 1;
       // links
-      const lit = (l) => G.hoverLink === l || (G.path && G.path.links.has(l.sig)) ? 2 : (G.path || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)))) ? 0 : 1;
+      // (the cables of a clicked site to other sites are lit like a traced path)
+      const siteHot = (l) => G.siteSel != null && offSite(l) && siteFocus(l);
+      const lit = (l) => G.hoverLink === l || (G.path && G.path.links.has(l.sig)) || siteHot(l) ? 2 : (G.path || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)))) ? 0 : 1;
       const drawOrder = G.links.slice().sort((x, y) => lit(x) - lit(y) || (x.load || 0) - (y.load || 0)); // on a shared bus the heavier cable covers the lighter ones, and the highlighted one all others
       const geoms = new Map();
       // while devices move, cables that need routing (between networks, redundant, port links, ones that would cross a
@@ -11425,7 +11491,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       // highlighted cables share a trunk it is not twice as strong, and it never covers a highlighted line
       const glowCol = mixColor(col.accent, col.bg, col.dark ? 0.3 : 0.16);
       for (const l of drawOrder) {
-        if (!geoms.has(l) || !(G.hoverLink === l || (G.path && G.path.links.has(l.sig)))) continue;
+        if (!geoms.has(l) || !(G.hoverLink === l || (G.path && G.path.links.has(l.sig)) || siteHot(l))) continue;
         const g = geoms.get(l); if (!geomOnScreen(g)) continue;
         c.beginPath();
         if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l), sharp);
@@ -11436,7 +11502,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (!geoms.has(l)) continue;
         const g = geoms.get(l);
         if (!geomOnScreen(g)) continue;
-        const onPath = G.path && G.path.links.has(l.sig);
+        const onPath = (G.path && G.path.links.has(l.sig)) || siteHot(l);
         const hover = G.hoverLink === l;
         const dim = (G.path && !onPath) || (G.matches && !(G.matches.has(l.a) && G.matches.has(l.b)));
         // dimmed cables are drawn solid in a colour faded towards the background (not see-through): where many share a
@@ -11446,20 +11512,21 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         if (g.type === 'p') tracePoly(c, g.pts, 10, hops.get(l), sharp);
         else { c.moveTo(g.p[0], g.p[1]); if (g.type === 'q') c.quadraticCurveTo(g.p[2], g.p[3], g.p[4], g.p[5]); else c.bezierCurveTo(g.p[2], g.p[3], g.p[4], g.p[5], g.p[6], g.p[7]); }
         const ls = linkStyle(l.types && l.types[0]);
-        // a tree cable shares its trunk and bus with its siblings: only its own drop shows its type
-        const ownLeg = ls && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
-        const typed = ls && !ownLeg;
+        // a tree cable shares its trunk and bus with its siblings: only its own drop shows its type (and an additional
+        // uplink laid out under the device it goes to, such as the one closing a ring, only its own drop is dashed)
+        const ownLeg = (ls || l.kind === 'extra') && g.type === 'p' && g.hit && g.hit !== g.pts && !hover && !onPath ? g.hit : null;
+        const typed = ls && !ownLeg, plainBase = !!ownLeg && l.kind === 'extra';
         const gw = gauge(l);
         c.lineWidth = hover || onPath ? Math.max(2.6, gw + 0.6, 1.5 / k) : typed ? Math.max(ls.w, gw) : gw;
-        c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cable[ls.c] : l.kind === 'extra' ? col.extra : l.kind === 'virtual' ? col.virtual : l.kind === 'iface' ? col.text3 : col.wire;
-        c.setLineDash(typed && ls.dash ? ls.dash : l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
+        c.strokeStyle = hover || onPath ? col.accent : typed && ls.c != null ? col.cable[ls.c] : plainBase ? col.wire : l.kind === 'extra' ? col.extra : l.kind === 'virtual' ? col.virtual : l.kind === 'iface' ? col.text3 : col.wire;
+        c.setLineDash(typed && ls.dash ? ls.dash : plainBase ? [] : l.kind === 'extra' ? [7, 5] : l.kind === 'virtual' ? [2, 4] : l.kind === 'iface' ? [1, 4] : []);
         if (dim) c.strokeStyle = mixColor(c.strokeStyle, col.bg, 0.16);
         const runs = g.type === 'p' && c.getLineDash().length > 0;
         if (g.type === 'p') G.drawn.strokes.push({ sig: l.sig, pts: g.pts, color: c.strokeStyle, width: c.lineWidth, dash: c.getLineDash().join(','), a: l.a, b: l.b, anchored: runs, lit: hover || !!onPath });
         if (runs) strokeDashedRuns(c, g.pts, hops.get(l)); else c.stroke();
         if (ownLeg) {
           c.beginPath(); tracePoly(c, ownLeg, 10, null, sharp);
-          c.lineWidth = Math.max(ls.w, gw); c.strokeStyle = ls.c != null ? col.cable[ls.c] : col.wire; c.setLineDash(ls.dash || []);
+          if (ls) { c.lineWidth = Math.max(ls.w, gw); c.strokeStyle = ls.c != null ? col.cable[ls.c] : col.wire; c.setLineDash(ls.dash || []); } else { c.lineWidth = gw; c.strokeStyle = col.extra; c.setLineDash([7, 5]); }
           if (dim) c.strokeStyle = mixColor(c.strokeStyle, col.bg, 0.16);
           G.drawn.strokes.push({ sig: l.sig, pts: ownLeg, color: c.strokeStyle, width: c.lineWidth, dash: c.getLineDash().join(','), a: l.a, b: l.b, leg: true, anchored: c.getLineDash().length > 0 });
           if (c.getLineDash().length) { strokeDashedRuns(c, ownLeg, null); c.beginPath(); }
@@ -11617,7 +11684,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const changed = changedSet();
       const podHost = new Map((G.hostPods || []).map((hp) => [hp.host, hp]));
       const hiddenOf = new Map();
-      if (S.doc.layoutMode !== 'location') for (const l of G.links) if (quietExtra(l) && !l.rail) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
+      for (const l of G.links) if (quietExtra(l) && !l.rail && !offSite(l)) for (const e of [l.a, l.b]) hiddenOf.set(e, (hiddenOf.get(e) || 0) + 1);
       // Every card picks its own level of detail from the size it has on screen: far out, a switch that 40 devices hang
       // from still shows its name, while the 40 are coloured tiles.
       // in between, the card text would be drawn too small to read (under 8px): the card shows only its name (and type
@@ -11738,9 +11805,23 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           c.fillStyle = opts.color; c.textBaseline = 'middle'; c.fillText(fitText(c, label, tw0 + 1), bx + 7 + iw, ty0 + 8.5); c.textBaseline = 'alphabetic';
           return bw;
         };
-        if (ext) tab(a.owner.trim(), x + 12, y - 8, { icon: 'lock', border: col.text3, color: col.text2, max: Math.max(40, W - 80) });
+        const ownW = ext ? tab(a.owner.trim(), x + 12, y - 8, { icon: 'lock', border: col.text3, color: col.text2, max: Math.max(40, W - 80) }) : 0;
         const band = G.bandOf && G.bandOf.get(n.key);
-        if (band >= 1 && band <= 4 && C.getCategory(a.category).family === 'network' || (band === 0 && a.role)) tab(C.MAP_BANDS[band].code, x + W - 12, y - 8, { right: true, tint: fam, border: fam, color: mixColor(fam, col.text, 0.6) });
+        const roleW = band >= 1 && band <= 4 && C.getCategory(a.category).family === 'network' || (band === 0 && a.role) ? tab(C.MAP_BANDS[band].code, x + W - 12, y - 8, { right: true, tint: fam, border: fam, color: mixColor(fam, col.text, 0.6) }) : 0;
+        // By site: its cables to other sites, named. An uplink from another site comes in at the top, where an uplink
+        // would; the rest (devices it feeds there, port links) at the bottom left
+        const os = G.offSite && G.offSite.get(n.key);
+        if (os) {
+          const on = os.sites.has(G.siteSel) || n.key === G.selected, full = siteTag(os);
+          // the longest of "↑ HQ", "↔ 3" (sites), "↑" that fits; the tooltip has the rest
+          const forms = [full, os.sites.size > 1 ? full.replace(' sites', '') : '', full[0]].filter(Boolean);
+          c.font = '700 10px ' + font; const need = (t) => Math.min(c.measureText(t).width, 120) + 27;
+          const topX = x + 12 + (ownW ? ownW + 6 : 0), topRoom = x + W - 12 - (roleW ? roleW + 6 : 0) - topX, top = os.up === os.n && need(full) <= topRoom;
+          const hosted0 = podHost.get(n.key), room = top ? topRoom : (hosted0 ? W / 2 - 60 : W - 24 - (hiddenOf.get(n.key) ? 70 : 0));
+          const txt = forms.find((t) => need(t) <= room) || full[0];
+          tab(txt, top ? topX : x + 12, top ? y - 8 : y + NODE_H - 5, { icon: 'link', border: col.accent, tint: on ? col.accent : null, dash: on ? null : [3, 2], color: on ? col.accent : col.text2, max: 120 });
+          G.drawn.tabs[G.drawn.tabs.length - 1].site = true;
+        }
         const hosted = podHost.get(n.key);
         if (hosted) {
           const txt = plural(hosted.vms.length, 'VM'); c.font = '700 10.5px ' + font;
@@ -11759,7 +11840,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const taken = []; // labels already drawn, in screen pixels: a label that would overlap one is left out
       const chips = [];
       if (G.view.k < SITE_CHIP_K) {
-        for (const z of G.zones) if (!z.site && G.view.k < 0.6) chips.push({ f: z, label: z.label.replace(/ \(\d+\)$/, ''), count: (z.label.match(/\((\d+)\)$/) || [])[1] || '', tint: col.text3, keys: null }); else if (z.site && G.view.k < SITE_CHIP_K) chips.push({ f: z, label: z.label, count: z.sub ? z.sub.split(' ')[0] : '', tint: col.accent, site: true, keys: null });
+        for (const z of G.zones) if (!z.site && G.view.k < 0.6) chips.push({ f: z, label: z.label.replace(/ \(\d+\)$/, ''), count: (z.label.match(/\((\d+)\)$/) || [])[1] || '', tint: col.text3, keys: null }); else if (z.site && G.view.k < SITE_CHIP_K) chips.push({ f: z, label: z.label, count: z.sub ? z.sub.split(' ')[0] : '', tint: col.accent, site: true, i: z.i, keys: null });
         for (const net of (G.nets || []).slice().sort((x, y) => y.keys.length - x.keys.length)) {
           if (G.view.k >= 0.55) break;
           const f = netFrame(net); if (!f) continue;
@@ -11792,9 +11873,19 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         }
         if (!placed) continue;
         taken.push({ x: sx, y: sy, w: sw, h: sh });
-        G.drawn.chips = G.drawn.chips || []; G.drawn.chips.push({ label: ch.label, name, x: sx, y: sy, w: sw, h: sh, site: !!ch.site });
+        G.drawn.chips = G.drawn.chips || []; G.drawn.chips.push({ label: ch.label, name, x: sx, y: sy, w: sw, h: sh, site: !!ch.site, i: ch.i });
+        const on = ch.site && G.siteSel === ch.i;
         roundRect(c, x, y, w, h, h / 2);
-        c.fillStyle = col.surface; c.fill(); c.strokeStyle = ch.tint; c.lineWidth = 1.5 * u; c.stroke();
+        c.fillStyle = col.surface; c.fill(); if (on) { c.fillStyle = col.accent; c.globalAlpha = 0.14; c.fill(); c.globalAlpha = 1; } c.strokeStyle = ch.tint; c.lineWidth = (on ? 2.2 : 1.5) * u; c.stroke();
+        // a site's cables to other sites: its "↑ HQ" tag beside the name, when the frame has room for it
+        const sl = ch.site && G.siteLinks && G.siteLinks.get(ch.i);
+        if (sl) {
+          const room = f.x + f.w - 8 * u - (x + w + 6 * u);
+          c.font = '650 ' + 12 * u + 'px ' + font;
+          // (a narrow frame: only the arrow, the tooltip names the sites)
+          const full = siteTag(sl), txt = room >= Math.min(c.measureText(full).width + 28 * u, 90 * u) ? full : room >= c.measureText(full[0]).width + 28 * u ? full[0] : '';
+          if (txt) { sitePill(c, txt, x + w + 6 * u, y + 2 * u, u, on, ch.i, false, room - 28 * u); taken.push(G.drawn.sitePills[G.drawn.sitePills.length - 1]); }
+        }
         let tx = x + 10 * u;
         if (ch.site) { c.save(); c.translate(tx, y + 5 * u); c.scale(18 * u / 24, 18 * u / 24); c.strokeStyle = col.accent; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(path2d('building')); c.restore(); tx += ih + 4 * u; }
         c.fillStyle = col.text; c.font = '650 ' + fs * u + 'px ' + font; c.textBaseline = 'middle';
@@ -11894,10 +11985,12 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const n = nodeAt(p.x, p.y);
       const l = n ? null : linkAt(p.x, p.y);
       const bl = n || l ? null : bundleAt(p.x, p.y);
-      if (n !== G.hoverNode || l !== G.hoverLink || bl !== G.hoverBundle) {
-        G.hoverNode = n; G.hoverLink = l; G.hoverBundle = bl;
-        canvas.classList.toggle('pointer', !!(n || l || bl));
-        canvas.title = n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') : l ? G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname + ((l.types || []).length ? ' · ' + l.types.map((t) => C.getLinkType(t).label).join(' + ') : '') + ' · click to edit the connection' : bl ? bundleTitle(bl) + (bl.links.length === 1 ? ' · click to set its ports and type' : ' · click to list them') : '';
+      const hs = n || l || bl ? null : siteAt(p.x, p.y);
+      if (n !== G.hoverNode || l !== G.hoverLink || bl !== G.hoverBundle || hs !== G.hoverSite) {
+        G.hoverNode = n; G.hoverLink = l; G.hoverBundle = bl; G.hoverSite = hs;
+        canvas.classList.toggle('pointer', !!(n || l || bl || hs != null));
+        const os = n && G.offSite && G.offSite.get(n.key), ss = hs != null && G.siteLinks.get(hs);
+        canvas.title = hs != null ? (ss ? siteTagTitle(G.siteNames[hs], ss) : G.siteNames[hs] + ': no cables to other sites') : n ? n.asset.hostname + ' · ' + C.getStatus(n.asset.status).label + (isExternal(n.asset) ? ' · Owned by ' + n.asset.owner + ' (not ' + defaultOwner() + ')' : '') + (os ? ' · ' + plural(os.n, 'cable') + ' to ' + Array.from(os.sites.keys(), (i) => G.siteNames[i]).join(', ') : '') : l ? G.nodes.get(l.a).asset.hostname + ' ↔ ' + G.nodes.get(l.b).asset.hostname + ((l.types || []).length ? ' · ' + l.types.map((t) => C.getLinkType(t).label).join(' + ') : '') + ' · click to edit the connection' : bl ? bundleTitle(bl) + (bl.links.length === 1 ? ' · click to set its ports and type' : ' · click to list them') : '';
         G.dirty = true; kick();
       }
     });
@@ -11945,11 +12038,14 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (l) { openWireEditor(G.nodes.get(l.a).asset.id, G.nodes.get(l.b).asset.id); return; }
       const bl = bundleAt(p.x, p.y);
       if (bl) { if (bl.links.length === 1) openWireEditor(G.nodes.get(bl.links[0].a).asset.id, G.nodes.get(bl.links[0].b).asset.id); else openBundleList(bl); return; }
+      const si = siteAt(p.x, p.y);
+      if (si != null) { pickSite(G.siteSel === si ? null : si); return; }
+      if (G.siteSel != null) pickSite(null);
       if (G.selected) { select(null); }
     }
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
-    canvas.addEventListener('pointerleave', () => { if (G.hoverNode || G.hoverLink || G.hoverBundle) { G.hoverNode = G.hoverLink = G.hoverBundle = null; G.dirty = true; kick(); } });
+    canvas.addEventListener('pointerleave', () => { if (G.hoverNode || G.hoverLink || G.hoverBundle || G.hoverSite != null) { G.hoverNode = G.hoverLink = G.hoverBundle = G.hoverSite = null; G.dirty = true; kick(); } });
     const netName = (i) => { const n = (G.nets || [])[i]; return !n ? '?' : n.label === 'No network tag' ? 'No network' : n.label; };
     const bundleTitle = (b) => b.links.length === 1 ? G.nodes.get(b.links[0].a).asset.hostname + ' ↔ ' + G.nodes.get(b.links[0].b).asset.hostname + ' (' + netName(b.a) + ' – ' + netName(b.b) + ')' + (b.type ? ' · ' + C.getLinkType(b.type).label : '') : b.links.length + ' links between ' + netName(b.a) + ' and ' + netName(b.b) + (b.type ? ' · ' + C.getLinkType(b.type).label : '');
     function openBundleList(b) {
@@ -11964,6 +12060,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       return m;
     }
     G.netFrameAt = (i) => G.nets && G.nets[i] ? netFrame(G.nets[i]) : null;
+    G.pickSite = pickSite; G.siteAt = siteAt;
     G.bundleInfo = () => (G.bundles || []).map((b) => ({ a: netName(b.a), b: netName(b.b), ai: b.a, bi: b.b, n: b.links.length, pts: (bundleGeoms().get(b) || []).map((q) => ({ x: q.x, y: q.y })) }));
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -12014,6 +12111,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       } else if (e.key === 'Home') kbdPick(top());
       else if ((e.key === 'Enter' || e.key === ' ') && cur) openDrawer(cur.asset.id);
       else if (e.key === 'Escape' && cur) { select(null); $('#map-live').textContent = 'Selection cleared'; }
+      else if (e.key === 'Escape' && G.siteSel != null) pickSite(null);
       else if (e.key === '+' || e.key === '=') zoomAt(G.w / 2, G.h / 2, 1.25);
       else if (e.key === '-' || e.key === '_') zoomAt(G.w / 2, G.h / 2, 0.8);
       else if (e.key === '0') fit();
@@ -12077,7 +12175,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       $('#map-opts').addEventListener('click', (e) => openMenu(e.currentTarget, [
         { checkbox: true, label: 'Additional uplinks and port links', checked: prefs.mapExtras, onToggle: (on) => { prefs.mapExtras = on; savePrefs(); rebuild(false); } },
         { checkbox: true, label: 'Only when a device is clicked (+N badge otherwise)', checked: extrasOnSelect(), onToggle: (on) => { prefs.mapExtrasOnSelect = on ? true : 'always'; savePrefs(); rebuild(false); } },
-        ...(S.doc.layoutMode === 'location' ? [{ checkbox: true, label: 'By site: draw every cable (not only the clicked device\'s)', checked: !!prefs.mapSiteCables, onToggle: (on) => { prefs.mapSiteCables = on; savePrefs(); routeCache.frame = undefined; G.dirty = true; kick(); } }] : []),
+        ...(S.doc.layoutMode === 'location' ? [{ checkbox: true, label: 'By site: always draw the cables between sites', checked: !!prefs.mapSiteCables, onToggle: (on) => { prefs.mapSiteCables = on; savePrefs(); routeCache.frame = undefined; G.dirty = true; kick(); } }] : []),
         { checkbox: true, label: 'Port labels on wires', checked: prefs.mapLabels, onToggle: (on) => { prefs.mapLabels = on; savePrefs(); G.dirty = true; kick(); } },
         { checkbox: true, label: 'Animated traffic', checked: prefs.mapPackets, onToggle: (on) => { prefs.mapPackets = on; savePrefs(); G.dirty = true; kick(); } }
       ]));
@@ -12127,7 +12225,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     }
     function renderHint() {
       const h = $('#map-hint'); if (!h) return;
-      h.textContent = S.doc.layoutMode === 'location' ? 'Click a device to see its connections · Drag to pan · Scroll to zoom' : 'Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type';
+      h.textContent = S.doc.layoutMode === 'location' ? 'Click a device or a site\'s name to see its cables to other sites · Drag to pan · Scroll to zoom' : 'Drag to pan · Scroll to zoom · Drag a device to pin it · Click a cable to set its ports and type';
     }
     function renderLegend() {
       const fams = new Set(S.assets.map((a) => C.getCategory(a.category).family));
@@ -12139,7 +12237,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       const site = S.doc.layoutMode === 'location';
       setHTML(lg, html`<button type="button" class="legend-toggle" aria-expanded="${String(!shut)}" data-act="toggle-legend" title="Show or hide the legend">${icon('info')} Legend</button>
         <div class="lg-sec"><span class="lg-h">Devices</span>${Object.entries(C.FAMILIES).filter(([k]) => fams.has(k)).map(([k, f]) => html`<span><span class="cat-swatch" style="background:var(--cat-${f.slot})"></span>${f.label}</span>${k === 'network' && S.assets.some((a) => a.category === 'router') ? html`<span><span class="cat-swatch" style="background:var(--cat-8)"></span>Router</span>` : ''}`)}${S.assets.some(isExternal) ? html`<span title="${'Owner is not ' + defaultOwner()}"><span class="ext-swatch"></span>Other owner (no control)</span>` : ''}</div>
-        <div class="lg-sec"><span class="lg-h">${site ? 'Cables · on click' : 'Cables'}</span><span><span class="ln"></span>Uplink</span>${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'color-mix(in srgb, var(--cat-' + ls.c + ') ' + Math.round(CABLE_TINT * 100) + '%, var(--wire))' : 'var(--wire)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you click one of its devices; the +N tab counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() && !site ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}</div>
+        <div class="lg-sec"><span class="lg-h">Cables</span><span><span class="ln"></span>Uplink</span>${site && G.offSite && G.offSite.size ? html`<span title="Cables to another site are drawn when you click the device, or the site's name"><span class="site-tag">↑ HQ</span>To another site (click)</span>` : ''}${C.LINK_TYPES.filter((t) => G.links.some((l) => (l.types || [])[0] === t.key)).map((t) => { const ls = linkStyle(t.key); return html`<span><span class="ln" style="${'border-top-color:' + (ls.c != null ? 'color-mix(in srgb, var(--cat-' + ls.c + ') ' + Math.round(CABLE_TINT * 100) + '%, var(--wire))' : 'var(--wire)') + ';border-top-style:' + (ls.dash ? 'dotted' : 'solid') + ';border-top-width:' + Math.max(2, ls.w) + 'px'}"></span>${t.label}</span>`; })}${G.links.some((l) => l.kind === 'extra') ? html`<span title="${extrasOnSelect() ? 'Shown when you click one of its devices; the +N tab counts them' : ''}"><span class="ln mesh"></span>Additional uplink${extrasOnSelect() ? ' (on selection)' : ''}</span>` : ''}${G.links.some((l) => l.kind === 'iface') ? html`<span><span class="ln port"></span>Port link</span>` : ''}</div>
         <div class="lg-sec"><span class="lg-h">Groups</span>${site ? html`<span><span class="pod-swatch site-swatch"></span>Site</span>` : ''}${(G.nets || []).length ? html`<span title="Devices grouped by their Network field; a device without one joins its uplink's network"><span class="pod-swatch net-swatch"></span>Network</span>` : ''}${(G.hostPods || []).length ? html`<span><span class="pod-swatch"></span>VMs on a hypervisor</span>` : ''}<span title="The device's row: core (CN), core / distribution (CDN), distribution (DN), access (AN)"><span class="role-swatch">CN</span>Network role</span></div>
         <div class="lg-sec"><span class="lg-h">Status</span><span>${dot('--good')}Online</span><span>${dot('--warn')}Warning</span>${S.assets.some((x) => C.getStatus(x.status).tone === 'info') ? html`<span>${dot('--info')}Maintenance</span>` : ''}<span>${dot('--crit')}Offline</span></div>`);
     }

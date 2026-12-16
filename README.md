@@ -77,9 +77,13 @@ The first save asks for your name; it signs your log entries.
   devices stay smooth: cables are routed once when the map settles, off-screen
   parts are skipped, and when zoomed far out devices are drawn as plain boxes
   with each network's name in a readable label) or a **by-site layout** (each
-  site in its own panel, laid out like the uplink tree: rows by role, network
-  frames, VM groups; cables appear for the device you click, routed between
-  sites too, or always from *Display*), pan/zoom/pinch, drag to pin a device
+  site in its own panel, laid out and cabled like the uplink tree: rows by role,
+  network frames, VM groups, every cable inside the site drawn. A cable to
+  another site is named at both ends by a tag on the card and on the site's
+  header (`↑ HQ`: its uplink is in HQ; `↓ ANNEX`: it feeds devices there) and is
+  drawn when you click the device, or all of a site's when you click its name or
+  tag, routed between the panels and highlighted; *Display* can draw them always),
+  pan/zoom/pinch, drag to pin a device
   (pins are saved in the file; a card dropped on another slides to the
   nearest free place), click to trace upstream and downstream paths
   (they glow), click a wire to edit its ports, highlight search, PNG export

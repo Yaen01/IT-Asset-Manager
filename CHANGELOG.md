@@ -3,6 +3,28 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.57.000 (2026-12-16)
+
+The by-site map, redrawn. Nothing in the JSON or CSV format changes.
+
+- **Each site shows its own cables.** Inside its panel a site is cabled like the uplink tree:
+  uplinks, the links between neighbours and rings, a pair's shared bus, bundles between its
+  networks, and the `+N links` tab for the rest. Before, no cable was drawn until a device was
+  clicked, so a site was a column of unconnected cards.
+- **Links to other sites are named, then shown on click.** A card with a cable to another site
+  carries a tag that says where it goes and which way: `↑ HQ` (its uplink is in HQ, on top of the
+  card, where an uplink comes in), `↓ ANNEX` (it feeds devices there) or `↔ 3 sites`. Each site's
+  header (or its name chip, zoomed out) sums up its own. Click a device to draw its cables to other
+  sites; click a site's name or tag to draw all of them, highlighted, with the sites at the other
+  end outlined. A second click, a click on empty space or Escape hides them. *Display* can still
+  draw them always.
+- **A device cabled only to another site is no longer "not connected".** It stands in its site
+  like any other, and a device whose uplink is in another site starts its own tree there, beside
+  its partner (a distribution pair uplinked to two cores is a pair again, not one under the other).
+- **A dashed uplink along a shared trunk.** An additional uplink laid out under the device it goes
+  to (the cable that closes a ring, say) shares that device's trunk with solid cables: only its
+  own drop is dashed now, as typed cables already did, so one line is never drawn in two styles.
+
 ## 2.56.000 (2026-12-15)
 
 A new network map engine. Same features, same files: nothing in the JSON or CSV format changes.
