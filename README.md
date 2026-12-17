@@ -31,7 +31,9 @@ The first save asks for your name; it signs your log entries.
   warranty expirations by month, upcoming warranty/EOL dates, a data-health
   check (duplicate IPs/MACs/serials, broken uplinks, loops, missing fields),
   a replacement plan by year with its budget, asset value (straight-line book
-  value) and recent activity. Every number is clickable and opens the matching list.
+  value; the calculator button beside *Book value today* shows the formula, a
+  worked example for any asset, and how the total adds up) and recent activity.
+  Every number is clickable and opens the matching list.
 - **Inventory** – fast table with search syntax (`status:offline`,
   `type:switch site:HQ`, `warranty:<30`, `audited:stale`, `has:serial`, `no:site`, `has:service`, `seen:stale`, `is:multihomed`, `down:SW-CORE-01` (what goes offline if it fails), `behind:SW-CORE-01`, `power:>300`, `is:outdated`, `is:changed`, `is:external`, `-retired`
   … press the ⓘ next to the search box), filters, sortable and configurable

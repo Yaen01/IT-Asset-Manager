@@ -641,6 +641,22 @@
     .value-link { background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
     .value-link:not(:disabled):hover { background: var(--hover); }
     .link-btn { background: none; border: 0; padding: 0; color: var(--accent-strong); font: inherit; cursor: pointer; text-decoration: underline; }
+    .value-row .btn.why-btn { width: 24px; height: 24px; margin: -4px 0 -4px 2px; vertical-align: middle; color: var(--text-3); }
+    .value-row .btn.why-btn:hover { color: var(--accent-strong); }
+    .vm-formula { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 8px; align-items: baseline; padding: 12px 14px; margin: 0 0 12px; border-radius: 8px; background: var(--surface-2); font-size: 13.5px; }
+    .vm-formula b { font-weight: 650; }
+    .vm-sum { font-family: var(--mono); font-size: 14px; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); margin: 4px 0 8px; overflow-wrap: anywhere; }
+    .vm-sum b { font-size: 15px; }
+    .vm-pick { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+    .vm-pick .select { flex: 1; min-width: 0; }
+    .vm-table .rule { font-size: 12px; color: var(--text-3); white-space: normal; }
+    .vm-table td:first-child { white-space: normal; }
+    @media (max-width: 640px) {
+      .vm-formula { grid-template-columns: 1fr; gap: 0; }
+      .vm-formula > span:nth-of-type(odd) { display: none; } /* the = signs: each term over its meaning */
+      .vm-formula > b:not(:first-child) { margin-top: 8px; }
+      .vm-table th:nth-child(3), .vm-table td:nth-child(3) { display: none; } /* purchase cost: the card shows it */
+    }
     @media (pointer: coarse), (max-width: 600px) { .link-btn { min-height: 30px; padding: 0 4px; } }
     .list-rows { display: flex; flex-direction: column; }
     .list-row {
@@ -1685,7 +1701,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.59.000';
+  const VERSION = '2.60.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -5123,16 +5139,52 @@
     if (life && isValidDate(a.purchaseDate)) return { date: addYearsISO(a.purchaseDate, life), source: 'age', life };
     return null;
   }
-  function bookValue(a, now) {
+  // bookValue with its working shown: the figures that went in and the rule that applied (kind):
+  //   unpriced: no cost, no value · undated: no purchase date, no value (replacementPlan counts it at cost)
+  //   no-end: no replacement date, worth its cost · bad-end: replacement on or before purchase, worth its cost
+  //   future: bought after today, worth its cost · spent: replacement date reached, worth 0
+  //   depreciating: cost × daysLeft ÷ days
+  function bookValueParts(a, now) {
     const cost = parseMoney(a.purchaseCost);
-    if (cost === null || Number.isNaN(cost) || !isValidDate(a.purchaseDate)) return null;
+    if (cost === null || Number.isNaN(cost)) return { kind: 'unpriced', cost: null, value: null };
+    if (!isValidDate(a.purchaseDate)) return { kind: 'undated', cost, value: null };
     const due = replacementDue(a);
+    const out = { kind: '', cost, purchased: a.purchaseDate, replace: due ? due.date : '', source: due ? due.source : '', life: (due && due.life) || 0,
+      today: todayISO(now), days: 0, daysLeft: 0, fraction: 1, value: cost };
     const end = due ? Date.parse(due.date + 'T00:00:00Z') : null;
     const start = Date.parse(a.purchaseDate + 'T00:00:00Z');
-    if (!end || end <= start) return cost;
-    const t = Date.parse(todayISO(now) + 'T00:00:00Z');
+    if (!end || end <= start) { out.kind = due ? 'bad-end' : 'no-end'; return out; }
+    const t = Date.parse(out.today + 'T00:00:00Z');
     const left = Math.min(1, Math.max(0, (end - t) / (end - start)));
-    return Math.round(cost * left * 100) / 100;
+    out.days = Math.round((end - start) / 86400000);
+    out.daysLeft = Math.min(out.days, Math.max(0, Math.round((end - t) / 86400000)));
+    out.fraction = left;
+    out.value = Math.round(cost * left * 100) / 100;
+    out.kind = t >= end ? 'spent' : t < start ? 'future' : 'depreciating';
+    return out;
+  }
+  function bookValue(a, now) { return bookValueParts(a, now).value; }
+  // The book value replacementPlan totals, asset by asset and grouped by the rule that valued each one
+  const VALUE_KINDS = ['depreciating', 'spent', 'undated', 'no-end', 'bad-end', 'future'];
+  function valueBreakdown(assets, now) {
+    const groups = {};
+    for (const k of VALUE_KINDS) groups[k] = { kind: k, count: 0, cost: 0, value: 0, ids: [] };
+    const out = { groups, considered: 0, priced: 0, unpriced: [], cost: 0, value: 0, parts: [] };
+    const cents = (n) => Math.round(n * 100) / 100;
+    for (const a of assets) {
+      if (!isActive(a) || getCategory(a.category).virtual) continue;
+      out.considered++;
+      const p = bookValueParts(a, now);
+      if (p.kind === 'unpriced') { out.unpriced.push(a.id); continue; }
+      const value = p.value === null ? p.cost : p.value; // as replacementPlan: no purchase date counts at cost
+      const g = groups[p.kind];
+      g.count++; g.cost += p.cost; g.value += value; g.ids.push(a.id);
+      out.priced++; out.cost += p.cost; out.value += value;
+      out.parts.push(Object.assign({ id: a.id, counted: value }, p));
+    }
+    for (const g of Object.values(groups)) { g.cost = cents(g.cost); g.value = cents(g.value); }
+    out.cost = cents(out.cost); out.value = cents(out.value);
+    return out;
   }
   // Physical, active assets bucketed by replacement year: overdue, then this year and the next (years - 1)
   function replacementPlan(assets, now, years) {
@@ -5442,7 +5494,7 @@
     escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, csvColumnName, csvColumnOrder, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath,
-    usefulLife, addYearsISO, replacementDue, bookValue, replacementPlan,
+    usefulLife, addYearsISO, replacementDue, bookValue, bookValueParts, VALUE_KINDS, valueBreakdown, replacementPlan,
     LICENSE_KEYS, LICENSE_LABELS, LICENSE_RENEW_SOON_DAYS, normalizeLicense, normalizeLicenses, serializeLicense, licenseUsage, annualCost, licenseState,
     licensesForAsset, mergeLicenses, diffLicenses, licenseHealth,
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
@@ -5499,6 +5551,7 @@
     check: 'M20 6L9 17l-5-5', 'check-circle': 'M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4L12 14l-3-3',
     alert: 'M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
     info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
+    calculator: 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01M16 14v4',
     'chevron-down': 'M6 9l6 6 6-6', 'chevron-right': 'M9 18l6-6-6-6', 'chevron-left': 'M15 18l-6-6 6-6', 'chevron-up': 'M18 15l-6-6-6 6',
     more: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM19 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM5 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
     link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
@@ -6908,12 +6961,10 @@
       <button type="button" class="col" data-act="plan-bucket" data-k="${i}" ${b.count ? '' : raw('disabled')} aria-label="${(b.key === 'overdue' ? 'Overdue' : b.label) + ': ' + plural(b.count, 'asset') + (b.cost ? ', ' + fmtMoney(b.cost) : '')}" data-tt="${b.key === 'overdue' ? 'Overdue for replacement' : 'Due in ' + b.label}|${plural(b.count, 'asset')}|${b.cost ? fmtMoney(b.cost) + (b.unpriced ? ' + ' + b.unpriced + ' unpriced' : '') : 'no costs recorded'}">
         ${b.count ? html`<span class="col-val">${b.cost ? fmtMoneyShort(b.cost) : b.count}</span>` : ''}<div class="col-fill ${b.key === 'overdue' ? 'crit' : ''}" style="height:${b.count / maxP * 100}%"></div></button>`)}</div>
       <div class="col-axis">${plan.buckets.map((b) => html`<span>${b.label}<br><b class="num">${b.count}</b></span>`)}</div>`;
-    const lifeNote = Object.values(C.FAMILIES).filter((f) => f.life).map((f) => f.label + ' ' + f.life + ' y').join(', ');
-    const lifeExtra = Object.values(C.CATEGORIES).filter((c) => c.life != null).map((c) => c.label + ' ' + c.life + ' y').join(', ');
     const valuePct = plan.purchaseValue ? Math.round(plan.bookValue / plan.purchaseValue * 100) : 0;
     const valueCard = plan.priced ? html`<div class="value-rows">
         <div class="value-row"><span class="faint">Purchase value</span><b class="num">${fmtMoney(plan.purchaseValue)}</b><span class="faint" style="font-size:12px">${plan.priced} of ${plan.considered} assets have a cost</span></div>
-        <div class="value-row"><span class="faint">Book value today</span><b class="num">${fmtMoney(plan.bookValue)}</b><div class="meter" role="img" aria-label="${valuePct}% of purchase value remains"><span style="width:${valuePct}%;background:var(--accent)"></span></div></div>
+        <div class="value-row"><span class="faint">Book value today<button type="button" class="btn ghost sm icon why-btn" data-act="value-math" title="How is this worked out?" aria-label="Show how book value today is calculated">${icon('calculator')}</button></span><b class="num">${fmtMoney(plan.bookValue)}</b><div class="meter" role="img" aria-label="${valuePct}% of purchase value remains"><span style="width:${valuePct}%;background:var(--accent)"></span></div></div>
         <button type="button" class="value-row value-link" data-act="plan-next12" ${plan.next12.count ? '' : raw('disabled')}><span class="faint">Replace in the next 12 months</span><b class="num" style="${plan.next12.count ? 'color:var(--warn)' : ''}">${fmtMoney(plan.next12.cost)}</b><span class="faint" style="font-size:12px">${plural(plan.next12.count, 'asset')}${plan.next12.count ? ' · view list' : ''}</span></button>
       </div>` : html`<div class="empty" style="padding:20px 8px">Add a purchase cost and date to assets to see their value and a replacement budget.</div>`;
     const healthRows = iss.slice(0, 8).map((i, k) => html`<button type="button" class="list-row" data-act="issue" data-k="${k}">
@@ -6948,7 +6999,7 @@
           <div class="card-body list-rows">${upcoming.length ? upcoming : html`<div class="empty">Nothing expiring in the next 90 days.</div>`}</div></div>
         <div class="card span-7"><div class="card-head"><h2 class="card-title">Replacement plan</h2><span class="card-sub">physical, active assets by year due</span>
           <button type="button" class="btn sm ghost" data-act="export-plan">${icon('download')} CSV</button></div><div class="card-body">${planCols}
-          <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${lifeNote}${lifeExtra ? '; ' + lifeExtra : ''}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
+          <p class="faint" style="font-size:12px;margin:12px 0 0">Due at the end-of-life date, otherwise purchase date + typical life (${typicalLivesText()}).${plan.undated.length ? html` <button type="button" class="link-btn" data-act="kpi" data-q="replace:none -is:virtual is:active">${plural(plan.undated.length, 'asset has', 'assets have')} neither date.</button>` : ''}</p></div></div>
         <div class="card span-5"><div class="card-head"><h2 class="card-title">Asset value</h2><span class="card-sub">straight-line to replacement</span><span class="grow"></span><button type="button" class="btn sm ghost" data-act="reports" data-kind="register">${icon('file')} Register</button></div><div class="card-body">${valueCard}</div></div>
         <div class="card span-7" id="card-health"><div class="card-head"><h2 class="card-title">Data health</h2><span class="card-sub">${plural(iss.length, 'issue')}</span>
           ${iss.some((i) => /^duplicate-(serial|mac)$/.test(i.code)) ? html`<button type="button" class="btn sm ghost" data-act="find-duplicates">${icon('merge')} Merge duplicates</button>` : ''}
@@ -6974,6 +7025,104 @@
       rows.push([a.hostname, C.getCategory(a.category).label, a.location, a.purchaseDate, a.purchaseCost, r ? r.date : '', r ? (r.source === 'eol' ? 'End of life date' : 'Purchase + ' + r.life + ' years') : 'No dates', bv === null ? '' : bv.toFixed(2)]);
     }
     downloadText('replacement-plan-' + stamp() + '.csv', rows.map((r) => r.map((v) => C.escapeCsvCell(C.str(v))).join(',')).join('\r\n') + '\r\n', 'text/csv');
+  }
+  // "Network 7 y, Compute 5 y, …; Laptop 4 y": the lives used when an asset has no end-of-life date
+  function typicalLivesText() {
+    const fam = Object.values(C.FAMILIES).filter((f) => f.life).map((f) => f.label + ' ' + f.life + ' y').join(', ');
+    const extra = Object.values(C.CATEGORIES).filter((c) => c.life != null).map((c) => c.label + ' ' + c.life + ' y').join(', ');
+    return fam + (extra ? '; ' + extra : '');
+  }
+
+  /* Dashboard › Asset value › calculator button: how "Book value today" is worked out, in the inventory's own figures.
+     The numbers come from C.valueBreakdown / C.bookValueParts, the same working as the card, so they always agree. */
+  const VALUE_RULES = {
+    depreciating: ['Losing value day by day', 'cost × days left ÷ days of life'],
+    spent: ['Past the replacement date', 'fully depreciated: worth $0'],
+    undated: ['No purchase date', 'no start to depreciate from: counted at full cost'],
+    'no-end': ['No replacement date', 'no end-of-life date and no typical life: counted at full cost'],
+    'bad-end': ['End of life on or before purchase', 'dates out of order: counted at full cost'],
+    future: ['Purchase date after today', 'not started yet: counted at full cost']
+  };
+  const fmtCents = (n) => Number(n).toLocaleString(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function valueMathDialog() {
+    const now = Date.now();
+    const today = C.todayISO(now);
+    const vb = C.valueBreakdown(S.assets, now);
+    const byId = new Map(S.assets.map((a) => [C.lower(a.id), a]));
+    const assetOf = (p) => byId.get(C.lower(p.id)) || {};
+    const typeOf = (a) => C.getCategory(a.category).label;
+    const pct = (f) => (Math.round(f * 1000) / 10) + '%';
+    const kv = (rows) => html`<dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
+    const parts = vb.parts.slice().sort((x, y) => C.naturalCompare(C.str(assetOf(x).hostname), C.str(assetOf(y).hostname)));
+    const first = vb.parts.filter((p) => p.kind === 'depreciating').sort((x, y) => y.cost - x.cost)[0] || parts[0];
+
+    function example(p) {
+      if (!p) return html`<p class="faint">No asset has a purchase cost yet.</p>`;
+      const a = assetOf(p);
+      const cost = ['Purchase cost', fmtCents(p.cost)];
+      const bought = ['Purchased', p.purchased ? fmtDate(p.purchased) : html`<span class="faint">not recorded</span>`];
+      const why = p.source === 'eol' ? 'its end-of-life date' : 'purchase date + ' + plural(p.life, 'year') + ', the typical life for ' + typeOf(a);
+      const replace = ['Replace by', html`${fmtDate(p.replace)} <span class="faint">(${why})</span>`];
+      const life = ['Days of life', html`${fmtNum(p.days)} <span class="faint">purchase → replacement</span>`];
+      const sum = html`<div class="vm-sum">${fmtCents(p.cost)} × ${fmtNum(p.daysLeft)} ÷ ${fmtNum(p.days)} = <b>${fmtCents(p.value)}</b></div>`;
+      const atCost = html`<div class="vm-sum">Counted at full cost = <b>${fmtCents(p.counted)}</b></div>`;
+      let body;
+      if (p.kind === 'depreciating') body = html`${kv([cost, bought, replace, life, ['Days left', html`${fmtNum(p.daysLeft)} <span class="faint">today → replacement</span>`]])}${sum}
+        <p class="faint">${pct(p.fraction)} of its cost is left. It loses about ${fmtCents(p.cost / p.days)} a day, ${fmtCents(p.cost - p.value)} so far.</p>`;
+      else if (p.kind === 'spent') body = html`${kv([cost, bought, replace, life, ['Days left', html`0 <span class="faint">the replacement date was ${relDays(C.daysUntil(p.replace, now))}</span>`]])}${sum}
+        <p class="faint">Fully depreciated. Its cost still counts in the purchase value, but it adds nothing to the book value.</p>`;
+      else if (p.kind === 'future') body = html`${kv([cost, bought, replace, life, ['Days left', html`${fmtNum(p.daysLeft)} <span class="faint">never more than its days of life</span>`]])}${sum}
+        <p class="faint">Its purchase date is after today, so it keeps its full cost until then.</p>`;
+      else if (p.kind === 'undated') body = html`${kv([cost, bought])}${atCost}
+        <p class="faint">Without a purchase date there is nothing to spread the cost over. Add one to depreciate it.</p>`;
+      else if (p.kind === 'no-end') body = html`${kv([cost, bought, ['Replace by', html`<span class="faint">none: no end-of-life date, and ${typeOf(a)} has no typical life</span>`]])}${atCost}
+        <p class="faint">Add an end-of-life date to depreciate it.</p>`;
+      else body = html`${kv([cost, bought, ['Replace by', html`${fmtDate(p.replace)} <span class="faint">(its end-of-life date, on or before the purchase date)</span>`]])}${atCost}
+        <p class="faint">The dates are out of order, so the cost can't be spread. Check the purchase and end-of-life dates.</p>`;
+      return html`<p style="margin:0 0 8px"><b class="mono">${a.hostname}</b> <span class="faint">· ${typeOf(a)} · ${VALUE_RULES[p.kind][0].toLowerCase()}</span></p>${body}`;
+    }
+
+    const groups = C.VALUE_KINDS.map((k) => vb.groups[k]).filter((g) => g.count);
+    const total = html`<div class="rp-table-wrap"><table class="rp-table vm-table">
+      <thead><tr><th>Valued as</th><th class="num">Assets</th><th class="num">Purchase cost</th><th class="num">Book value</th></tr></thead>
+      <tbody>${groups.map((g) => html`<tr><td>${VALUE_RULES[g.kind][0]}<div class="rule">${VALUE_RULES[g.kind][1]}</div></td>
+        <td class="num"><button type="button" class="link-btn" data-g="${g.kind}" title="List them in the inventory">${fmtNum(g.count)}</button></td>
+        <td class="num">${fmtCents(g.cost)}</td><td class="num">${fmtCents(g.value)}</td></tr>`)}</tbody>
+      <tfoot><tr><td>Book value today</td><td class="num">${fmtNum(vb.priced)}</td><td class="num">${fmtCents(vb.cost)}</td><td class="num">${fmtCents(vb.value)}</td></tr></tfoot>
+    </table></div>
+    <p class="faint" style="font-size:12.5px;margin:8px 0 0">Counted: active, physical assets with a purchase cost, ${vb.priced} of ${vb.considered}.${vb.unpriced.length ? html` <button type="button" class="link-btn" data-unpriced>${plural(vb.unpriced.length, 'has', 'have')} no cost</button> and ${vb.unpriced.length === 1 ? 'is' : 'are'} left out.` : ''} VMs, retired and disposed assets are left out too.</p>`;
+
+    const m = openModal({ title: 'How book value today is worked out', size: 'wide',
+      body: html`
+        <p>Each asset loses value in a straight line: the same amount every day, from its purchase date until its replacement date, when it is worth $0.</p>
+        <div class="vm-formula">
+          <b>Book value</b><span>=</span><span>Purchase cost × Days left ÷ Days of life</span>
+          <b>Days of life</b><span>=</span><span>days from the purchase date to the replacement date</span>
+          <b>Days left</b><span>=</span><span>days from today (${fmtDate(today)}) to the replacement date, never below 0</span>
+          <b>Replacement date</b><span>=</span><span>the end-of-life date if one is set, otherwise the purchase date + the typical life for its type (${typicalLivesText()})</span>
+        </div>
+        <div class="section-title" style="margin-top:18px">Worked example</div>
+        ${parts.length > 1 ? html`<div class="vm-pick"><label class="faint" for="vm-asset">Asset</label><select class="select sm" id="vm-asset">${parts.map((p) => html`
+          <option value="${p.id}" ${p === first ? raw('selected') : ''}>${assetOf(p).hostname} · ${fmtMoney(p.cost)} → ${fmtMoney(p.counted)}</option>`)}</select></div>` : ''}
+        <div id="vm-example">${example(first)}</div>
+        <div class="section-title" style="margin-top:18px">How today's total adds up</div>
+        ${total}`,
+      foot: html`<button type="button" class="btn left" data-register title="Fixed asset register: every asset's depreciation and book value, on any date">${icon('file')} Asset by asset</button>
+        <button type="button" class="btn primary" data-close>Close</button>`,
+      setup: (dlg, close) => {
+        const then = (fn) => { close(); m.done.then(fn); };
+        dlg.addEventListener('change', (e) => {
+          if (e.target.id !== 'vm-asset') return;
+          setHTML($('#vm-example', dlg), example(vb.parts.find((p) => p.id === e.target.value)));
+        });
+        dlg.addEventListener('click', (e) => {
+          const g = e.target.closest('[data-g]');
+          if (g) { const k = g.getAttribute('data-g'); then(() => showIdList(vb.groups[k].ids, 'Book value: ' + VALUE_RULES[k][0].toLowerCase())); }
+          else if (e.target.closest('[data-unpriced]')) then(() => showIdList(vb.unpriced, 'Book value: no purchase cost'));
+          else if (e.target.closest('[data-register]')) then(() => reportsDialog('register'));
+        });
+      }
+    });
   }
   function summarizeBatch(b) {
     const c = { add: 0, update: 0, delete: 0, other: 0 };
@@ -12851,6 +13000,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     },
     'plan-next12': () => { const p = C.replacementPlan(S.assets, Date.now(), 5); showIdList(p.next12.ids, 'Replace in the next 12 months'); },
     'export-plan': exportPlanCsv,
+    'value-math': () => valueMathDialog(),
     'export-menu': (el) => exportMenu(el),
     'clear-filter': (el) => {
       const f = el.getAttribute('data-f');

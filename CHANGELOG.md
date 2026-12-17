@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.60.000 (2026-12-16)
+
+How the book value is worked out. Nothing in the JSON or CSV format changes.
+
+- **Calculator button beside *Book value today*** on the dashboard's Asset value card. It opens
+  the working behind the figure:
+  - **The formula.** Book value = purchase cost × days left ÷ days of life: straight line from
+    the purchase date to the replacement date (the end-of-life date, else purchase date + the
+    typical life for its type, listed with the lives in use).
+  - **A worked example** with your own numbers, for the asset that costs most (choose any other):
+    its dates, days of life, days left, the sum (`$14,800.00 × 1,326 ÷ 1,826 = $10,747.43`),
+    the share of its cost left, and how much it loses a day.
+  - **How today's total adds up**: assets grouped by the rule that valued them (losing value,
+    past the replacement date at $0, and those counted at full cost because they have no
+    purchase date, dates out of order, or a purchase date after today), with their cost and
+    book value, totalling the card's figure to the cent. Each count lists those assets; assets
+    with no cost are listed too. *Asset by asset* opens the fixed asset register.
+- The values themselves are unchanged: the dialog and the card use the same working.
+
 ## 2.59.000 (2026-12-16)
 
 A Site field, and a by-site map without network frames. **The CSV gains one optional column,
