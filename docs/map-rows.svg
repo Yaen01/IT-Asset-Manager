@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" role="img" aria-labelledby="t d">
+  <title id="t">Rows on the network map</title>
+  <desc id="d">Top to bottom: routers and firewalls, core (CN), core / distribution (CDN), distribution (DN), access (AN), physical devices, VMs. A switch's row comes from, in order: a role in brackets in its Asset Type, a hostname prefix, a word in the hostname, or where it is cabled.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" class="wire-f"/></marker>
+  </defs>
+  <style>
+  text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .bg { fill: #ffffff; stroke: #e1e5eb; }
+  .panel { fill: #f7f8fa; stroke: #e1e5eb; }
+  .card { fill: #ffffff; stroke: #c9d0da; }
+  .band { fill: #f3f5f8; }
+  .t1 { fill: #141821; } .t2 { fill: #4d5666; } .t3 { fill: #646d7d; }
+  .acc { fill: #2563eb; } .acc-s { stroke: #2563eb; } .acc-t { fill: #1d4fd8; }
+  .net-frame { fill: rgba(37, 99, 235, 0.06); stroke: rgba(37, 99, 235, 0.45); }
+  .chip { fill: rgba(37, 99, 235, 0.1); }
+  .good-s { stroke: #12803f; } .ok { fill: #12803f; }
+  .wire { stroke: #a1a8b5; } .wire-f { fill: #a1a8b5; }
+  .grid { stroke: #e7e9ee; } .axis { stroke: #c9d0da; }
+  .ref { stroke: #4d5666; }
+  .series { stroke: #257de0; } .series-f { fill: #257de0; } .wash { fill: #257de0; fill-opacity: 0.1; }
+  .ring { stroke: #ffffff; } .knock { fill: #ffffff; } .numc { fill: #2563eb; }
+  .f-net { fill: #257de0; } .f-comp { fill: #00b894; } .f-end { fill: #6a4ce2; } .f-virt { fill: #ee7fac; }
+  .vgroup { fill: rgba(238, 127, 172, 0.08); stroke: #ee7fac; }
+  .k-copper { stroke: #a1a8b5; } .k-fiber { stroke: #cf8a6c; } .k-dac { stroke: #8375ce; } .k-wireless { stroke: #5d90cd; }
+  .k-stack { stroke: #cea751; } .k-vpn { stroke: #ab6ebe; } .k-wan { stroke: #48985e; } .k-serial { stroke: #949dad; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #141922; stroke: #262e3c; }
+    .panel { fill: #1a202b; stroke: #262e3c; }
+    .card { fill: #1a202b; stroke: #364053; }
+    .band { fill: #11161e; }
+    .t1 { fill: #e8ecf2; } .t2 { fill: #a3acbb; } .t3 { fill: #8a94a6; }
+    .acc { fill: #4d8dff; } .acc-s { stroke: #4d8dff; } .acc-t { fill: #6aa0ff; }
+    .net-frame { fill: rgba(77, 141, 255, 0.07); stroke: rgba(77, 141, 255, 0.45); }
+    .chip { fill: rgba(77, 141, 255, 0.16); }
+    .good-s { stroke: #2bb673; } .ok { fill: #2bb673; }
+    .wire { stroke: #586274; } .wire-f { fill: #586274; }
+    .grid { stroke: #262e3c; } .axis { stroke: #364053; }
+    .ref { stroke: #a3acbb; }
+    .series { stroke: #338ced; } .series-f { fill: #338ced; } .wash { fill: #338ced; fill-opacity: 0.1; }
+    .ring { stroke: #141922; } .knock { fill: #141922; } .numc { fill: #2a66db; }
+    .f-net { fill: #338ced; } .f-comp { fill: #00a888; } .f-end { fill: #9887ef; } .f-virt { fill: #e24d8b; }
+    .vgroup { fill: rgba(226, 77, 139, 0.1); stroke: #e24d8b; }
+    .k-copper { stroke: #586274; } .k-fiber { stroke: #a76448; } .k-dac { stroke: #7b76b8; } .k-wireless { stroke: #4479b7; }
+    .k-stack { stroke: #9b7a37; } .k-vpn { stroke: #965eab; } .k-wan { stroke: #2d8b47; } .k-serial { stroke: #747e90; }
+  }
+  </style>
+  <rect class="bg" x=".5" y=".5" width="999" height="469" rx="14"/>
+  <text x="24" y="34" class="t1" font-size="15" font-weight="600">Rows on the map, top to bottom</text>
+  <text x="684" y="34" class="t1" font-size="15" font-weight="600">How a switch's row is chosen</text>
+  <rect class="band" x="20" y="50" width="640" height="56" rx="8"/>
+  <text x="36" y="74" class="t1" font-size="13" font-weight="600">Routers and firewalls</text>
+  <text x="36" y="92" class="t3 mono" font-size="12">RTR</text>
+  <text x="36" y="130" class="t1" font-size="13" font-weight="600">Core</text>
+  <text x="36" y="148" class="t3 mono" font-size="12">CN</text>
+  <rect class="band" x="20" y="162" width="640" height="56" rx="0"/>
+  <text x="36" y="186" class="t1" font-size="13" font-weight="600">Core / distribution</text>
+  <text x="36" y="204" class="t3 mono" font-size="12">CDN</text>
+  <text x="36" y="242" class="t1" font-size="13" font-weight="600">Distribution</text>
+  <text x="36" y="260" class="t3 mono" font-size="12">DN</text>
+  <rect class="band" x="20" y="274" width="640" height="56" rx="0"/>
+  <text x="36" y="298" class="t1" font-size="13" font-weight="600">Access</text>
+  <text x="36" y="316" class="t3 mono" font-size="12">AN</text>
+  <text x="36" y="363" class="t1" font-size="13" font-weight="600">Physical devices</text>
+  <rect class="band" x="20" y="386" width="640" height="56" rx="8"/>
+  <text x="36" y="419" class="t1" font-size="13" font-weight="600">VMs</text>
+  <path class="wire" fill="none" stroke-width="1.6" d="M424 93V106H424M424 106V119"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M424 149V162H424M424 162V175"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M424 205V218H424M424 218V231"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M424 261V274M316 274H532M316 274V287M532 274V287"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M316 317V330M254 330H378M254 330V343M378 330V343"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M532 317V330H532M532 330V343"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M532 373V392"/>
+  <rect class="card" x="362" y="63" width="124" height="30" rx="6"/>
+  <rect class="f-net" x="362" y="63" width="4" height="30" rx="2"/>
+  <text x="374" y="82.5" class="t1 mono" font-size="12.5">FW-HQ-01</text>
+  <circle class="ok" cx="475" cy="78" r="3.5"/>
+  <rect class="card" x="362" y="119" width="124" height="30" rx="6"/>
+  <rect class="f-net" x="362" y="119" width="4" height="30" rx="2"/>
+  <text x="374" y="138.5" class="t1 mono" font-size="12.5">CN-HQ-01</text>
+  <circle class="ok" cx="475" cy="134" r="3.5"/>
+  <rect class="card" x="362" y="175" width="124" height="30" rx="6"/>
+  <rect class="f-net" x="362" y="175" width="4" height="30" rx="2"/>
+  <text x="374" y="194.5" class="t1 mono" font-size="12.5">CDN-HQ-01</text>
+  <circle class="ok" cx="475" cy="190" r="3.5"/>
+  <rect class="card" x="362" y="231" width="124" height="30" rx="6"/>
+  <rect class="f-net" x="362" y="231" width="4" height="30" rx="2"/>
+  <text x="374" y="250.5" class="t1 mono" font-size="12.5">DN-ANNEX-01</text>
+  <circle class="ok" cx="475" cy="246" r="3.5"/>
+  <rect class="card" x="258" y="287" width="116" height="30" rx="6"/>
+  <rect class="f-net" x="258" y="287" width="4" height="30" rx="2"/>
+  <text x="270" y="306.5" class="t1 mono" font-size="12.5">AN-F1-01</text>
+  <circle class="ok" cx="363" cy="302" r="3.5"/>
+  <rect class="card" x="474" y="287" width="116" height="30" rx="6"/>
+  <rect class="f-net" x="474" y="287" width="4" height="30" rx="2"/>
+  <text x="486" y="306.5" class="t1 mono" font-size="12.5">AN-F2-01</text>
+  <circle class="ok" cx="579" cy="302" r="3.5"/>
+  <rect class="card" x="196" y="343" width="116" height="30" rx="6"/>
+  <rect class="f-net" x="196" y="343" width="4" height="30" rx="2"/>
+  <text x="208" y="362.5" class="t1 mono" font-size="12.5">WAP-F1-01</text>
+  <circle class="ok" cx="301" cy="358" r="3.5"/>
+  <rect class="card" x="320" y="343" width="116" height="30" rx="6"/>
+  <rect class="f-end" x="320" y="343" width="4" height="30" rx="2"/>
+  <text x="332" y="362.5" class="t1 mono" font-size="12.5">WS-F1-07</text>
+  <circle class="ok" cx="425" cy="358" r="3.5"/>
+  <rect class="card" x="474" y="343" width="116" height="30" rx="6"/>
+  <rect class="f-comp" x="474" y="343" width="4" height="30" rx="2"/>
+  <text x="486" y="362.5" class="t1 mono" font-size="12.5">SRV-F2-01</text>
+  <circle class="ok" cx="579" cy="358" r="3.5"/>
+  <rect class="vgroup" x="416" y="392" width="236" height="44" rx="8" stroke-width="1.2"/>
+  <rect class="card" x="420" y="399" width="104" height="30" rx="6"/>
+  <rect class="f-virt" x="420" y="399" width="4" height="30" rx="2"/>
+  <text x="432" y="418.5" class="t1 mono" font-size="12.5">VM-APP-01</text>
+  <circle class="ok" cx="513" cy="414" r="3.5"/>
+  <rect class="card" x="544" y="399" width="104" height="30" rx="6"/>
+  <rect class="f-virt" x="544" y="399" width="4" height="30" rx="2"/>
+  <text x="556" y="418.5" class="t1 mono" font-size="12.5">VM-DB-01</text>
+  <circle class="ok" cx="637" cy="414" r="3.5"/>
+  <circle class="numc" cx="695" cy="66" r="11"/>
+  <text x="695" y="70.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+  <text x="716" y="71" class="t1" font-size="14" font-weight="600">A role in its Asset Type</text>
+  <text x="716" y="94" class="t1 mono" font-size="12.5">Switch [CN]   Router [CN]</text>
+  <text x="716" y="114" class="t3" font-size="13">any type; this wins over the rest</text>
+  <circle class="numc" cx="695" cy="150" r="11"/>
+  <text x="695" y="154.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+  <text x="716" y="155" class="t1" font-size="14" font-weight="600">A hostname prefix</text>
+  <text x="716" y="178" class="t1 mono" font-size="12.5">CN-  CDN-  DN-  AN-  LCS-</text>
+  <circle class="numc" cx="695" cy="214" r="11"/>
+  <text x="695" y="218.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+  <text x="716" y="219" class="t1" font-size="14" font-weight="600">A word in the hostname</text>
+  <text x="716" y="242" class="t1 mono" font-size="12.5">CORE SPINE</text>
+  <text x="800" y="242" class="t2" font-size="13">→ core</text>
+  <text x="716" y="262" class="t1 mono" font-size="12.5">DIST AGG MDF</text>
+  <text x="815.2" y="262" class="t2" font-size="13">→ distribution</text>
+  <text x="716" y="282" class="t1 mono" font-size="12.5">ACCESS IDF LEAF TOR</text>
+  <text x="868.4" y="282" class="t2" font-size="13">→ access</text>
+  <circle class="numc" cx="695" cy="320" r="11"/>
+  <text x="695" y="324.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+  <text x="716" y="325" class="t1" font-size="14" font-weight="600">Where it is cabled</text>
+  <text x="716" y="348" class="t2" font-size="13">switches uplink to it → core</text>
+  <text x="716" y="368" class="t2" font-size="13">(distribution if it hangs off a switch)</text>
+  <text x="716" y="388" class="t2" font-size="13">nothing below it → access</text>
+  <text x="684" y="420" class="t3" font-size="13">2 to 4 are for switches. Routers and firewalls</text>
+  <text x="684" y="439" class="t3" font-size="13">go on top, other devices below the switches,</text>
+  <text x="684" y="458" class="t3" font-size="13">VMs at the bottom.</text>
+</svg>

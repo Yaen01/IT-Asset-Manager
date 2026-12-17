@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 176" width="1000" height="176" role="img" aria-labelledby="t d">
+  <title id="t">Cable types on the map</title>
+  <desc id="d">copper: the plain grey cable. fiber: orange tint. dac: purple tint. wireless: blue, dotted. stack: amber, thicker. vpn: magenta, dash-dot. wan: green. serial: grey, dotted.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" class="wire-f"/></marker>
+  </defs>
+  <style>
+  text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .bg { fill: #ffffff; stroke: #e1e5eb; }
+  .panel { fill: #f7f8fa; stroke: #e1e5eb; }
+  .card { fill: #ffffff; stroke: #c9d0da; }
+  .band { fill: #f3f5f8; }
+  .t1 { fill: #141821; } .t2 { fill: #4d5666; } .t3 { fill: #646d7d; }
+  .acc { fill: #2563eb; } .acc-s { stroke: #2563eb; } .acc-t { fill: #1d4fd8; }
+  .net-frame { fill: rgba(37, 99, 235, 0.06); stroke: rgba(37, 99, 235, 0.45); }
+  .chip { fill: rgba(37, 99, 235, 0.1); }
+  .good-s { stroke: #12803f; } .ok { fill: #12803f; }
+  .wire { stroke: #a1a8b5; } .wire-f { fill: #a1a8b5; }
+  .grid { stroke: #e7e9ee; } .axis { stroke: #c9d0da; }
+  .ref { stroke: #4d5666; }
+  .series { stroke: #257de0; } .series-f { fill: #257de0; } .wash { fill: #257de0; fill-opacity: 0.1; }
+  .ring { stroke: #ffffff; } .knock { fill: #ffffff; } .numc { fill: #2563eb; }
+  .f-net { fill: #257de0; } .f-comp { fill: #00b894; } .f-end { fill: #6a4ce2; } .f-virt { fill: #ee7fac; }
+  .vgroup { fill: rgba(238, 127, 172, 0.08); stroke: #ee7fac; }
+  .k-copper { stroke: #a1a8b5; } .k-fiber { stroke: #cf8a6c; } .k-dac { stroke: #8375ce; } .k-wireless { stroke: #5d90cd; }
+  .k-stack { stroke: #cea751; } .k-vpn { stroke: #ab6ebe; } .k-wan { stroke: #48985e; } .k-serial { stroke: #949dad; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #141922; stroke: #262e3c; }
+    .panel { fill: #1a202b; stroke: #262e3c; }
+    .card { fill: #1a202b; stroke: #364053; }
+    .band { fill: #11161e; }
+    .t1 { fill: #e8ecf2; } .t2 { fill: #a3acbb; } .t3 { fill: #8a94a6; }
+    .acc { fill: #4d8dff; } .acc-s { stroke: #4d8dff; } .acc-t { fill: #6aa0ff; }
+    .net-frame { fill: rgba(77, 141, 255, 0.07); stroke: rgba(77, 141, 255, 0.45); }
+    .chip { fill: rgba(77, 141, 255, 0.16); }
+    .good-s { stroke: #2bb673; } .ok { fill: #2bb673; }
+    .wire { stroke: #586274; } .wire-f { fill: #586274; }
+    .grid { stroke: #262e3c; } .axis { stroke: #364053; }
+    .ref { stroke: #a3acbb; }
+    .series { stroke: #338ced; } .series-f { fill: #338ced; } .wash { fill: #338ced; fill-opacity: 0.1; }
+    .ring { stroke: #141922; } .knock { fill: #141922; } .numc { fill: #2a66db; }
+    .f-net { fill: #338ced; } .f-comp { fill: #00a888; } .f-end { fill: #9887ef; } .f-virt { fill: #e24d8b; }
+    .vgroup { fill: rgba(226, 77, 139, 0.1); stroke: #e24d8b; }
+    .k-copper { stroke: #586274; } .k-fiber { stroke: #a76448; } .k-dac { stroke: #7b76b8; } .k-wireless { stroke: #4479b7; }
+    .k-stack { stroke: #9b7a37; } .k-vpn { stroke: #965eab; } .k-wan { stroke: #2d8b47; } .k-serial { stroke: #747e90; }
+  }
+  </style>
+  <rect class="bg" x=".5" y=".5" width="999" height="175" rx="14"/>
+  <text x="28" y="36" class="t1" font-size="15" font-weight="600">Cable types on the map</text>
+  <text x="212" y="36" class="t3" font-size="13">(drawn 1.5× the map size; set in brackets in the Interfaces cell, or by clicking a cable)</text>
+  <path class="k-copper" d="M28 84h76" stroke-width="2.4000000000000004" fill="none"/>
+  <text x="120" y="82" class="t1 mono" font-size="13.5">copper</text>
+  <text x="120" y="100" class="t3" font-size="12.5">Copper</text>
+  <path class="k-fiber" d="M268 84h76" stroke-width="2.7" fill="none"/>
+  <text x="360" y="82" class="t1 mono" font-size="13.5">fiber</text>
+  <text x="360" y="100" class="t3" font-size="12.5">Fibre</text>
+  <path class="k-dac" d="M508 84h76" stroke-width="2.7" fill="none"/>
+  <text x="600" y="82" class="t1 mono" font-size="13.5">dac</text>
+  <text x="600" y="100" class="t3" font-size="12.5">DAC / twinax</text>
+  <path class="k-wireless" d="M748 84h76" stroke-width="2.7" fill="none" stroke-dasharray="3 7.5"/>
+  <text x="840" y="82" class="t1 mono" font-size="13.5">wireless</text>
+  <text x="840" y="100" class="t3" font-size="12.5">Wireless</text>
+  <path class="k-stack" d="M28 142h76" stroke-width="3.5999999999999996" fill="none"/>
+  <text x="120" y="140" class="t1 mono" font-size="13.5">stack</text>
+  <text x="120" y="158" class="t3" font-size="12.5">Stack / HA</text>
+  <path class="k-vpn" d="M268 142h76" stroke-width="2.7" fill="none" stroke-dasharray="12 6 3 6"/>
+  <text x="360" y="140" class="t1 mono" font-size="13.5">vpn</text>
+  <text x="360" y="158" class="t3" font-size="12.5">VPN / tunnel</text>
+  <path class="k-wan" d="M508 142h76" stroke-width="2.7" fill="none"/>
+  <text x="600" y="140" class="t1 mono" font-size="13.5">wan</text>
+  <text x="600" y="158" class="t3" font-size="12.5">WAN / ISP</text>
+  <path class="k-serial" d="M748 142h76" stroke-width="2.4000000000000004" fill="none" stroke-dasharray="3 4.5"/>
+  <text x="840" y="140" class="t1 mono" font-size="13.5">serial</text>
+  <text x="840" y="158" class="t3" font-size="12.5">Serial / console</text>
+</svg>

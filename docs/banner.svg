@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" width="1280" height="300" role="img" aria-labelledby="t d">
+  <title id="t">IT Asset Manager</title>
+  <desc id="d">The app's robot mascot beside the title "IT Asset Manager", the line "Every device, cable and rack, from one HTML file", and a small network map.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0e14"/>
+      <stop offset="1" stop-color="#111a2e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3d6ef5" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#3d6ef5" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.1" fill="#ffffff" fill-opacity=".07"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="dotmask"><rect x="640" y="0" width="640" height="300" fill="url(#fade)"/></mask>
+    <clipPath id="frame"><rect width="1280" height="300" rx="18"/></clipPath>
+  </defs>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  </style>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="300" fill="url(#bg)"/>
+    <rect x="640" width="640" height="300" fill="url(#dots)" mask="url(#dotmask)"/>
+    <circle cx="146" cy="150" r="150" fill="url(#glow)"/>
+  </g>
+  <rect x=".5" y=".5" width="1279" height="299" rx="17.5" fill="none" stroke="#262e3c"/>
+
+  <!-- the mascot, as drawn in the app (40 x 40), scaled up -->
+  <ellipse cx="146" cy="232" rx="58" ry="7" fill="#000" opacity=".35"/>
+  <g transform="translate(71 66) scale(3.75)">
+    <path d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="20" cy="4.6" r="2.7" fill="#ffc83d"/>
+    <rect x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/>
+    <path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/>
+    <rect x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/>
+    <g fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g>
+    <circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/>
+    <circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/>
+    <path d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <circle cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/>
+    <circle cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/>
+    <path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/>
+  </g>
+
+  <!-- title -->
+  <text x="262" y="132" font-size="58" font-weight="700" fill="#e8ecf2" letter-spacing="-.5">IT Asset Manager</text>
+  <text x="264" y="174" font-size="23" fill="#a3acbb">Every device, cable and rack, from one HTML file.</text>
+  <text x="264" y="208" font-size="17" font-weight="600" fill="#6aa0ff">No install · No server · No account</text>
+  <g font-size="14" fill="#c4cad6">
+    <rect x="264" y="228" width="80" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="304" y="247" text-anchor="middle">Inventory</text>
+    <rect x="352" y="228" width="104" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="404" y="247" text-anchor="middle">Network map</text>
+    <rect x="464" y="228" width="62" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="495" y="247" text-anchor="middle">Racks</text>
+    <rect x="534" y="228" width="74" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="571" y="247" text-anchor="middle">Subnets</text>
+    <rect x="616" y="228" width="60" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="646" y="247" text-anchor="middle">Audit</text>
+    <rect x="684" y="228" width="76" height="28" rx="14" fill="#1a202b" stroke="#2b3445"/><text x="722" y="247" text-anchor="middle">Reports</text>
+  </g>
+
+  <!-- a small uplink map: rows by role, square buses, one traced path -->
+  <g fill="none" stroke-width="1.6">
+    <g stroke="#586274">
+      <path d="M1056 78v26"/>
+      <path d="M1056 134v14H946v14M1056 148h118v14"/>
+      <path d="M946 192v12H914v14M946 204h32v14"/>
+      <path d="M1174 192v12h-32v14M1174 204h32v14"/>
+      <path d="M1056 204h-30v14"/>
+    </g>
+    <g stroke="#4d8dff" stroke-width="2.4">
+      <path d="M1056 78v26M1056 134v28M1056 192v12h-30v14"/>
+    </g>
+  </g>
+  <g class="mono" font-size="11">
+    <!-- firewall -->
+    <rect x="1004" y="48" width="104" height="30" rx="6" fill="#1a202b" stroke="#2b3445"/>
+    <rect x="1004" y="48" width="4" height="30" rx="2" fill="#338ced"/>
+    <text x="1016" y="67" fill="#e8ecf2">FW-HQ-01</text><circle cx="1097" cy="63" r="3.5" fill="#2bb673"/>
+    <!-- core -->
+    <rect x="1004" y="104" width="104" height="30" rx="6" fill="#1a202b" stroke="#4d8dff" stroke-width="1.5"/>
+    <rect x="1004" y="104" width="4" height="30" rx="2" fill="#338ced"/>
+    <text x="1016" y="123" fill="#e8ecf2">CN-HQ-01</text><circle cx="1097" cy="119" r="3.5" fill="#2bb673"/>
+    <!-- access -->
+    <rect x="894" y="162" width="104" height="30" rx="6" fill="#1a202b" stroke="#2b3445"/>
+    <rect x="894" y="162" width="4" height="30" rx="2" fill="#338ced"/>
+    <text x="906" y="181" fill="#e8ecf2">AN-F1-01</text><circle cx="987" cy="177" r="3.5" fill="#2bb673"/>
+    <rect x="1004" y="162" width="104" height="30" rx="6" fill="#1a202b" stroke="#2b3445"/>
+    <rect x="1004" y="162" width="4" height="30" rx="2" fill="#338ced"/>
+    <text x="1016" y="181" fill="#e8ecf2">AN-F2-01</text><circle cx="1097" cy="177" r="3.5" fill="#2bb673"/>
+    <rect x="1122" y="162" width="104" height="30" rx="6" fill="#1a202b" stroke="#2b3445"/>
+    <rect x="1122" y="162" width="4" height="30" rx="2" fill="#338ced"/>
+    <text x="1134" y="181" fill="#e8ecf2">AN-F3-01</text><path d="M1215 173.5l3.8 6.5h-7.6z" fill="#f2b33a"/>
+  </g>
+  <!-- endpoints, as the far-out map draws them: plain boxes -->
+  <g>
+    <rect x="896" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#9887ef" stroke-opacity=".7"/>
+    <rect x="960" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#9887ef" stroke-opacity=".7"/>
+    <rect x="1008" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#4d8dff" stroke-width="1.5"/>
+    <rect x="1060" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#00a888" stroke-opacity=".8"/>
+    <rect x="1124" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#9887ef" stroke-opacity=".7"/>
+    <rect x="1188" y="218" width="36" height="22" rx="5" fill="#1a202b" stroke="#e76624" stroke-opacity=".7"/>
+  </g>
+  <path d="M1078 204v14" stroke="#586274" stroke-width="1.6" fill="none"/>
+  <path d="M1056 204h22" stroke="#586274" stroke-width="1.6" fill="none"/>
+</svg>

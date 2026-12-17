@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 340" width="1000" height="340" role="img" aria-labelledby="t d">
+  <title id="t">How Network and Site are filled in</title>
+  <desc id="d">Left: FW-OT-01 has Network OT; the switch and two PLCs below it, with no Network of their own, are in OT too. Right: a device's site is its own Site, else the nearest Site up its uplinks, else the code in the nearest switch's hostname, else the first word of its location.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" class="wire-f"/></marker>
+  </defs>
+  <style>
+  text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .bg { fill: #ffffff; stroke: #e1e5eb; }
+  .panel { fill: #f7f8fa; stroke: #e1e5eb; }
+  .card { fill: #ffffff; stroke: #c9d0da; }
+  .band { fill: #f3f5f8; }
+  .t1 { fill: #141821; } .t2 { fill: #4d5666; } .t3 { fill: #646d7d; }
+  .acc { fill: #2563eb; } .acc-s { stroke: #2563eb; } .acc-t { fill: #1d4fd8; }
+  .net-frame { fill: rgba(37, 99, 235, 0.06); stroke: rgba(37, 99, 235, 0.45); }
+  .chip { fill: rgba(37, 99, 235, 0.1); }
+  .good-s { stroke: #12803f; } .ok { fill: #12803f; }
+  .wire { stroke: #a1a8b5; } .wire-f { fill: #a1a8b5; }
+  .grid { stroke: #e7e9ee; } .axis { stroke: #c9d0da; }
+  .ref { stroke: #4d5666; }
+  .series { stroke: #257de0; } .series-f { fill: #257de0; } .wash { fill: #257de0; fill-opacity: 0.1; }
+  .ring { stroke: #ffffff; } .knock { fill: #ffffff; } .numc { fill: #2563eb; }
+  .f-net { fill: #257de0; } .f-comp { fill: #00b894; } .f-end { fill: #6a4ce2; } .f-virt { fill: #ee7fac; }
+  .vgroup { fill: rgba(238, 127, 172, 0.08); stroke: #ee7fac; }
+  .k-copper { stroke: #a1a8b5; } .k-fiber { stroke: #cf8a6c; } .k-dac { stroke: #8375ce; } .k-wireless { stroke: #5d90cd; }
+  .k-stack { stroke: #cea751; } .k-vpn { stroke: #ab6ebe; } .k-wan { stroke: #48985e; } .k-serial { stroke: #949dad; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #141922; stroke: #262e3c; }
+    .panel { fill: #1a202b; stroke: #262e3c; }
+    .card { fill: #1a202b; stroke: #364053; }
+    .band { fill: #11161e; }
+    .t1 { fill: #e8ecf2; } .t2 { fill: #a3acbb; } .t3 { fill: #8a94a6; }
+    .acc { fill: #4d8dff; } .acc-s { stroke: #4d8dff; } .acc-t { fill: #6aa0ff; }
+    .net-frame { fill: rgba(77, 141, 255, 0.07); stroke: rgba(77, 141, 255, 0.45); }
+    .chip { fill: rgba(77, 141, 255, 0.16); }
+    .good-s { stroke: #2bb673; } .ok { fill: #2bb673; }
+    .wire { stroke: #586274; } .wire-f { fill: #586274; }
+    .grid { stroke: #262e3c; } .axis { stroke: #364053; }
+    .ref { stroke: #a3acbb; }
+    .series { stroke: #338ced; } .series-f { fill: #338ced; } .wash { fill: #338ced; fill-opacity: 0.1; }
+    .ring { stroke: #141922; } .knock { fill: #141922; } .numc { fill: #2a66db; }
+    .f-net { fill: #338ced; } .f-comp { fill: #00a888; } .f-end { fill: #9887ef; } .f-virt { fill: #e24d8b; }
+    .vgroup { fill: rgba(226, 77, 139, 0.1); stroke: #e24d8b; }
+    .k-copper { stroke: #586274; } .k-fiber { stroke: #a76448; } .k-dac { stroke: #7b76b8; } .k-wireless { stroke: #4479b7; }
+    .k-stack { stroke: #9b7a37; } .k-vpn { stroke: #965eab; } .k-wan { stroke: #2d8b47; } .k-serial { stroke: #747e90; }
+  }
+  </style>
+  <rect class="bg" x=".5" y=".5" width="999" height="339" rx="14"/>
+  <text x="24" y="34" class="t1" font-size="15" font-weight="600">Network: set it once, at the top</text>
+  <text x="524" y="34" class="t1" font-size="15" font-weight="600">Site: the first answer wins</text>
+  <rect class="net-frame" x="24" y="52" width="452" height="222" rx="12" stroke-width="1.2"/>
+  <text x="40" y="76" class="t1" font-size="13.5" font-weight="700">OT</text>
+  <text x="64" y="76" class="t3" font-size="13">· 4 devices</text>
+  <path class="wire" fill="none" stroke-width="1.6" d="M250 120V137H250M250 137V154"/>
+  <path class="wire" fill="none" stroke-width="1.6" d="M250 184V202M160 202H340M160 202V220M340 202V220"/>
+  <rect class="card" x="180" y="90" width="140" height="30" rx="6"/>
+  <rect class="f-net" x="180" y="90" width="4" height="30" rx="2"/>
+  <text x="192" y="109.5" class="t1 mono" font-size="12.5">FW-OT-01</text>
+  <circle class="ok" cx="309" cy="105" r="3.5"/>
+  <rect class="chip" x="330" y="94" width="108" height="22" rx="11"/>
+  <text x="342" y="110" class="acc-t" font-size="12.5" font-weight="600">Network: OT</text>
+  <rect class="card" x="180" y="154" width="140" height="30" rx="6"/>
+  <rect class="f-net" x="180" y="154" width="4" height="30" rx="2"/>
+  <text x="192" y="173.5" class="t1 mono" font-size="12.5">SW-OT-CORE-01</text>
+  <circle class="ok" cx="309" cy="169" r="3.5"/>
+  <text x="330" y="174" class="t3" font-size="12.5">→ OT, from its uplink</text>
+  <rect class="card" x="90" y="220" width="140" height="30" rx="6"/>
+  <rect class="f-end" x="90" y="220" width="4" height="30" rx="2"/>
+  <text x="102" y="239.5" class="t1 mono" font-size="12.5">PLC-L1-01</text>
+  <circle class="ok" cx="219" cy="235" r="3.5"/>
+  <rect class="card" x="270" y="220" width="140" height="30" rx="6"/>
+  <rect class="f-end" x="270" y="220" width="4" height="30" rx="2"/>
+  <text x="282" y="239.5" class="t1 mono" font-size="12.5">PLC-L1-02</text>
+  <circle class="ok" cx="399" cy="235" r="3.5"/>
+  <text x="105" y="265" class="t3" font-size="12.5">→ OT</text>
+  <text x="285" y="265" class="t3" font-size="12.5">→ OT</text>
+  <text x="24" y="300" class="t2" font-size="13">A device with no Network joins its uplink's network.</text>
+  <text x="24" y="320" class="t2" font-size="13">Give one another network and it gets a frame of its own.</text>
+  <rect class="card" x="524" y="52" width="452" height="52" rx="10"/>
+  <circle class="numc" cx="548" cy="78" r="11"/>
+  <text x="548" y="82.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+  <text x="570" y="74" class="t1" font-size="14" font-weight="600">Its own Site</text>
+  <text x="570" y="93" class="t2 mono" font-size="12.5">hq → HQ (kept in capitals)</text>
+  <path class="wire" fill="none" stroke-width="1.4" d="M548 104V116" marker-end="url(#arr)"/>
+  <text x="558" y="114" class="t3" font-size="11.5">else</text>
+  <rect class="card" x="524" y="118" width="452" height="52" rx="10"/>
+  <circle class="numc" cx="548" cy="144" r="11"/>
+  <text x="548" y="148.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+  <text x="570" y="140" class="t1" font-size="14" font-weight="600">The nearest Site up its uplinks</text>
+  <text x="570" y="159" class="t2 mono" font-size="12.5">WAP-F1-01 → HQ, from SW-HQ-CORE-01</text>
+  <path class="wire" fill="none" stroke-width="1.4" d="M548 170V182" marker-end="url(#arr)"/>
+  <text x="558" y="180" class="t3" font-size="11.5">else</text>
+  <rect class="card" x="524" y="184" width="452" height="52" rx="10" stroke-dasharray="5 4"/>
+  <circle class="numc" cx="548" cy="210" r="11"/>
+  <text x="548" y="214.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+  <text x="570" y="206" class="t1" font-size="14" font-weight="600">The code in the nearest switch's hostname</text>
+  <text x="570" y="225" class="t2 mono" font-size="12.5">SW-HQ-CORE-01 → HQ</text>
+  <rect class="panel" x="906" y="198" width="56" height="22" rx="11"/>
+  <text x="934" y="214" class="t3" font-size="12" text-anchor="middle">guess</text>
+  <path class="wire" fill="none" stroke-width="1.4" d="M548 236V248" marker-end="url(#arr)"/>
+  <text x="558" y="246" class="t3" font-size="11.5">else</text>
+  <rect class="card" x="524" y="250" width="452" height="52" rx="10" stroke-dasharray="5 4"/>
+  <circle class="numc" cx="548" cy="276" r="11"/>
+  <text x="548" y="280.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+  <text x="570" y="272" class="t1" font-size="14" font-weight="600">The first word of its location</text>
+  <text x="570" y="291" class="t2 mono" font-size="12.5">Austin Branch, Front Office → AUSTIN</text>
+  <rect class="panel" x="906" y="264" width="56" height="22" rx="11"/>
+  <text x="934" y="280" class="t3" font-size="12" text-anchor="middle">guess</text>
+  <text x="524" y="320" class="t2" font-size="13">In the app, a site from 2 to 4 shows where it came from.</text>
+</svg>
