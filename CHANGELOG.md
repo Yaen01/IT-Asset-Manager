@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.62.000 (2026-12-16)
+
+A pink theme. Dark stays the default; nothing in the JSON or CSV format changes (the theme is
+kept in each browser, as before).
+
+- **Pink** (Settings → Appearance → Theme, or *Pink theme* in the command palette): blush page,
+  white cards, plum text, rose and berry accents and charts, rounder corners, a soft pink wash on
+  the welcome screen and sidebar, and a plum toast. Status colours stay green, amber, violet and
+  red-orange, so a problem never looks like a pink accent; every text colour on every background
+  meets 4.5:1.
+- **The bot turns pink and wears a raspberry bow** in the pink theme, wherever it appears
+  (sidebar, welcome screen, Settings, empty inventory) and on the browser tab icon.
+- With no choice saved, the theme is dark (light only when the system asks for light), never
+  pink. The light / dark toggle goes from pink to dark.
+- In the desktop app, pink is passed on as light plus a "pink" style, so a desktop that knows
+  only light and dark shows light and does not undo pink.
+
 ## 2.61.000 (2026-12-16)
 
 Software licences removed, at your request: a licence is not an asset. **The CSV format does

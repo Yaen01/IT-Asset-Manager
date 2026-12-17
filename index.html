@@ -3,29 +3,58 @@
 <head>
 <script>
 /* ==== theme.js ==== */
-/* Light / dark theme. Each person's choice is kept in their own browser.
+/* Dark, light or pink theme. Each person's choice is kept in their own browser;
+   with none it is dark (light when the system asks for light). Pink is never the default.
    Opened from a folder, the desktop and its windows cannot see each other
-   directly, so they pass the choice along with messages.
+   directly, so they pass the choice along with messages: { theme: "dark" | "light",
+   style: "pink" | "" }. Pink travels as light with style "pink": a desktop that knows only
+   light and dark shows light, and its own "light" (no style) leaves pink alone.
    Load this in <head>. */
 (function () {
   "use strict";
   const KEY = "itam_theme";
+  const THEMES = ["dark", "light", "pink"];
   const framed = window.parent !== window;
   const read = () => {
     try {
       const saved = localStorage.getItem(KEY);
-      if (saved === "light" || saved === "dark") return saved;
+      if (THEMES.includes(saved)) return saved;
       return (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
     } catch { return "dark"; }
   };
   const listeners = [];
   let theme = read();
 
+  // The bot's bow in the pink theme (40 x 40 bot drawing), also drawn on the tab icon
+  const BOW = '<g class="m-bow" transform="translate(30.5 9) rotate(-14)">' +
+    '<path d="M-.5 .6L-2.6 4.8l1.3-.4.5 1.2 1.6-4.6zM.5 .6l2.1 4.2-1.3-.4-.5 1.2-1.6-4.6z" fill="#a3124f"/>' +
+    '<path d="M0 0C-2-3.3-6.3-4.4-6.8-1.3-7.2 1.7-2.7 2.3 0 0zM0 0C2-3.3 6.3-4.4 6.8-1.3 7.2 1.7 2.7 2.3 0 0z" fill="#d81b60"/>' +
+    '<path d="M-1.2-.4C-2.6-1.8-4.4-2.2-5.1-1.3M1.2-.4C2.6-1.8 4.4-2.2 5.1-1.3" stroke="#8e0e44" stroke-opacity=".55" stroke-width=".7" fill="none" stroke-linecap="round"/>' +
+    '<ellipse rx="1.5" ry="1.7" fill="#a3124f"/>' +
+    '<path d="M-5.6-2.4q1-1 2.4-.6" stroke="#fff" stroke-opacity=".6" stroke-width=".7" fill="none" stroke-linecap="round"/></g>';
+  const PINK_BOT = { "#3d6ef5": "#ef7ab3", "#0e1830": "#2b1030" }; // body and antenna, face screen
+
   const frames = () => [...document.querySelectorAll("iframe")].map((f) => f.contentWindow);
+  const outgoing = () => ({ bridge: "theme", theme: theme === "dark" ? "dark" : "light", style: theme === "pink" ? "pink" : "" });
+
+  let plainIcon = null;
+  function setIcon() {
+    const link = document.querySelector('link[rel="icon"]');
+    if (!link) return;
+    if (plainIcon === null) plainIcon = link.getAttribute("href");
+    let href = plainIcon;
+    if (theme === "pink" && plainIcon.startsWith("data:image/svg+xml,")) {
+      let svg = decodeURIComponent(plainIcon.slice(plainIcon.indexOf(",") + 1));
+      for (const [from, to] of Object.entries(PINK_BOT)) svg = svg.split(from).join(to);
+      href = "data:image/svg+xml," + encodeURIComponent(svg.replace("</svg>", BOW + "</svg>"));
+    }
+    if (link.getAttribute("href") !== href) link.setAttribute("href", href);
+  }
 
   function apply(next) {
-    theme = next === "dark" ? "dark" : "light";
+    theme = THEMES.includes(next) ? next : "light";
     document.documentElement.dataset.theme = theme;
+    setIcon();
     listeners.forEach((listener) => listener(theme));
   }
 
@@ -33,14 +62,20 @@
     try { localStorage.setItem(KEY, theme); } catch { /* still applies to this page */ }
   }
 
+  function choose(next) {
+    apply(next);
+    remember();
+    const message = outgoing();
+    if (framed) window.parent.postMessage(message, "*");
+    frames().forEach((child) => child.postMessage(message, "*"));
+  }
+
   window.AppTheme = {
-    toggle() {
-      apply(theme === "dark" ? "light" : "dark");
-      remember();
-      const message = { bridge: "theme", theme };
-      if (framed) window.parent.postMessage(message, "*");
-      frames().forEach((child) => child.postMessage(message, "*"));
-    },
+    THEMES,
+    BOW,
+    get current() { return theme; },
+    set(next) { if (THEMES.includes(next) && next !== theme) choose(next); },
+    toggle() { choose(theme === "dark" ? "light" : "dark"); }, // light and dark; pink goes to dark
     onChange(listener) {
       listeners.push(listener);
       listener(theme);
@@ -54,10 +89,11 @@
     const fromChild = frames().includes(e.source);
     if (!fromParent && !fromChild) return;
     if (message.bridge === "theme?") {
-      e.source.postMessage({ bridge: "theme", theme }, "*");
+      e.source.postMessage(outgoing(), "*");
       return;
     }
-    apply(message.theme);
+    const knowsStyle = typeof message === "object" && "style" in message;
+    apply(message.style === "pink" ? "pink" : !knowsStyle && message.theme === "light" && theme === "pink" ? "pink" : message.theme);
     remember();
     if (fromChild) {
       frames().filter((child) => child !== e.source).forEach((child) => child.postMessage(message, "*"));
@@ -65,6 +101,7 @@
   });
 
   window.addEventListener("storage", (e) => { if (e.key === KEY) apply(read()); });
+  document.addEventListener("DOMContentLoaded", setIcon); // the icon link comes after this script
   apply(theme);
   if (framed) window.parent.postMessage({ bridge: "theme?" }, "*");
 })();
@@ -152,6 +189,42 @@
       --shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.2);
       --scrim: rgba(15, 23, 42, 0.42);
     }
+    /* Pink: a light theme in blush and rose, with plum text and a berry accent. Status colours stay
+       green / amber / violet / red-orange, apart from the pink, and every text pair is 4.5:1 or more. */
+    [data-theme="pink"] {
+      color-scheme: light;
+      --bg: #fcf0f5;
+      --surface: #ffffff;
+      --surface-2: #fff6f9;
+      --surface-3: #fbe7ef;
+      --hover: rgba(214, 51, 132, 0.06);
+      --border: #f2d6e2;
+      --border-strong: #e5b6ca;
+      --text: #2d1522;
+      --text-2: #5f3a4d;
+      --text-3: #7a4d63;
+      --accent: #e0458c;
+      --accent-btn: #c42a70; --accent-btn-hover: #a91f5f;
+      --accent-strong: #b0205e;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(224, 69, 140, 0.12);
+      --focus: #d63384;
+      --good: #0d7341;  --good-soft: rgba(13, 115, 65, 0.1);
+      --warn: #8f5100;  --warn-soft: rgba(217, 140, 0, 0.14);
+      --info: #7b3fc8;  --info-soft: rgba(123, 63, 200, 0.1);
+      --crit: #b42c18;  --crit-soft: rgba(180, 44, 24, 0.1);
+      --neutral-soft: rgba(95, 58, 77, 0.1);
+      --cat-0: #8a94a6;
+      --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
+      --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #b43fc6;
+      --chart-bar: #e0458c;
+      --grid: #f5e3ea;
+      --canvas-bg: #fff8fb;
+      --canvas-dot: rgba(176, 40, 100, 0.09);
+      --shadow: 0 1px 2px rgba(120, 30, 70, 0.06), 0 6px 20px rgba(120, 30, 70, 0.08);
+      --shadow-lg: 0 24px 64px rgba(90, 20, 55, 0.22);
+      --scrim: rgba(60, 16, 38, 0.42);
+    }
     :root {
       --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -162,6 +235,11 @@
       --row-h: 38px;
     }
     [data-density="compact"] { --row-h: 30px; }
+    /* Pink theme touches: rounder corners, a soft wash on the welcome screen and sidebar (the bot's bow is with the mascot) */
+    html[data-theme="pink"] { --radius: 14px; --radius-sm: 9px; }
+    [data-theme="pink"] .sidebar { background: linear-gradient(180deg, var(--surface) 0%, #fff3f8 100%); }
+    [data-theme="pink"] .gate { background: radial-gradient(ellipse at 12% 0%, #ffd9ea 0, transparent 55%), radial-gradient(ellipse at 92% 100%, #f1e2ff 0, transparent 50%), var(--bg); }
+    [data-theme="pink"] .avatar { background: #b0205e; }
 
     /* ---------- Base ---------- */
     *, *::before, *::after { box-sizing: border-box; }
@@ -220,6 +298,11 @@
     .mascot .m-led-b { animation: m-led 2.3s steps(1) 0.6s infinite; }
     .mascot .m-ant { transform-box: view-box; transform-origin: 20px 10px; animation: m-sway 4s ease-in-out infinite; }
     .mascot .m-frown { display: none; }
+    .mascot .m-bow { display: none; }
+    [data-theme="pink"] .mascot .m-bow { display: inline; }
+    [data-theme="pink"] .mascot .m-body { fill: #ef7ab3; }
+    [data-theme="pink"] .mascot .m-stem { stroke: #ef7ab3; }
+    [data-theme="pink"] .mascot .m-screen { fill: #2b1030; }
     .brand .mascot { cursor: pointer; transition: transform 0.2s; }
     .brand .mascot:hover { transform: rotate(-8deg) scale(1.06); }
     .mascot.cheer { animation: m-hop 0.7s ease-out; }
@@ -1057,6 +1140,8 @@
     .toast.good .t-icon { color: #4fd18e; } .toast.warn .t-icon { color: #f5c04f; } .toast.crit .t-icon { color: #ff7b78; }
     .toast .btn { background: transparent; color: #9cc1ff; border-color: transparent; height: 28px; }
     .toast .btn:hover { background: rgba(255,255,255,0.08); }
+    [data-theme="pink"] .toast { background: #3a1830; border-color: #57304a; }
+    [data-theme="pink"] .toast .btn { color: #ffb0d4; }
     @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 
     /* ---------- Responsive ---------- */
@@ -1689,7 +1774,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.61.000';
+  const VERSION = '2.62.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -5405,6 +5490,7 @@
     file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
     sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
     moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+    heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z',
     maximize: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
     image: 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21',
     refresh: 'M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.8-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15',
@@ -5469,7 +5555,8 @@
   const $ = (sel, rootEl) => (rootEl || document).querySelector(sel);
   const $$ = (sel, rootEl) => Array.from((rootEl || document).querySelectorAll(sel));
   const setHTML = (el, h) => { el.innerHTML = h instanceof Raw ? h.s : h; hydrateIcons(el); };
-  const MASCOT = (size) => raw('<svg class="mascot " width="' + size + '" height="' + size + '" viewBox="0 0 40 40" aria-hidden="true"><g class="m-ant"><path d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/><circle class="m-bulb" cx="20" cy="4.6" r="2.7" fill="#ffc83d"/></g><rect x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/><path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/><rect x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/><g class="m-eyes" fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g><circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><path class="m-smile" d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="m-frown" d="M17.2 23.9q2.8-2 5.6 0" stroke="#ffc83d" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle class="m-led m-led-a" cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/><circle class="m-led m-led-b" cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/><path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/></svg>');
+  const MASCOT_BOW = (window.AppTheme && window.AppTheme.BOW) || ''; // the pink theme's bow, shown only there (CSS)
+  const MASCOT = (size) => raw('<svg class="mascot " width="' + size + '" height="' + size + '" viewBox="0 0 40 40" aria-hidden="true"><g class="m-ant"><path class="m-stem" d="M20 10V5.5" stroke="#3d6ef5" stroke-width="2.2" stroke-linecap="round"/><circle class="m-bulb" cx="20" cy="4.6" r="2.7" fill="#ffc83d"/></g><rect class="m-body" x="5" y="9" width="30" height="26" rx="8" fill="#3d6ef5"/><path d="M13 9h14a8 8 0 0 1 8 8v1H5v-1a8 8 0 0 1 8-8z" fill="#fff" opacity=".13"/><rect class="m-screen" x="9.5" y="13.5" width="21" height="12.5" rx="4" fill="#0e1830"/><g class="m-eyes" fill="#6ef2c2"><rect x="13.4" y="16.4" width="3.6" height="4.8" rx="1.8"/><rect x="23" y="16.4" width="3.6" height="4.8" rx="1.8"/></g><circle cx="12.3" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><circle cx="27.7" cy="23.4" r="1.2" fill="#ff8fb1" opacity=".85"/><path class="m-smile" d="M17.2 22.4q2.8 2.3 5.6 0" stroke="#6ef2c2" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="m-frown" d="M17.2 23.9q2.8-2 5.6 0" stroke="#ffc83d" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle class="m-led m-led-a" cx="10.6" cy="30.3" r="1.45" fill="#3ee08f"/><circle class="m-led m-led-b" cx="14.8" cy="30.3" r="1.45" fill="#ffc83d"/><path d="M21 30.3h9" stroke="#fff" stroke-opacity=".38" stroke-width="1.7" stroke-linecap="round"/>' + MASCOT_BOW + '</svg>');
   function hydrateIcons(rootEl) {
     for (const s of $$('svg[data-icon]', rootEl)) {
       if (s.firstChild) continue;
@@ -6612,6 +6699,7 @@
       { title: 'Print inventory report', icon: 'printer', fn: printInventory },
       { title: 'Print asset labels (QR)…', sub: inv.selection.size ? plural(inv.selection.size, 'selected asset') : 'Every asset in the inventory list as filtered', icon: 'qr', fn: () => printLabels(inv.selection.size ? Array.from(inv.selection) : (S.route === 'inventory' ? lastRows : S.assets).map((a) => a.id)) },
       { title: 'Toggle light / dark theme', icon: 'sun', fn: toggleTheme },
+      { title: 'Pink theme', sub: 'Blush and rose, and a bow for the bot', icon: 'heart', fn: () => setTheme('pink') },
       { title: 'Show data health issues', icon: 'alert', fn: () => { go('dashboard'); setTimeout(() => { const h = $('#card-health'); if (h) h.scrollIntoView({ behavior: motionOK ? 'smooth' : 'auto' }); }, 50); } },
       { title: 'Discard unsaved changes', icon: 'trash', fn: discardChanges },
       { title: 'Reload from data folder', icon: 'refresh', fn: reloadFromDisk },
@@ -6710,6 +6798,10 @@
   function toggleTheme() {
     if (window.AppTheme) window.AppTheme.toggle();
     else document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  }
+  function setTheme(v) {
+    if (window.AppTheme && window.AppTheme.set) window.AppTheme.set(v);
+    else if (['dark', 'light', 'pink'].includes(v)) document.documentElement.dataset.theme = v;
   }
 
   /* =====================================================================
@@ -9914,7 +10006,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       <section class="s-section" id="s-appearance" aria-labelledby="h-appearance">
         <div class="s-head"><h2 id="h-appearance">Appearance</h2>${scopeLocal}<p>How the app looks for you. Saved in this browser only.</p></div>
         <div class="s-card">
-          ${row('Theme', '', seg('theme', theme, [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun']]))}
+          ${row('Theme', '', seg('theme', theme, [['dark', 'Dark', 'moon'], ['light', 'Light', 'sun'], ['pink', 'Pink', 'heart']]))}
           ${row('Table density', 'Compact fits more rows on screen and hides secondary text.', seg('density', prefs.density === 'compact' ? 'compact' : 'comfortable', [['comfortable', 'Comfortable'], ['compact', 'Compact']]))}
           ${row('Port labels on map wires', 'Interface names near each end of a link when zoomed in.', sw('pref-map-labels', prefs.mapLabels, 'Port labels on map wires'))}
           ${row('Additional uplinks on the map', 'Draw redundant uplinks and port-to-port links as dashed lines.', sw('pref-map-extras', prefs.mapExtras, 'Additional uplinks on the map'))}
@@ -12718,7 +12810,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     'discard': discardChanges,
     'filter-person': (el) => { act.by = el.getAttribute('data-q'); renderActivity(); },
     'edit-user': editUser,
-    'theme': (el) => { if (document.documentElement.dataset.theme !== el.getAttribute('data-v')) toggleTheme(); },
+    'theme': (el) => setTheme(el.getAttribute('data-v')),
     'density': (el) => setDensity(el.getAttribute('data-v')),
     'classification': (el) => setClassification(el.getAttribute('data-v')),
     'choose-folder': () => { if (window.AppFiles && window.AppFiles.chooseFolder) { if (S.dirty) toast('Save or discard your changes before switching folders.', { tone: 'warn' }); else { S.loaded = false; S.source = 'none'; window.AppFiles.chooseFolder(); pollSoon(1000); } } },

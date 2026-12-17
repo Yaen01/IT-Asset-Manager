@@ -185,7 +185,7 @@ The first save asks for your name; it signs your log entries.
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.
-- **Settings** – theme, density, your name, the classification banner and the
+- **Settings** – theme (dark, the default; light; or pink, with a bow on the bot), density, your name, the classification banner and the
   **default owner** (both stored in the file so the whole team shares them),
   data folder, backups restore, JSON/CSV import and export, diagnostics.
 - **Import** – CSV or JSON, merge or replace, with a preview. Columns the
@@ -478,7 +478,7 @@ Test suites and tooling (`tests/`, `package.json`) are kept on the developer's
 machine and are git-ignored, so they are never committed or pushed. Where they
 exist, `node tests/run.mjs` runs the core logic checks (the map engine among
 them, on random networks) and the headless-browser checks, and `node tests/e2e/readability.mjs` scores the map on a dozen network
-shapes, in both layouts and both themes, at fit and zoomed on a clicked device:
+shapes, in both layouts and all three themes, at fit and zoomed on a clicked device:
 overlapping cards, cables through cards or labels, colliding labels and tabs,
 crossings, corners and detours, upward flow, the smallest text drawn on screen,
 frames without a readable name, cards under the legend or buttons, how much of
