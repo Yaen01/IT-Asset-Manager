@@ -157,10 +157,6 @@ The first save asks for your name; it signs your log entries.
   lease list with the inventory: mark devices as seen, fill in missing
   IP/MAC addresses, add unknown devices and find ones that went quiet
   (`seen:stale`).
-- **Licences** – software licences and subscriptions: seats assigned to
-  assets (over-assignment flagged), annual spend, renewal and
-  end-of-support dates with 60-day warnings, licence keys and contract numbers,
-  CSV export. Asset details list each asset's licences.
 - **Audit** – a stocktake mode: choose a site or room, scan labels with a
   barcode scanner or the camera (or type serials, hostnames, MACs), and
   see what is missing, what turned up in the wrong room and what is not in
@@ -180,14 +176,12 @@ The first save asks for your name; it signs your log entries.
   points of failure* report ranks every device by what its failure takes
   down.
 - **Reports** – fixed asset register with depreciation on any date,
-  expiring warranties / end of life / renewals, licence
-  compliance, counts by site and type, spend by year and vendor, rack space and
+  expiring warranties and end of life, counts by site and type, spend by year and vendor, rack space and
   power, port capacity, firmware versions, and single
   points of failure; preview,
   print or CSV.
-- **Calendar** – export warranty ends, end-of-life and replacement dates,
-  and licence renewals as an .ics file with reminders
-  (Export menu, dashboard or Licences page).
+- **Calendar** – export warranty ends, end-of-life and replacement dates
+  as an .ics file with reminders (Export menu or dashboard).
 - **Activity** – the change log: who changed what and when, with before →
   after values, save notes, filters, CSV export, **Revert** for an update and
   **Restore** for a deleted asset. Unsaved edits are listed beside it.
@@ -201,7 +195,7 @@ The first save asks for your name; it signs your log entries.
   link) for the whole team; they work in the form, details, bulk edit,
   columns, CSV and search (`costcentre:IT-100`, `ponumber:>1000`).
 - **Duplicates** – find assets that share a serial or MAC and
-  merge them field by field; connections, licence seats and service history
+  merge them field by field; connections and service history
   move to the record you keep.
 - **Ownership** – set a default owner and every asset owned by someone else is
   marked on the map (dashed, hatched, lock chip with the owner's name), flagged
@@ -212,8 +206,8 @@ VLAN, location, rack position and height, primary and additional uplinks, interf
 make, model, serial, OS, owner, vendor, cost, purchase date,
 warranty end, end of life, last audited, network, site, notes and service history,
 plus any custom fields your team defines (stored as `x_…` keys). Unknown fields in the
-file are kept as they are. Licences are stored in the same file under
-`licenses`.
+file are kept as they are. Software licences are not tracked (removed in 2.61): a `licenses`
+list in an older file is kept in the file as it is, but not read or shown.
 
 ## CSV import format
 
@@ -513,7 +507,7 @@ not give it back, 320px reflow, reduced motion, empty and stress data
 | N | Add asset |
 | Ctrl/⌘ Enter, Ctrl/⌘ Shift Enter | In the asset form: add (or save), add and start the next |
 | / | Search the inventory |
-| G then D / I / M / P / R / N / L / U / A / S | Go to a view (on phones the last six are under **More**) |
+| G then D / I / M / R / N / U / A / S | Go to a view: Dashboard, Inventory, Map, Racks, Subnets, Audit, Activity, Settings (on phones Racks, Subnets, Activity and Settings are under **More**) |
 | ↑ ↓, Enter, Space, E | Move, open, select, edit in the table |
 | J / K | Next / previous asset in the details panel |
 | F, +, − | Fit, zoom on the map |

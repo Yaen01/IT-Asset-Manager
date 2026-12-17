@@ -3,6 +3,25 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.61.000 (2026-12-16)
+
+Software licences removed, at your request: a licence is not an asset. **The CSV format does
+not change** (it never had licences). **The JSON keeps its shape**: the app no longer reads or
+writes the top-level `licenses` list, and a file that has one keeps it exactly as it is through
+every save and merge, so nothing in it is lost. Delete it from the file by hand if you like.
+
+- **Gone:** the Licences page and its sidebar item and badge (and *G then L*), the licence form,
+  *Assign a licence* and the Licences section in an asset's details, the licences CSV export,
+  the *Licence compliance* report, licence renewals in the *Warranty and end of life* report
+  (formerly *Warranty, end of life and renewals*) and in the calendar export, the licence
+  data-health checks (over-assigned, expired, assigned to deleted assets), licence seats moving
+  when duplicates are merged or assets deleted, licence changes in the save dialog, change
+  log, undo and teammate merges, the licences in the demo data, and the commands *Go to
+  Licences* and *Add licence…*.
+- Older entries about licences in the change log still read as they did.
+- A remembered choice of the licence report opens the register instead, and a calendar export
+  last made from the Licences page (licence dates only) offers every kind of date again.
+
 ## 2.60.000 (2026-12-16)
 
 How the book value is worked out. Nothing in the JSON or CSV format changes.
