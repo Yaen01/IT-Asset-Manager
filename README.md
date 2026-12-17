@@ -232,7 +232,7 @@ unrecognised can be matched by hand, added to the notes, or left out.
 | Last Seen | `2026-12-13` | YYYY-MM-DD; set by a network scan import |
 | Network | `OT` | One name; empty means the network of its uplink (see [Networks and sites](#networks-and-sites)) |
 | Notes | `RMA 55102` | Free text |
-| Interfaces | `ge-0/0/1>FW-HQ-01:port2 [copper]` | `port>peer-host:peer-port`, several separated by `;`, with an optional [cable type](#cable-types) in brackets |
+| Interfaces | `ge-0/0/1>FW-HQ-01:port2 [copper]` | `port>peer-host:peer-port`, several separated by `;`, with an optional [connection type](#connection-types) in brackets |
 | Ports | `52` | How many ports the device has |
 | Power (W) | `740`; `2700` on a UPS | Watts the device draws; on a UPS / PDU, the capacity it supplies |
 | Site | `HQ` | A short name or code, kept in capitals; empty means worked out (see [Networks and sites](#networks-and-sites)) |
@@ -243,9 +243,9 @@ as `x_…` keys) in the JSON file, and unknown fields are kept as they are.
 Software licences are not tracked (removed in 2.61): a `licenses` list in an
 older file stays in the file, unread.
 
-### Cable types
+### Connection types
 
-![Cable types on the map: copper is the plain grey cable; fiber an orange tint; dac a purple tint; wireless blue and dotted; stack amber and thicker; vpn magenta, dash-dot; wan green; serial grey and dotted.](docs/cable-types.svg)
+![Connection types on the map: copper is the plain grey cable; fiber an orange tint; dac a purple tint; wireless blue and dotted; stack amber and thicker; vpn magenta, dash-dot; wan green; serial grey and dotted.](docs/connection-types.svg)
 
 Put the type in brackets after an **Interfaces** entry; files without types
 read as before. Anything else in brackets stays part of the port name.
@@ -352,6 +352,9 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
   case. A MAC whose label matches no IP is kept as an interface with no IP.
 - The first IP is the primary one, shown on map cards and in the inventory.
   Subnets and duplicate checks use every address.
+- The details panel shows them as a table, one row per interface: its label,
+  IP and MAC side by side, *no IP* or *no MAC* where one is missing, and a note
+  when a pairing is assumed rather than set by matching labels.
 
 ## Keyboard shortcuts
 

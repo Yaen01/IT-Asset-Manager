@@ -535,9 +535,36 @@
     .ip-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) auto; gap: 6px; align-items: center; }
     .ip-head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) 32px; gap: 6px; font-size: 11.5px; color: var(--text-3); }
     @media (max-width: 640px) { .ip-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .ip-row [data-ipl] { grid-column: 1 / 3; grid-row: 2; } .ip-head { display: none; } }
-    .ip-list .mac { color: var(--text-2); font-size: 12px; }
-    .ip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-    .ip-list li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    /* the details panel's IP and MAC table: one row per interface; a card per interface when the panel is narrow */
+    .kv .kv-wide { grid-column: 1 / -1; }
+    .kv dt.kv-wide { border-bottom: 0; padding-bottom: 2px; }
+    .kv dd.kv-wide { padding: 2px 0 10px; }
+    .addr { container: addr / inline-size; }
+    .addr-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; }
+    .addr-table th, .addr-table td { text-align: left; padding: 6px 10px; vertical-align: middle; border-top: 1px solid var(--border); }
+    .addr-table thead th { border-top: 0; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); background: var(--surface-2); padding-top: 5px; padding-bottom: 5px; }
+    .addr-table thead th:first-child { border-top-left-radius: var(--radius-sm); } .addr-table thead th:last-child { border-top-right-radius: var(--radius-sm); }
+    .addr-table tbody th { font-weight: 600; color: var(--text); white-space: nowrap; }
+    .addr-table tbody tr:hover, .addr-table tbody tr:focus-within { background: var(--hover); }
+    .addr-v { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+    .addr-v .mono { overflow-wrap: anywhere; }
+    .addr-k { display: none; }
+    .addr-none { color: var(--text-3); font-style: italic; font-weight: 400; }
+    .addr-primary { font-size: 11px; margin-left: 4px; }
+    .addr .copy { opacity: 0; }
+    .addr tr:hover .copy, .addr .copy:focus-visible { opacity: 1; }
+    @media (hover: none) { .addr .copy { opacity: .75; } }
+    .addr-note { margin: 6px 2px 0; font-size: 12.5px; color: var(--text-3); }
+    @container addr (max-width: 440px) {
+      .addr-table, .addr-table tbody { display: block; border: 0; }
+      .addr-table thead { display: none; }
+      .addr-table tbody tr { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; row-gap: 2px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+      .addr-table tbody th { grid-column: 1 / -1; padding: 0 0 2px; border: 0; }
+      .addr-table tbody td { display: contents; }
+      .addr-v { display: contents; }
+      .addr-k { display: block; color: var(--text-3); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; align-self: center; }
+      .addr-v .mono, .addr-v .addr-none { align-self: center; }
+    }
     .badge.ip-more { cursor: help; }
     /* ---------- Reports ---------- */
     .rp-wrap { display: grid; grid-template-columns: 240px 1fr; gap: 16px; min-height: 380px; }
@@ -1774,7 +1801,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.62.000';
+  const VERSION = '2.63.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -3047,6 +3074,18 @@
     }
     return rows;
   }
+  // The details panel's address table: addressPairs, plus which row is the primary IP and how each IP and MAC were
+  // paired. by: 'label' (the same label), 'single' (the one unlabelled MAC goes with the primary IP), 'order'
+  // (unlabelled with unlabelled, in turn), '' (no partner).
+  function addressRows(ipField, macField) {
+    const macs = macEntries(macField), single = macs.length === 1 && !macs[0].label;
+    return addressPairs(ipField, macField).map((r, i) => Object.assign({}, r, {
+      primary: i === 0 && !!r.ip,
+      by: !(r.ip && r.mac) ? '' : single && i === 0 ? 'single' : r.label ? 'label' : 'order'
+    }));
+  }
+  // More than one IP or MAC, or any label: worth a table that shows which MAC belongs to which IP
+  const hasAddressTable = (a) => { const ips = ipEntries(a && a.ip), macs = macEntries(a && a.mac); return ips.length > 1 || macs.length > 1 || ips.concat(macs).some((e) => e.label); };
   function isValidDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(s));
     if (!m) return false;
@@ -5432,7 +5471,7 @@
     parseDiscovery, reconcileDiscovery, discoveredHostname,
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
-    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, networkTag, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, rackPower, wattsToBtu,
+    RACK_DEFAULT_SIZE, rackHeightOf, rackUnitOf, rackable, rackLocations, rackLayout, rackFreeSlots, CSV_LEGACY_KEYS, CSV_EXPORT_KEYS, networkTag, macEntries, macList, normalizeMacField, isValidMacField, formatMacEntries, addressPairs, addressRows, hasAddressTable, TYPICAL_POWER_W, powerOf, osVersion, compareVersions, firmwareDrift, outdatedMap, PORTED, portUsage, rackPower, wattsToBtu,
     CUSTOM_TYPES, isCustomKey, customFieldKey, normalizeCustomFields, customSearchName, setCustomFields, customFields, validateCustomValue, cleanCustomValue, diffCustomFields, mergeCustomFields
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -7527,6 +7566,26 @@
   }
 
   const copyBtn = (v) => html`<button type="button" class="btn ghost sm icon copy" data-act="copy" data-v="${v}" aria-label="Copy" title="Copy">${icon('copy')}</button>`;
+  /* One row per network interface: its label, its IP and its MAC side by side, so a technician can see which MAC
+     belongs to which IP. A side that is missing says so; a pairing not made by matching labels is explained. */
+  function addressTable(a) {
+    const rows = C.addressRows(a.ip, a.mac);
+    const addr = (v, kind) => v
+      ? html`<span class="addr-v"><span class="addr-k" aria-hidden="true">${kind}</span><span class="mono">${v}</span>${html`<button type="button" class="btn ghost sm icon copy" data-act="copy" data-v="${v}" aria-label="${'Copy ' + kind + ' ' + v}" title="Copy">${icon('copy')}</button>`}</span>`
+      : html`<span class="addr-v"><span class="addr-k" aria-hidden="true">${kind}</span><span class="addr-none">no ${kind}</span><span class="addr-gap"></span></span>`;
+    const why = rows.some((r) => r.by === 'single') ? 'The MAC has no label, so it is shown with the primary IP.'
+      : rows.some((r) => r.by === 'order') ? 'MACs without a label are shown with IPs without a label, in the order they were entered.' : '';
+    return html`<div class="addr">
+      <table class="addr-table">
+        <thead><tr><th scope="col">Interface</th><th scope="col">IP address</th><th scope="col">MAC address</th></tr></thead>
+        <tbody>${rows.map((r) => html`<tr class="${r.primary ? 'is-primary' : ''}">
+          <th scope="row">${r.label ? html`<span class="addr-label">${r.label}</span>` : html`<span class="addr-none">no label</span>`}${r.primary ? html` <span class="badge addr-primary">primary</span>` : ''}</th>
+          <td>${addr(r.ip, 'IP')}</td>
+          <td>${addr(r.mac, 'MAC')}</td></tr>`)}</tbody>
+      </table>
+      ${why ? html`<p class="addr-note">${why} Give an IP and a MAC the same label (Edit) to pair them for certain.</p>` : ''}
+    </div>`;
+  }
   function drawerOverview(a) {
     const p = findAsset(a.parentId);
     const val = (k) => {
@@ -7545,7 +7604,7 @@
         case 'rackUnit': { const u = C.rackUnitOf(a); if (u === null) return ''; const h = C.rackHeightOf(a); return html`U${u}${h > 1 ? '–U' + (u + h - 1) : ''} <span class="faint">(${h}U)</span> <button type="button" class="link-btn" data-act="rack-show" data-loc="${a.location}" data-id="${a.id}">View rack</button>`; }
         case 'replaceBy': { const r = C.replacementDue(a); if (!r || C.getCategory(a.category).virtual) return ''; const d = C.daysUntil(r.date, Date.now());
           return html`${fmtDate(r.date)} <span class="badge ${d < 0 ? 'tone-critical' : d <= 365 ? 'tone-warning' : ''}">${d < 0 ? 'overdue' : relDays(d)}</span> <span class="faint" style="font-size:12px">${r.source === 'eol' ? '(end of life)' : '(bought + ' + r.life + ' y)'}</span>`; }
-        case 'mac': { const m = C.macEntries(a.mac); return m.length > 1 || (m[0] && m[0].label) ? '' : a.mac; } // several: shown with their IPs above
+        case 'mac': return C.hasAddressTable(a) ? '' : a.mac; // in the address table with its IP, above
         case 'bookValue': { const v = C.bookValue(a, Date.now()); return v === null ? '' : fmtMoney(v); }
         case 'serviceCost': { const n = (a.service || []).length; return n ? html`<button type="button" class="link-btn" data-act="drawer-tab" data-tab="service">${fmtMoney(C.serviceCost(a))} · ${plural(n, 'record')}</button>` : ''; }
         case 'tco': { const v = C.totalCostOfOwnership(a); return v === null || !(a.service || []).length ? '' : fmtMoney(v); }
@@ -7566,12 +7625,7 @@
           const pw = C.powerOf(a);
           return pw && (a.powerW || C.str(a.location).trim()) ? fmtNum(pw.watts) + ' W' + (pw.estimated ? ' (typical for the type, not measured)' : '') + ' · ' + fmtNum(C.wattsToBtu(pw.watts)) + ' BTU/h' : '';
         }
-        case 'ip': {
-          const list = C.ipEntries(a.ip), macs = C.macEntries(a.mac);
-          if (list.length < 2 && !(list[0] && list[0].label) && macs.length < 2 && !(macs[0] && macs[0].label)) return a.ip;
-          const pairs = C.addressPairs(a.ip, macs.length > 1 || (macs[0] && macs[0].label) ? a.mac : '');
-          return html`<ul class="ip-list">${pairs.map((e, i) => html`<li>${e.ip ? html`<span class="mono">${e.ip}</span>${copyBtn(e.ip)}` : ''}${e.mac ? html` <span class="mono mac" title="MAC address">${e.mac}</span>` : ''} ${e.label ? html`<span class="badge">${e.label}</span>` : ''}${i === 0 && e.ip ? html` <span class="faint" style="font-size:12px">primary</span>` : ''}</li>`)}</ul>`;
-        }
+        case 'ip': return C.hasAddressTable(a) ? addressTable(a) : a.ip;
         case 'site': { const i = C.siteInfo(a, idx()); return !i.site ? '' : i.how === 'set' ? i.site : html`${i.site} <span class="faint" style="font-size:12px">(${siteHow(i, a)})</span>`; }
         default: return C.isCustomKey(k) && C.FIELD_BY_KEY[k] ? customDisplay(C.FIELD_BY_KEY[k].def, a[k]) : a[k];
       }
@@ -7586,7 +7640,8 @@
       if (!items.length) return '';
       return html`<div class="section-title">${title}</div><dl class="kv">${items.map((k) => {
         const f = C.FIELD_BY_KEY[k] || { label: { replaceBy: 'Replace by', bookValue: 'Book value', serviceCost: 'Service', tco: 'Total cost of ownership' }[k] || k };
-        return html`<dt>${k === 'ip' && C.ipEntries(a.ip).length > 1 ? 'IP addresses' : f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] && !(k === 'ip' && (C.ipEntries(a.ip).length > 1 || (C.ipEntries(a.ip)[0] || {}).label)) ? copyBtn(a[k]) : ''}</dd>`;
+        if (k === 'ip' && C.hasAddressTable(a)) return html`<dt class="kv-wide">IP and MAC addresses</dt><dd class="kv-wide">${val(k)}</dd>`;
+        return html`<dt>${f.label}</dt><dd class="${f.mono ? 'mono' : ''}">${val(k)}${f.mono && a[k] && !(k === 'ip' && (C.ipEntries(a.ip).length > 1 || (C.ipEntries(a.ip)[0] || {}).label)) ? copyBtn(a[k]) : ''}</dd>`;
       })}</dl>`;
     });
     const note = isExternal(a) ? html`<div class="owner-note">${icon('lock')}<div><b>Owned by ${a.owner}</b><br>Not managed by ${defaultOwner()}. Coordinate any change to this asset with its owner.</div></div>` : '';

@@ -3,6 +3,24 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.63.000 (2026-12-16)
+
+Which MAC belongs to which IP, in an asset's details. Nothing in the JSON or CSV format changes.
+
+- **IP and MAC addresses table** in the details panel's Network section, for an asset with more
+  than one IP or MAC (or a labelled one): one row per interface, its label, IP address and MAC
+  address side by side under named columns, the primary marked. A missing half reads *no IP* or
+  *no MAC* instead of a blank, so a MAC without an IP is no longer a stray line.
+- **Pairings that are assumed say so.** A single MAC without a label now appears on the
+  primary IP's row (as in the asset form) instead of in a separate MAC row, with a note saying
+  why; unlabelled MACs paired with unlabelled IPs in order get a note too. Giving an IP and a
+  MAC the same label pairs them for certain.
+- Every IP and MAC has a copy button that names what it copies; the buttons show on hover and
+  keyboard focus, and stay visible on touch screens.
+- On a phone each interface is a small card with its IP and MAC labelled.
+- README: the *Connection types* heading is back (the 2.62 docs rewrite had renamed it, which
+  the app's own wording does not use).
+
 ## 2.62.000 (2026-12-16)
 
 A pink theme. Dark stays the default; nothing in the JSON or CSV format changes (the theme is

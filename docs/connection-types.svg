@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 176" width="1000" height="176" role="img" aria-labelledby="t d">
-  <title id="t">Cable types on the map</title>
+  <title id="t">Connection types on the map</title>
   <desc id="d">copper: the plain grey cable. fiber: orange tint. dac: purple tint. wireless: blue, dotted. stack: amber, thicker. vpn: magenta, dash-dot. wan: green. serial: grey, dotted.</desc>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" class="wire-f"/></marker>
@@ -47,8 +47,8 @@
   }
   </style>
   <rect class="bg" x=".5" y=".5" width="999" height="175" rx="14"/>
-  <text x="28" y="36" class="t1" font-size="15" font-weight="600">Cable types on the map</text>
-  <text x="212" y="36" class="t3" font-size="13">(drawn 1.5× the map size; set in brackets in the Interfaces cell, or by clicking a cable)</text>
+  <text x="28" y="36" class="t1" font-size="15" font-weight="600">Connection types on the map</text>
+  <text x="256" y="36" class="t3" font-size="13">(drawn 1.5× the map size; set in brackets in the Interfaces cell, or by clicking a cable)</text>
   <path class="k-copper" d="M28 84h76" stroke-width="2.4000000000000004" fill="none"/>
   <text x="120" y="82" class="t1 mono" font-size="13.5">copper</text>
   <text x="120" y="100" class="t3" font-size="12.5">Copper</text>
