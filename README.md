@@ -4,15 +4,21 @@
 
 A single-file web app for tracking IT assets. Open `index.html` in a browser:
 there is nothing to install, and no server or account. The inventory is a JSON
-file in a shared folder, and every save adds signed, field-level entries to a
-change log beside it.
+file in the `data/` folder next to `index.html`, in a shared folder, and every
+save adds signed, field-level entries to a change log beside it.
 
 ## Getting started
 
-1. Open `index.html`: double-click it, or host the folder (e.g. on GitHub Pages).
+1. Open `index.html`: double-click it, or host the folder (for example, on GitHub Pages).
 2. Choose how to start:
-   - **Connect data folder**: the synced folder (OneDrive or SharePoint works
-     well) that holds `it-assets.json`. The browser remembers it.
+   - **Connect data folder**: pick the synced folder (OneDrive or SharePoint
+     works well) that holds `index.html`, or its `data/` folder. The app reads
+     and saves the files in `data/`, and the browser remembers that folder: on
+     the next visit one click allows access again. *Forget* in
+     **Settings → Data & files** clears it.
+   - **Open data/it-assets.json from this site**: shown when the app is hosted
+     (for example on GitHub Pages) with `data/` next to `index.html`. Read-only
+     there: saving downloads the updated files.
    - **Open it-assets.json…**: work on a file without connecting a folder.
    - **Explore with demo data**: a small fictional office of 16 devices.
      Nothing is saved unless you choose to.
@@ -26,7 +32,7 @@ app handles the files.
 
 ## Saving and teamwork
 
-![Chrome or Edge, Firefox or Safari and the desktop app all read and save one shared folder holding it-assets.json, it-assets-log.json and backups. On save, if the file changed since you opened it, the other changes are merged with yours and you pick the value where you both changed one field; then the file is written and the log signed.](docs/how-it-works.svg)
+![Chrome or Edge, Firefox or Safari and the desktop app all read and save one shared folder holding data/it-assets.json, data/it-assets-log.json and data/backups. On save, if the file changed since you opened it, the other changes are merged with yours and you pick the value where you both changed one field; then the file is written and the log signed.](docs/how-it-works.svg)
 
 - Edits stay in the page until you save (**Ctrl/⌘ S**, or **Ctrl/⌘ Shift S**
   to add a note). **Ctrl/⌘ Z** and **Ctrl/⌘ Shift Z** undo and redo any change.
@@ -38,14 +44,22 @@ app handles the files.
   file with bad entries still opens: entries that are not asset records are
   skipped, an asset with no hostname is named after its serial or IP (or
   `UNNAMED-1`…), a repeated id gets a suffix, and every repair is listed.
-- The first save each day copies the files into `backups/`, kept for 30 days.
+- The first save each day copies the files into `data/backups/`, kept for 30
+  days.
+- **Every JSON file lives in `data/`.** A folder from before (the files at its
+  top, next to `index.html`) is moved in when you connect it: the app copies
+  the files and `backups/` into `data/`, reads every copy back to check it,
+  and only then removes the originals. If anything fails, nothing is removed
+  and the files are used where they are. Older versions of the app also look
+  in `data/` first, so teammates who have not updated yet choose the folder
+  once more and carry on.
 
 | File | Contents |
 |---|---|
 | `index.html` | The whole application |
-| `it-assets.json` | The inventory (`schemaVersion: 2`; version 1 files open unchanged) |
-| `it-assets-log.json` | The change log, newest last, capped at 5,000 entries |
-| `backups/` | Daily snapshots, local only (git-ignored) |
+| `data/it-assets.json` | The inventory (`schemaVersion: 2`; version 1 files open unchanged) |
+| `data/it-assets-log.json` | The change log, newest last, capped at 5,000 entries |
+| `data/backups/` | Daily snapshots, local only (git-ignored) |
 
 ## Features
 
@@ -60,10 +74,10 @@ app handles the files.
   past end of life and expired warranties, rack overlaps and power, ports
   nearly full or over, firmware drift, and interface records that disagree.
 - **Asset value** is straight-line book value. The calculator button beside
-  *Book value today* shows the formula, a worked example for any asset, and
+  *Book value today* shows the formula, a step-by-step example for any asset, and
   how the total adds up.
 
-![Book value = purchase cost × days left ÷ days of life. HV-HQ-01 cost $14,800 on 3 Aug 2025 and is due for replacement on 3 Aug 2030, 1,826 days later. On 16 Dec 2026, 1,326 days are left: $14,800.00 × 1,326 ÷ 1,826 = $10,747.43.](docs/book-value.svg)
+![Book value = purchase cost × days left ÷ days of life. HV-HQ-01 cost $14,800 on Aug 3, 2025 and is due for replacement on Aug 3, 2030, 1,826 days later. On Dec 16, 2026, 1,326 days are left: $14,800.00 × 1,326 ÷ 1,826 = $10,747.43.](docs/book-value.svg)
 
 **Inventory**
 
@@ -117,7 +131,7 @@ app handles the files.
 
 **Audits, labels and reports**
 
-- **Audit**: a stocktake by site or room. Scan labels with a barcode scanner or
+- **Audit**: an inventory count by site or room. Scan labels with a barcode scanner or
   the camera (or type serials, hostnames or MACs) to see what is missing,
   misplaced or not in the inventory. Finishing stamps *Last audited*, can move
   misplaced assets and note missing ones, all as one undoable change, with a
@@ -151,11 +165,13 @@ Press ⓘ beside the inventory's search box for the full list.
 | `status:offline`, `type:switch`, `site:HQ`, `network:OT`, `role:cn`, `model:ex4100` | A match in one field |
 | `warranty:<30`, `warranty:expired`, `eol:soon` | Dates, in days from today (`soon`: within 90 days) |
 | `audited:stale`, `seen:stale` | Not audited in the last year (or never); last seen on the network over 30 days ago |
-| `has:serial`, `no:site`, `has:service` | A field filled in or empty |
+| `has:serial`, `no:site`, `has:service` | A field filled in or empty (`no:site`: no Site of its own) |
+| `site:none` | No site at all: none set and none inferred from the uplinks |
+| `mac:00-50-56-a1-b2-c3`, `mac:a1b2` | A MAC address, written any way (colons, dashes, dots or none) |
 | `is:outdated`, `is:changed`, `is:external`, `is:multihomed` | Firmware behind, unsaved changes, owned by someone else, more than one IP |
 | `down:SW-CORE-01`, `behind:SW-CORE-01` | What goes offline if it fails; also what loses a redundant uplink |
 | `power:>300`, `ports:full`, `ports:>90` | Power draw in watts; port use |
-| `costcentre:IT-100`, `ponumber:>1000` | Custom fields |
+| `costcenter:IT-100`, `ponumber:>1000` | Custom fields, by label (the demo's Cost center also answers to its key, `costcentre:`) |
 | `-retired` | Leave out what matches |
 
 ## Network map
@@ -168,7 +184,7 @@ Press ⓘ beside the inventory's search box for the full list.
   cable to another site is tagged at both ends (`↑ HQ`, `↓ ANNEX`) and drawn
   when you click the device or the site's name.
 - **Planned for the screen.** The map takes the arrangement that keeps the most
-  names readable, and plans again for full screen, a resized window or a turned
+  names readable, and plans again for full screen, a resized window or a rotated
   phone. Maps of thousands of devices stay smooth.
 - **Interactive.** Pan, zoom and pinch; drag a device to pin it (pins are saved
   in the file); click a device to trace its paths up and down; click a cable to
@@ -178,7 +194,7 @@ Press ⓘ beside the inventory's search box for the full list.
   drawing together, are always drawn. A device's other uplinks and port links
   appear when you click it (a *+N* badge shows how many); *Display* can show
   them all the time.
-- **Accessible.** Status shows by shape as well as colour (online ●, warning ▲,
+- **Accessible.** Status shows by shape as well as color (online ●, warning ▲,
   maintenance ◆, offline ■). Tab to the map, then the arrow keys walk the tree,
   Home goes to the top, Enter opens the details, + − 0 zoom and fit, and a
   screen reader reads each device out.
@@ -201,7 +217,7 @@ disposal columns (2.43) go into the notes as `Header: value`. A JSON file with
 those fields is read the same way.
 
 Column names are matched loosely (`IP`, `Serial` and `Make` work), and anything
-unrecognised can be matched by hand, added to the notes, or left out.
+unrecognized can be matched by hand, added to the notes, or left out.
 
 | Column | Example | Notes |
 | --- | --- | --- |
@@ -211,7 +227,7 @@ unrecognised can be matched by hand, added to the notes, or left out.
 | Status | `Online` | Online, Warning, Maintenance or Offline |
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired or Disposed; empty means Deployed |
 | IP Address | `10.0.0.2/24`, `DHCP` | IPv4 (with an optional prefix), IPv6 or `DHCP`; [several](#several-ip-and-mac-addresses) are allowed. Anything else imports as written, with a warning |
-| MAC Address | `00:1A:2B:3C:4D:02` | `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02` and `001A2B3C4D02` are stored as `00:1A:2B:3C:4D:02`; [several](#several-ip-and-mac-addresses) are allowed. Anything else imports as typed and is flagged |
+| MAC Address | `00:1A:2B:3C:4D:02` | `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02`, `001A2B3C4D02`, `0:1a:2b:3c:4d:2` and `00 1A 2B 3C 4D 02` are stored as `00:1A:2B:3C:4D:02`; [several](#several-ip-and-mac-addresses) are allowed. `Dynamic` or `Auto` (a MAC the hypervisor gives a VM) is kept as written. Anything else imports as typed and is flagged |
 | VLAN / Subnet | `VLAN 40 / 10.0.40.0/23` | The CIDR feeds the Subnets page |
 | Primary Uplink | `SW-HQ-CORE-01` | Hostname of the device it connects to (for a VM, its host) |
 | Additional Uplinks | `SW-HQ-CORE-02, SW-HQ-F1-01` | Redundant links, separated by commas |
@@ -235,17 +251,17 @@ unrecognised can be matched by hand, added to the notes, or left out.
 | Interfaces | `ge-0/0/1>FW-HQ-01:port2 [copper]` | `port>peer-host:peer-port`, several separated by `;`, with an optional [connection type](#connection-types) in brackets |
 | Ports | `52` | How many ports the device has |
 | Power (W) | `740`; `2700` on a UPS | Watts the device draws; on a UPS / PDU, the capacity it supplies |
-| Site | `HQ` | A short name or code, kept in capitals; empty means worked out (see [Networks and sites](#networks-and-sites)) |
+| Site | `HQ` | A short name or code, stored in uppercase; empty means inferred (see [Networks and sites](#networks-and-sites)) |
 | *Custom fields* | | One column per field, named by its label |
 
 Assets also keep their service history, map pins and any custom fields (stored
 as `x_…` keys) in the JSON file, and unknown fields are kept as they are.
-Software licences are not tracked (removed in 2.61): a `licenses` list in an
+Software licenses are not tracked (removed in 2.61): a `licenses` list in an
 older file stays in the file, unread.
 
 ### Connection types
 
-![Connection types on the map: copper is the plain grey cable; fiber an orange tint; dac a purple tint; wireless blue and dotted; stack amber and thicker; vpn magenta, dash-dot; wan green; serial grey and dotted.](docs/connection-types.svg)
+![Connection types on the map: copper is the plain gray cable; fiber an orange tint; dac a purple tint; wireless blue and dotted; stack amber and thicker; vpn magenta, dash-dot; wan green; serial gray and dotted.](docs/connection-types.svg)
 
 Put the type in brackets after an **Interfaces** entry; files without types
 read as before. Anything else in brackets stays part of the port name.
@@ -318,10 +334,10 @@ PLC-L1-01,SW-OT-CORE-01,
   device count. Nothing is grouped until a device has a Network. Cables between
   two networks are drawn as one bundle with a count (*28 links*); click it to
   list them. Search with `network:OT`.
-- **Site** (a short name or code, kept in capitals, so `hq` and `HQ` are one
+- **Site** (a short name or code, stored in uppercase, so `hq` and `HQ` are one
   site): the by-site map, the Site column and filter, `site:HQ`, audits and
   reports all go by it. **Sites…** (command palette, or *Display → Name the
-  sites…* on the by-site map) lists every site as it is worked out now and
+  sites…* on the by-site map) lists every site as it is currently inferred and
   writes the names into the Site field in one undo step: rename a guess, give
   two the same name to merge them, or clear one to guess again. `has:site` and
   `no:site` find assets with and without a Site of their own.
@@ -329,7 +345,7 @@ PLC-L1-01,SW-OT-CORE-01,
 ### Several IP and MAC addresses
 
 A device keeps all its IPs in its one **IP Address** cell and all its MACs in
-its one **MAC Address** cell, each with a label in brackets. **An IP and a MAC
+its one **MAC Address** cell, each with a label in parentheses. **An IP and a MAC
 with the same label belong to the same interface.**
 
 ```csv
@@ -350,6 +366,10 @@ SW-HQ-01,10.0.0.2,00:1A:2B:3C:4D:02
 - A single IP and a single MAC need no labels: the MAC belongs to the IP.
 - Labels are free text (`Management`, `iDRAC`, `vMotion`…), matched ignoring
   case. A MAC whose label matches no IP is kept as an interface with no IP.
+- MACs pasted from a hypervisor or a tool are read too: a label written before
+  the MAC (`vNIC1: 00:50:56:…`, `Network adapter 1 = …`), a comma inside the
+  parentheses (`(Network adapter 1, VM Network)`), several MACs separated by
+  ` / ` or ` | `. Saving the form or importing writes them in the form above.
 - The first IP is the primary one, shown on map cards and in the inventory.
   Subnets and duplicate checks use every address.
 - The details panel shows them as a table, one row per interface: its label,

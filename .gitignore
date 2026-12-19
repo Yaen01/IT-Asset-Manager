@@ -1,5 +1,6 @@
 # Only the app and its docs/data belong in the repository.
-# App-created daily snapshots
+# App-created daily snapshots (data/backups/; backups/ is where older versions kept them)
+data/backups/
 backups/
 # Test suites and tooling stay local; never commit or push them
 tests/

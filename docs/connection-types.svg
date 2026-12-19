@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 176" width="1000" height="176" role="img" aria-labelledby="t d">
   <title id="t">Connection types on the map</title>
-  <desc id="d">copper: the plain grey cable. fiber: orange tint. dac: purple tint. wireless: blue, dotted. stack: amber, thicker. vpn: magenta, dash-dot. wan: green. serial: grey, dotted.</desc>
+  <desc id="d">copper: the plain gray cable. fiber: orange tint. dac: purple tint. wireless: blue, dotted. stack: amber, thicker. vpn: magenta, dash-dot. wan: green. serial: gray, dotted.</desc>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" class="wire-f"/></marker>
   </defs>
@@ -54,7 +54,7 @@
   <text x="120" y="100" class="t3" font-size="12.5">Copper</text>
   <path class="k-fiber" d="M268 84h76" stroke-width="2.7" fill="none"/>
   <text x="360" y="82" class="t1 mono" font-size="13.5">fiber</text>
-  <text x="360" y="100" class="t3" font-size="12.5">Fibre</text>
+  <text x="360" y="100" class="t3" font-size="12.5">Fiber</text>
   <path class="k-dac" d="M508 84h76" stroke-width="2.7" fill="none"/>
   <text x="600" y="82" class="t1 mono" font-size="13.5">dac</text>
   <text x="600" y="100" class="t3" font-size="12.5">DAC / twinax</text>

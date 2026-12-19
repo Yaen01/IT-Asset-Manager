@@ -3,6 +3,71 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.64.000 (2026-12-19)
+
+VM group connector, VM MAC addresses, a `data/` folder for every JSON file, American English
+throughout, and the fixes from a full QA and UX review. **The JSON keys and the 31-column CSV
+format do not change.**
+
+- **The line from a hypervisor to its VM group now always touches both.** On larger maps the
+  host card is drawn bigger and shrinks back as you zoom in, but the line still started from the
+  bigger card; a fixed 17-unit offset also assumed the "N VMs" badge was always shown. The line
+  now starts at the card (or its badge) as drawn and ends on the frame, at every zoom level, in
+  both layouts, and for a host dragged beside, above or below its frame.
+- **VM MAC addresses are no longer reported as not valid.** The MAC field was read with the IP
+  field's parser, so a label with a comma (`00:50:56:aa:bb:cc (Network adapter 1, VM Network)`)
+  broke into pieces that were each "not a MAC", and VMs sharing that label were reported as
+  duplicates. The field now accepts:
+  - colon, dash, Cisco dotted, bare 12-digit and space-separated forms;
+  - one-digit octets as macOS `arp` prints them;
+  - labels before the MAC (`vNIC1: …`, `virtio=…`);
+  - several MACs separated by ` / ` or ` | `;
+  - characters picked up when copying from vCenter;
+  - `auto`, `dynamic` or `generated` for MACs the hypervisor assigns. All-zero and all-FF
+    MACs count as placeholders too.
+
+  Truncated MACs, serial numbers and other look-alikes are still rejected. The asset form
+  saves every accepted form, tidies a MAC when you leave its box, and shows a problem under the
+  row it belongs to. Data health names only the bad entry, and the details panel marks it.
+  Duplicates match whichever way a MAC is written, and a plain search word no longer matches
+  letters inside a MAC (`mac:` still finds any form).
+- **Every JSON file lives in `data/`.** `it-assets.json`, `it-assets-log.json` and `backups/`
+  moved into `data/` in the repository.
+  - Choosing the app's folder uses its `data/` folder. A folder in the old layout, including
+    one an older version remembered, is moved into `data/`: each file is copied, checked and
+    only then removed, and everything is undone if a step fails.
+  - Only the real `it-assets.json` triggers a move. Backup, exported and dated copies are never
+    moved, and a `backups` folder is refused.
+  - This browser remembers the `data/` folder itself. Settings → Data & files shows
+    *Data folder* with Change folder, Reload from disk and Forget folder….
+  - When the app is hosted on a website, *Open the inventory on this website* reads
+    `data/it-assets.json` from the site. The top bar says *From this website (read-only)*, saving
+    downloads copies, and a damaged change log no longer stops the inventory from opening.
+- **American English everywhere** (recognize, color, center, license, fiber, gray, canceled…),
+  with `lang="en-US"`.
+  - Dates, times, numbers and money always use US formats ("Dec 18, 2026", "3:04 PM"),
+    including report subtitles and Data health messages.
+  - The British forms still work where you type them: `[fibre]` in a CSV, and "stocktake" or
+    "cost centre" in the command palette.
+  - Custom fields can be searched by their label as well as their key (`costcenter:` and
+    `costcentre:` both work).
+- **Start screen and connect box:** plainer wording, keyboard focus starts on the first option
+  and stays in the box, Esc closes the connect box, and the box follows the light, dark and pink
+  themes. A remembered folder also offers *Choose a different folder*.
+- **Dashboard:** *Coming up* lists overdue items in their own *Overdue* section. An empty
+  warranty chart says so. *No site* opens the assets with no site, using the new search term
+  `site:none` (`no:site` still means "no Site of its own").
+- **Toasts** pause while you point at or focus them, and warnings and toasts with an action stay
+  until dismissed. They also show above an open dialog.
+- **Smaller fixes:**
+  - a *Skip to main content* link;
+  - Settings → Data & files wraps cleanly at phone width;
+  - aligned values in the details panel;
+  - the connection editor's header on phones;
+  - the Classification options in Settings → Team settings are no longer cut off on phones;
+  - a 20,000-character MAC field no longer freezes the dashboard;
+  - print headers no longer end in "by" when no name is set.
+
 ## 2.63.000 (2026-12-16)
 
 Which MAC belongs to which IP, in an asset's details. Nothing in the JSON or CSV format changes.
