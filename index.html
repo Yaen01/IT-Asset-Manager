@@ -1131,6 +1131,22 @@
     .preview-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     .preview-table th, .preview-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     .preview-table th { color: var(--text-3); font-weight: 600; }
+    /* Settings → CSV format: the README's column table */
+    .doc-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 1.45; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+    .doc-table th, .doc-table td { text-align: left; vertical-align: top; padding: 7px 10px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .doc-table th { position: sticky; top: -16px; background: var(--surface-2); color: var(--text-2); font-weight: 650; z-index: 1; }
+    .doc-table tbody tr:nth-child(even) td { background: var(--surface-2); }
+    .doc-table td:first-child { font-weight: 600; white-space: nowrap; }
+    .doc-table td:nth-child(2) { min-width: 150px; }
+    .doc-table code { font: 0.9em var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--accent-soft); color: var(--text); overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+      .doc-table thead { display: none; }
+      .doc-table, .doc-table tbody, .doc-table tr, .doc-table td { display: block; }
+      .doc-table { border: 0; }
+      .doc-table tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
+      .doc-table td, .doc-table tbody tr:nth-child(even) td { border: 0; padding: 2px 0; background: none; }
+      .doc-table td:first-child { white-space: normal; }
+    }
     .radio-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
     .radio-card { border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
     .radio-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
@@ -1395,7 +1411,7 @@
   <div class="tooltip" id="tooltip" role="tooltip"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <input type="file" id="file-open" accept=".json,application/json" multiple hidden />
-  <input type="file" id="file-import" accept=".csv,.json,.tsv,.txt,text/csv,application/json" hidden />
+  <input type="file" id="file-import" accept=".csv,.json,.tsv,.txt,.xlsx,.xls,text/csv,application/json" hidden />
   <script>
 /* ==== file-access.js ==== */
 /* =====================================================================
@@ -1816,7 +1832,8 @@
   /* ---------------- Daily backups ---------------- */
   /* The first time the folder is used each day, every data file is copied to
      data/backups/name-YYYY-MM-DD.json. A copy already there is left alone, so it
-     holds the file as it stood before that day's changes. Nothing is deleted. */
+     holds the file as it stood before that day's changes. The app's own copies
+     older than 30 days are removed (the last 30 days stay); nothing else is. */
   let backedUp = "";      // the day every copy was confirmed
   let backingUp = null;
   let warning = null;
@@ -2013,7 +2030,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.64.000';
+  const VERSION = '2.65.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -2091,7 +2108,7 @@
     { key: 'status',            label: 'Status',                group: 'identity',  legacy: true, csv: 'Status', aliases: ['status', 'state'] },
     { key: 'ip',                label: 'IP address',            group: 'network',   legacy: true, csv: 'IP Address', aliases: ['ip address', 'ip', 'ipv4'], mono: true },
     { key: 'mac',               label: 'MAC address',           group: 'network',   legacy: true, csv: 'MAC Address', aliases: ['mac address', 'mac'], mono: true },
-    { key: 'vlan',              label: 'VLAN / subnet',         group: 'network',   legacy: true, csv: 'VLAN / Subnet', aliases: ['vlan / subnet', 'vlan', 'subnet'] },
+    { key: 'vlan',              label: 'VLAN / subnet',         group: 'network',   legacy: true, csv: 'VLAN / Subnet', aliases: ['vlan / subnet', 'vlan', 'subnet', 'vlan id', 'vlan name', 'subnet mask', 'netmask', 'mask', 'cidr'], multi: true },
     { key: 'parentId',          label: 'Primary uplink',        group: 'network',   legacy: true, csv: 'Primary Uplink', aliases: ['primary uplink', 'parent uplink', 'uplink', 'parent'] },
     { key: 'additionalUplinks', label: 'Additional uplinks',    group: 'network',   legacy: true, csv: 'Additional Uplinks', aliases: ['additional uplinks', 'secondary uplinks', 'mesh uplinks'] },
     { key: 'location',          label: 'Location / rack',       group: 'location',  legacy: true, csv: 'Physical Rack', aliases: ['physical rack', 'location', 'rack', 'room'] },
@@ -2347,6 +2364,7 @@
     // One damaged entry must not lock you out of the rest: repair what can be repaired, say so, and
     // refuse only a list with nothing usable in it. A repaired file is written back on the next save.
     const seen = new Set(), warnings = [], hosts = new Map(), kept = [];
+    const given = new Set(parsed.assets.filter((a) => a && typeof a === 'object' && str(a.id)).map((a) => lower(str(a.id))));
     parsed.assets.forEach((a, i) => {
       const where = 'Asset #' + (i + 1);
       if (!a || typeof a !== 'object' || Array.isArray(a)) { warnings.push(where + ' in the file is not an asset record and was left out.'); return; }
@@ -2358,7 +2376,15 @@
         a.hostname = name;
       }
       if (typeof a.hostname !== 'string') a.hostname = str(a.hostname);
-      if (!str(a.id)) a.id = 'ast-' + Date.now().toString(36) + '-' + i;
+      if (!str(a.id)) {
+        // An asset with no id (a file written by a script or by hand) gets one from its hostname: the same on every
+        // load and on every teammate's computer. An id made up afresh each time made two people saving such a file
+        // each add their own copy of every asset when the saves were merged.
+        const base = 'ast-' + (lower(a.hostname.trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'asset-' + (i + 1));
+        let id = base, n = 2;
+        while (given.has(id) || seen.has(id)) id = base + '-' + n++;
+        a.id = id;
+      }
       a.id = str(a.id);
       if (seen.has(a.id.toLowerCase())) {
         const old = a.id; let n = 2;
@@ -4172,6 +4198,42 @@
     'rackUnit', 'rackHeight', 'vendor', 'purchaseDate', 'purchaseCost', 'warrantyExpires', 'eolDate', 'lastAudited', 'lastSeen', 'network', 'notes', 'interfaces'];
   const CSV_ADDED_KEYS = ['portCount', 'powerW', 'site']; // (Site: 2.59, on request)
   const CSV_EXPORT_KEYS = CSV_LEGACY_KEYS.concat(CSV_ADDED_KEYS);
+  // The README's CSV table (Column, Example, Notes), cell for cell in its Markdown, for Settings → CSV format. A core test
+  // keeps the two the same: change the README table and this together.
+  const CSV_FORMAT_ROWS = [
+    ['Hostname', '`SW-HQ-CORE-01`', 'Required, unique'],
+    ['Serial Number', '`JN1234567`', 'Empty for VMs and items not yet received'],
+    ['Asset Type', '`Switch`, `Switch [CN]`, `VM`', 'Firewall, Router, Switch, Wireless AP, Server / Hypervisor, Storage / SAN / NAS, Virtual Server (VM), Virtual Desktop (VDI), Workstation, Laptop, Mobile Device, Printer / MFP, VoIP Phone, UPS / PDU or Other; short forms like `SW` and `VM` work. Optionally a [network role](#network-roles) in brackets'],
+    ['Status', '`Online`', 'Online, Warning, Maintenance or Offline'],
+    ['Lifecycle', '`Deployed`', 'Planned, In stock, Deployed, In repair, Retired or Disposed; empty means Deployed'],
+    ['IP Address', '`10.0.0.2/24`, `DHCP`', 'IPv4 (with an optional prefix), IPv6 or `DHCP`; [several](#several-ip-and-mac-addresses) are allowed. Anything else imports as written, with a warning'],
+    ['MAC Address', '`00:1A:2B:3C:4D:02`', '`00-1a-2b-3c-4d-02`, `001A.2B3C.4D02`, `001A2B3C4D02`, `0:1a:2b:3c:4d:2` and `00 1A 2B 3C 4D 02` are stored as `00:1A:2B:3C:4D:02`; [several](#several-ip-and-mac-addresses) are allowed. `Dynamic` or `Auto` (a MAC the hypervisor gives a VM) is kept as written. Anything else imports as typed and is flagged'],
+    ['VLAN / Subnet', '`VLAN 40 / 10.0.40.0/23`', 'The CIDR feeds the Subnets page. A mask works too (`VLAN 40 / 10.0.40.0 255.255.254.0`), and separate VLAN and Subnet columns are joined into this form'],
+    ['Primary Uplink', '`SW-HQ-CORE-01`', 'Hostname of the device it connects to (for a VM, its host)'],
+    ['Additional Uplinks', '`SW-HQ-CORE-02, SW-HQ-F1-01`', 'Redundant links, separated by commas'],
+    ['Physical Rack', '`HQ Server Room Rack A`, `Hosted on SRV-HQ-01`', 'The location; for a VM, `Hosted on <host>`'],
+    ['Owner', '`IT Department`', 'The team or department responsible'],
+    ['Manufacturer', '`Juniper`', ''],
+    ['Model', '`EX4100-48P`', ''],
+    ['OS / Firmware Version', '`Junos 23.4R2`', 'Compared across assets of the same type and OS family to spot firmware drift'],
+    ['Hardware / Virtual Resources Specs', '`2x Xeon Gold 6430 / 512 GB RAM`', 'Free text'],
+    ['Rack U', '`40`', 'Lowest unit the device occupies (1 = bottom)'],
+    ['Rack Height', '`2`', 'Height in units; empty means 2 for servers, storage and UPS / PDU, otherwise 1'],
+    ['Vendor', '`CDW`', 'Who you bought it from'],
+    ['Purchase Date', '`2025-01-15`', 'YYYY-MM-DD'],
+    ['Purchase Cost', '`2150.50`', 'A number; no currency sign needed'],
+    ['Warranty Expires', '`2030-01-15`', 'YYYY-MM-DD'],
+    ['End of Life', '`2033-01-15`', 'YYYY-MM-DD'],
+    ['Last Audited', '`2026-11-03`', 'YYYY-MM-DD; set when an audit finds the device'],
+    ['Last Seen', '`2026-12-13`', 'YYYY-MM-DD; set by a network scan import'],
+    ['Network', '`OT`', 'One name; empty means the network of its uplink (see [Networks and sites](#networks-and-sites))'],
+    ['Notes', '`RMA 55102`', 'Free text'],
+    ['Interfaces', '`ge-0/0/1>FW-HQ-01:port2 [copper]`', '`port>peer-host:peer-port`, several separated by `;`, with an optional [connection type](#connection-types) in brackets'],
+    ['Ports', '`52`', 'How many ports the device has'],
+    ['Power (W)', '`740`; `2700` on a UPS', 'Watts the device draws; on a UPS / PDU, the capacity it supplies'],
+    ['Site', '`HQ`', 'A short name or code, stored in uppercase; empty means inferred (see [Networks and sites](#networks-and-sites))'],
+    ['*Custom fields*', '', 'One column per field, named by its label']
+  ];
   // The name of a field's CSV column, exactly as the template and the README write it (a custom field's column is its label)
   const csvColumnName = (key) => (FIELD_BY_KEY[key] ? FIELD_BY_KEY[key].csv || FIELD_BY_KEY[key].label : key);
   // Importable fields in the template's column order: the columns of the README, then the inventory's custom fields
@@ -4327,27 +4389,58 @@
       'data wipe', 'data sanitisation', 'data sanitization', 'wipe', 'data destruction',
       'disposal reference', 'disposal certificate', 'destruction certificate', 'disposal proceeds', 'proceeds'];
     header.forEach((h, i) => { if (RETIRED_COLUMNS.includes(h)) { out[i] = 'notes+'; used.add(i); } });
+    // (VLAN / Subnet takes every column named like it: "VLAN" and "Subnet" side by side are joined on import)
     for (const f of FIELDS) {
       if (!f.aliases) continue;
-      const i = header.findIndex((h, j) => !used.has(j) && (h === lower(f.csv) || f.aliases.includes(h)));
-      if (i !== -1) { out[i] = f.key; used.add(i); }
+      header.forEach((h, j) => {
+        if (used.has(j) || (out.includes(f.key) && !f.multi) || !(h === lower(f.csv) || f.aliases.includes(h))) return;
+        out[j] = f.key; used.add(j);
+      });
     }
     for (const d of CUSTOM) {
       const i = header.findIndex((h, j) => !used.has(j) && (h === lower(d.label) || h === customSearchName(d)));
       if (i !== -1) { out[i] = d.key; used.add(i); }
     }
     for (const f of FIELDS) {
-      if (!f.aliases || out.includes(f.key)) continue;
-      const i = header.findIndex((h, j) => !used.has(j) && f.aliases.some((al) => al.length > 3 && h.indexOf(al) !== -1));
-      if (i !== -1) { out[i] = f.key; used.add(i); fuzzy.push(i); }
+      if (!f.aliases || (out.includes(f.key) && !f.multi)) continue;
+      header.forEach((h, j) => {
+        if (used.has(j) || (out.includes(f.key) && !f.multi) || !f.aliases.some((al) => al.length > 3 && h.indexOf(al) !== -1)) return;
+        out[j] = f.key; used.add(j); fuzzy.push(j);
+      });
     }
     return { mapping: out, fuzzy: fuzzy.sort((a, b) => a - b) };
   }
   const detectCsvColumns = (headerRow) => guessCsvColumns(headerRow).mapping;
+  // A column layout remembered before VLAN / Subnet could take several columns (2.64 and older) left "Subnet" (or
+  // "Subnet Mask", "CIDR") beside "VLAN" ignored or in the notes, and every later import of that sheet kept it so:
+  // give such a column back to VLAN / Subnet when its header names it exactly. Other columns keep the saved choice.
+  function refreshCsvMapping(headerRow, mapping) {
+    const g = guessCsvColumns(headerRow);
+    return headerRow.map((h, i) => {
+      const k = (mapping && mapping[i]) || '';
+      return (!k || k === 'notes+') && g.mapping[i] === 'vlan' && !g.fuzzy.includes(i) ? 'vlan' : k;
+    });
+  }
   // Fields a CSV column can be mapped to by hand
   // exactly the template's columns (the README's CSV table): nothing more, nothing less
   const BUILTIN_IMPORTABLE = CSV_EXPORT_KEYS.slice();
   const IMPORTABLE_FIELDS = BUILTIN_IMPORTABLE.slice(); // + custom fields (setCustomFields)
+
+  // What a file given to the import is, from its first bytes and its name: 'workbook' (Excel, Numbers or OpenDocument,
+  // saved as it is rather than as CSV), 'binary' (an image, a PDF, an archive) or '' (text, read as CSV or JSON).
+  // Read as text, a workbook's zipped bytes came up as "columns" to match, with no word of saving it as CSV.
+  const WORKBOOK_EXT = ['xlsx', 'xlsm', 'xlsb', 'xltx', 'xls', 'ods', 'numbers'];
+  function importFileKind(bytes, name) {
+    const b = bytes || [], ext = lower((/\.([a-z0-9]+)$/i.exec(str(name)) || [])[1] || '');
+    const zip = b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+    const ole = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0; // Excel 97-2003 (.xls)
+    if (WORKBOOK_EXT.includes(ext) || ole) return 'workbook';
+    if (zip) return 'binary';
+    if ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return ''; // UTF-16 text ("Unicode Text")
+    const n = Math.min(b.length, 4096); let ctl = 0;
+    for (let i = 0; i < n; i++) { const c = b[i]; if (c === 0) return 'binary'; if ((c < 9 || (c > 13 && c < 32)) && !(c === 0x1a && i === b.length - 1)) ctl++; } // (a DOS end-of-file mark is fine)
+    return ctl > Math.max(2, n / 100) ? 'binary' : '';
+  }
 
   // opts.mapping: one entry per column, as detectCsvColumns returns, plus 'notes+' (append "Header: value" to notes)
   function importCsv(text, opts) {
@@ -4358,9 +4451,10 @@
     const mapping = guess.mapping;
     report.mapping = mapping;
     report.guessed = guess.fuzzy; // columns matched loosely ("Cost Center" contains "cost"): worth a confirmation
-    const col = {}, used = new Set(), noteCols = [];
+    const col = {}, used = new Set(), noteCols = [], vlanCols = [];
     mapping.forEach((k, i) => {
       if (k === 'notes+') { noteCols.push(i); used.add(i); }
+      else if (k === 'vlan') { vlanCols.push(i); used.add(i); if (col.vlan === undefined) col.vlan = i; }
       else if (k && FIELD_BY_KEY[k] && col[k] === undefined) { col[k] = i; used.add(i); }
     });
     if (col.hostname === undefined) return { assets: [], present: [], report, error: 'The CSV needs a "Hostname" column.', needsMapping: true };
@@ -4400,6 +4494,7 @@
         else if (FIELD_BY_KEY[k] && FIELD_BY_KEY[k].type === 'date') a[k] = normalizeDateInput(v);
         else if (k === 'mac') { const m = normalizeMacField(v); a.mac = m === null ? v : m; }
         else if (k === 'site') a.site = normalizeSite(v);
+        else if (k === 'vlan') a.vlan = vlanCols.length > 1 ? joinVlanParts(vlanCols.map((i) => unescapeCsvCell(str(cells[i]).trim()))) : v;
         else if (isCustomKey(k)) { if (v) a[k] = FIELD_BY_KEY[k] && FIELD_BY_KEY[k].def ? cleanCustomValue(FIELD_BY_KEY[k].def, v) : v; }
         else a[k] = v;
       }
@@ -4430,6 +4525,12 @@
       if (col.parentId !== undefined) present.push('additionalUplinks');
     }
     if (noteCols.length && !present.includes('notes')) present.push('notes');
+    // VLAN / Subnet values the Subnets page cannot read a subnet from ("VLAN 40", "10.0.40.0" with no prefix): said in
+    // the preview, so an import that brings no subnets does not look like one that worked
+    if (col.vlan !== undefined) {
+      const unread = assets.filter((a) => a.vlan && !parseCidr(a.vlan));
+      report.vlanNoSubnet = { n: unread.length, examples: Array.from(new Set(unread.map((a) => a.vlan))).slice(0, 3), joined: vlanCols.length > 1 ? vlanCols.map((i) => str(rows[0][i]).trim()) : null };
+    }
     return { assets, present, report };
   }
 
@@ -5085,16 +5186,46 @@
     return ((Number(m[1]) << 24) >>> 0) + (Number(m[2]) << 16) + (Number(m[3]) << 8) + Number(m[4]);
   }
   const intToIp = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
-  // First IPv4 CIDR in a text, normalised to its network address
+  // A dotted subnet mask (255.255.254.0) as its prefix length (23), or null when it is not a mask
+  function maskToPrefix(s) {
+    const n = ipToInt(s);
+    if (n === null) return null;
+    const host = (~n) >>> 0; // the host bits: all ones, after the network's ones
+    if ((host & (host + 1)) !== 0) return null;
+    return 32 - Math.round(Math.log2(host + 1));
+  }
+  // First IPv4 subnet in a text, normalized to its network address. Written as a CIDR (10.0.40.0/23), with spaces
+  // around the slash (10.0.40.0 / 23), or with a mask as spreadsheets often have it (10.0.40.0 255.255.254.0,
+  // 10.0.40.0/255.255.254.0, 10.0.40.0 mask 255.255.254.0). `match` is the text it was read from.
   function parseCidr(text) {
-    const m = /(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})\b/.exec(str(text));
-    if (!m) return null;
-    const ip = ipToInt(m[1]), prefix = Number(m[2]);
-    if (ip === null || prefix > 32 || prefix < 8) return null;
-    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-    const network = (ip & mask) >>> 0, size = 2 ** (32 - prefix);
-    const first = prefix >= 31 ? network : network + 1, last = prefix >= 31 ? network + size - 1 : network + size - 2;
-    return { cidr: intToIp(network) + '/' + prefix, network, prefix, size, broadcast: network + size - 1, first, last, usable: last - first + 1 };
+    const s = str(text), ipRe = /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/g;
+    for (let m; (m = ipRe.exec(s));) {
+      const tail = s.slice(ipRe.lastIndex);
+      const p = /^\s*\/\s*(\d{1,2})(?![\w.])/.exec(tail);
+      const k = p ? null : /^(?:\s*\/\s*|\s+(?:(?:net)?mask\s+)?)(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])/i.exec(tail);
+      const ip = ipToInt(m[0]), prefix = p ? Number(p[1]) : k ? maskToPrefix(k[1]) : null;
+      if (ip === null || prefix === null || prefix > 32 || prefix < 8) continue;
+      const mask = (0xffffffff << (32 - prefix)) >>> 0;
+      const network = (ip & mask) >>> 0, size = 2 ** (32 - prefix);
+      const first = prefix >= 31 ? network : network + 1, last = prefix >= 31 ? network + size - 1 : network + size - 2;
+      return { cidr: intToIp(network) + '/' + prefix, network, prefix, size, broadcast: network + size - 1, first, last, usable: last - first + 1, match: m[0] + (p || k)[0] };
+    }
+    return null;
+  }
+  // Several columns that feed VLAN / Subnet (a "VLAN" and a "Subnet" column, or a separate "Subnet Mask") make one
+  // value in the documented form, "VLAN 40 / 10.0.40.0/23": a bare VLAN number reads as "VLAN 40", names come first
+  // and the subnet last, and a subnet split over two cells (10.0.40.0 + 255.255.254.0) is written as one CIDR
+  function joinVlanParts(parts) {
+    const vals = [];
+    for (const v of parts) { const t = str(v).trim(); if (t && !vals.some((x) => lower(x) === lower(t))) vals.push(t); }
+    if (vals.length < 2) return vals[0] || '';
+    const isAddr = (v) => /^\/?\s*\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/.test(v) || /^\/\s*\d{1,2}$/.test(v);
+    const names = vals.filter((v) => !isAddr(v)).map((v) => (/^\d{1,4}$/.test(v) ? 'VLAN ' + v : v));
+    let addr = vals.filter(isAddr).join(' ');
+    const sub = parseCidr(addr);
+    if (sub) addr = addr.replace(sub.match, sub.cidr);
+    if (sub && names.some((v) => { const x = parseCidr(v); return x && x.cidr === sub.cidr; })) addr = '';
+    return names.concat(addr ? [addr] : []).join(' / ');
   }
   const inSubnet = (n, sub) => n !== null && n >= sub.network && n <= sub.broadcast;
   const ipv4s = (a) => ipList(a.ip).map(ipToInt).filter((n) => n !== null);
@@ -5110,7 +5241,7 @@
     };
     for (const a of assets) {
       const d = declaredSubnet(a);
-      if (d) { const r = ensure(d, str(a.vlan).replace(d.cidr, '').replace(/[\s/|,;:-]+$/, '').replace(/^[\s/|,;:-]+/, '').trim()); r.declared++; }
+      if (d) { const r = ensure(d, str(a.vlan).replace(d.match, '').replace(/[\s/|,;:-]+$/, '').replace(/^[\s/|,;:-]+/, '').trim()); r.declared++; }
     }
     // Most specific subnet first so /25 inside /24 wins
     const ordered = Array.from(subs.values()).sort((x, y) => y.prefix - x.prefix);
@@ -5447,7 +5578,7 @@
     }
     return out.sort((x, y) => x.date.localeCompare(y.date) || x.summary.localeCompare(y.summary));
   }
-  const icsEscape = (v) => str(v).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const icsEscape = (v) => str(v).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ''); // a lone CR is a line break to some readers: no injected properties
   // RFC 5545 3.1: lines of at most 75 octets, continued with CRLF + space; never splits a UTF-8 character
   function icsFold(line) {
     const out = [];
@@ -5854,14 +5985,14 @@
     diffAssets, changedIds, newBatchId, buildLogEntries, parseLog, appendLog, groupLogBatches, describeLogEntry,
     actionLabel, fieldLabel, filterLogEntries, logToCsv,
     merge3, mergeScalar, assetEqual,
-    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, detectCsvColumns, IMPORTABLE_FIELDS, csvColumnName, csvColumnOrder, planImport, mapCategoryLabel, mapStatusLabel,
+    escapeCsvCell, parseCsv, detectDelimiter, exportCsv, importCsv, importFileKind, CSV_FORMAT_ROWS, detectCsvColumns, refreshCsvMapping, IMPORTABLE_FIELDS, csvColumnName, csvColumnOrder, planImport, mapCategoryLabel, mapStatusLabel,
     mapLifecycleLabel, normalizeDateInput, makeDemoInventory,
     AUDIT_STALE_DAYS, auditCode, auditLookup, auditScope, auditSummary, auditState, auditReportCsv, qrMatrix, qrPath,
     usefulLife, addYearsISO, replacementDue, bookValue, bookValueParts, VALUE_KINDS, valueBreakdown, replacementPlan,
     CAL_KINDS, calendarEvents, icsEscape, icsFold, buildIcs,
     SERVICE_TYPES, normalizeServiceRecord, normalizeService, serviceLine, serviceCost, totalCostOfOwnership, diffService, mergeService,
     duplicateGroups, mergePlan, mergeAssets,
-    ipToInt, intToIp, parseCidr, subnetPlan, nextFreeIps, nextIpAfter, usedIpv4s, nextAddresses, nextRackUnit, ipOutsideSubnet,
+    ipToInt, intToIp, parseCidr, maskToPrefix, joinVlanParts, subnetPlan, nextFreeIps, nextIpAfter, usedIpv4s, nextAddresses, nextRackUnit, ipOutsideSubnet,
     parseDiscovery, reconcileDiscovery, discoveredHostname,
     REPORTS, buildReport, reportCsv, csvTemplate, uplinkGraph, outageImpact, singlePointsOfFailure,
     IP_LABELS, ipEntries, formatIpEntries, replacePrimaryIp,
@@ -7173,6 +7304,16 @@
   }
 
   // Manual open: it-assets.json, optionally with it-assets-log.json
+  // A spreadsheet or another file chosen where the inventory (JSON) is expected: say what it is and where it goes,
+  // instead of the JSON parser's words about an unexpected token
+  async function notInventoryFile(f, text, err) {
+    const kind = C.importFileKind(new Uint8Array(await f.slice(0, 4096).arrayBuffer()), f.name);
+    const start = S.loaded ? 'Import it from the Inventory or Settings → Data & files' : 'Start a new inventory (or open ' + C.DATA_FILE + '), then import it';
+    if (kind === 'workbook') return f.name + ' is a spreadsheet workbook, not an inventory file. Save it as CSV (in Excel: File → Save As → CSV UTF-8). ' + start + '.';
+    if (kind === 'binary') return f.name + ' is not an inventory file. Choose ' + C.DATA_FILE + ' (and ' + C.LOG_FILE + ' with it, if you have it).';
+    if (/\.(csv|tsv|txt)$/i.test(f.name) || /^[^{[\n]*[,;\t][^\n]*\n/.test(C.str(text).replace(/^\uFEFF/, ''))) return f.name + ' is a spreadsheet (CSV), not an inventory file. ' + start + '.';
+    return f.name + ': ' + err.message;
+  }
   async function openFiles(fileList, opts) {
     opts = opts || {};
     const files = Array.from(fileList || []);
@@ -7195,8 +7336,9 @@
       : { title: 'Replace the open inventory?', danger: true, okLabel: 'Open file', message: 'You have unsaved changes. Opening another file discards them.' })) return;
     let parsed;
     try { parsed = C.parseDataFileText(dataFile.text); } catch (e) {
-      if (S.loaded) alertDialog({ title: 'Could not open ' + dataFile.f.name, message: e.message });
-      else $('#gate-error').textContent = dataFile.f.name + ': ' + e.message;
+      const why = await notInventoryFile(dataFile.f, dataFile.text, e);
+      if (S.loaded) alertDialog({ title: 'Could not open ' + dataFile.f.name, message: why });
+      else $('#gate-error').textContent = why;
       return;
     }
     loadDocument(parsed, { text: dataFile.text, source: 'file', fileName: dataFile.f.name, site: opts.site });
@@ -7234,6 +7376,7 @@
       { title: 'Import CSV or JSON…', sub: 'Merge or replace from a spreadsheet or backup', icon: 'upload', fn: () => startImport() },
       { title: 'Outage impact…', sub: 'What goes down if a device fails; single points of failure', icon: 'alert', fn: () => outageDialog(S.drawerId ? [S.drawerId] : []) },
       { title: 'Scan an asset label…', sub: 'Camera, USB scanner or typed tag: open the asset, check it in or out, mark it audited', icon: 'scan', fn: () => scanDialog() },
+      { title: 'CSV import format', sub: 'Every column, with an example and what it accepts', icon: 'columns', fn: () => showCsvFormat() },
       { title: 'Download a CSV import template', sub: 'Every column the import understands, with example rows', icon: 'download', fn: () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); } },
       { title: 'Export CSV (all assets)', icon: 'download', fn: () => exportCsv('all') },
       { title: 'Export JSON backup', icon: 'download', fn: exportJson },
@@ -7330,6 +7473,27 @@
       ['J / K in the details panel', 'Next / previous asset'], ['F, + and − on the map', 'Fit, zoom in, zoom out'], ['Esc', 'Close the panel, dialog or menu'], ['?', 'This list']];
     openModal({ title: 'Keyboard shortcuts', body: html`<div class="shortcut-list">${rows.map((r) => html`<kbd>${r[0]}</kbd><span>${r[1]}</span>`)}</div>`,
       foot: html`<button type="button" class="btn primary" data-close>Close</button>` });
+  }
+  // Settings → Data & files → CSV format: the README's CSV table, row for row (C.CSV_FORMAT_ROWS holds its Markdown)
+  function mdCell(text) {
+    const out = [];
+    const re = /`([^`]+)`|\[([^\]]+)\]\([^)]*\)|\*([^*]+)\*/g;
+    let at = 0;
+    for (let m; (m = re.exec(text));) {
+      if (m.index > at) out.push(text.slice(at, m.index));
+      out.push(m[1] !== undefined ? html`<code>${m[1]}</code>` : m[2] !== undefined ? m[2] : html`<em>${m[3]}</em>`);
+      at = re.lastIndex;
+    }
+    if (at < text.length) out.push(text.slice(at));
+    return out;
+  }
+  function showCsvFormat() {
+    const custom = C.customFields();
+    openModal({ title: 'CSV import format', size: 'xwide',
+      body: html`<p class="muted" style="margin-top:0">One row per asset; only <b>Hostname</b> is required. Column names are matched loosely (<code class="mono">IP</code>, <code class="mono">Serial</code> and <code class="mono">Make</code> work), and anything unrecognized can be matched by hand, added to the notes, or left out. The template's example rows use every column.</p>
+        <table class="doc-table" aria-label="CSV columns"><thead><tr><th scope="col">Column</th><th scope="col">Example</th><th scope="col">Notes</th></tr></thead>
+          <tbody>${C.CSV_FORMAT_ROWS.map((r, i) => html`<tr><td>${mdCell(r[0])}</td><td>${mdCell(r[1])}</td><td>${mdCell(r[2])}${i === C.CSV_FORMAT_ROWS.length - 1 && custom.length ? html`. In this inventory: ${custom.map((d) => d.label).join(', ')}` : ''}</td></tr>`)}</tbody></table>`,
+      foot: html`<button type="button" class="btn left" data-act="csv-template">${icon('download')} CSV template</button><button type="button" class="btn primary" data-close>Close</button>` });
   }
   function showSearchHelp() {
     const rows = [['core switch', 'Words match any field (all words must match)'], ['"server room"', 'Exact phrase'], ['-retired', 'Exclude matches'],
@@ -8038,7 +8202,11 @@
     if (tab) S.drawerTab = tab; else if (!wasOpen) S.drawerTab = 'overview';
     inv.focusId = a.id;
     const d = $('#drawer');
+    // drawing the panel again for another asset (J / K, a linked device) replaces what had focus: put it back on
+    // the title, or J and K would stop at the first step in the inventory and a screen reader would fall silent
+    const hadFocus = wasOpen && d.contains(document.activeElement);
     renderDrawer();
+    if (hadFocus && !d.contains(document.activeElement)) { const f = $('.drawer-title h2', d); if (f) { f.tabIndex = -1; f.focus(); } }
     if (!wasOpen) S.drawerOpener = document.activeElement;
     d.classList.add('open');
     d.setAttribute('aria-hidden', 'false');
@@ -9235,8 +9403,11 @@
   };
   const appLink = (a) => location.href.split('#')[0] + '#asset=' + encodeURIComponent(a.id);
   const labelCode = (a, mode) => (mode === 'link' ? appLink(a) : a.hostname);
+  // a code too long for a QR code (a name of thousands of characters) gets a label without one: before, it threw
+  // and none of the selected labels printed
+  const labelQr = (text) => { for (const ecl of ['M', 'L']) { try { return C.qrMatrix(text, ecl); } catch (e) { /* too long at this level */ } } return null; };
   function labelHTML(a, o) {
-    const q = C.qrMatrix(labelCode(a, o.qr), 'M');
+    const q = labelQr(labelCode(a, o.qr)) || { size: 1, none: true };
     const qz = 2, n = q.size + qz * 2;
     const lines = [];
     if (o.showSerial && a.serial) lines.push(html`<div class="lbl-small">S/N ${a.serial}</div>`);
@@ -9246,7 +9417,7 @@
     const avail = o.layout.wPt - (o.layout.hPt - 8.6) - 15;
     const pt = Math.max(5, Math.min(o.layout.hPt > 80 ? 11 : 9, avail / (0.61 * Math.max(1, host.length))));
     return html`<div class="lbl" style="width:${o.layout.w};height:${o.layout.h}">
-      <svg class="lbl-qr" viewBox="${-qz} ${-qz} ${n} ${n}" shape-rendering="crispEdges" aria-label="QR code"><rect x="${-qz}" y="${-qz}" width="${n}" height="${n}" fill="#fff"/><path d="${C.qrPath(q)}" fill="#000"/></svg>
+      <svg class="lbl-qr" viewBox="${-qz} ${-qz} ${n} ${n}" shape-rendering="crispEdges" aria-label="QR code"><rect x="${-qz}" y="${-qz}" width="${n}" height="${n}" fill="#fff"/>${q.none ? '' : html`<path d="${C.qrPath(q)}" fill="#000"/>`}</svg>
       <div class="lbl-text"><div class="lbl-host ${pt <= 5 ? 'wrap' : ''}" style="font-size:${pt.toFixed(1)}pt">${host}</div>${lines}</div></div>`;
   }
   function labelPagesHTML(list, o) {
@@ -10305,7 +10476,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const cur = header.map((h, i) => mapping[i] || '');
     const opts = (sel) => html`<option value="">Don't import</option><option value="notes+" ${sel === 'notes+' ? raw('selected') : ''}>Add to notes</option><optgroup label="Template column">${fields.map((k) => html`<option value="${k}" ${sel === k ? raw('selected') : ''}>${C.csvColumnName(k)}${k === 'hostname' ? ' (required)' : ''}</option>`)}</optgroup>`;
     const m = openModal({ title: 'Match the columns in ' + fileName, size: 'wide',
-      body: html`<p class="muted" style="margin-top:0">${why === 'host' ? html`Choose the column that names each device (it becomes the <b>Hostname</b>). ` : why === 'unknown' ? 'Some columns were not recognized. ' : why === 'guessed' ? 'Please check the columns marked "guess". ' : ''}Pick what each column holds. "Add to notes" keeps the values without a field of their own. The app remembers this layout for the next import.</p>
+      body: html`<p class="muted" style="margin-top:0">${why === 'host' ? html`Choose the column that names each device (it becomes the <b>Hostname</b>). ` : why === 'unknown' ? 'Some columns were not recognized. ' : why === 'guessed' ? 'Please check the columns marked "guess". ' : ''}Pick what each column holds. "Add to notes" keeps the values without a field of their own. Several columns can go to VLAN / Subnet (a VLAN and a Subnet column, say): they are joined as “VLAN 40 / 10.0.40.0/23”. The app remembers this layout for the next import.</p>
         <div class="map-table" role="table" aria-label="Column mapping">
           <div class="map-row map-headrow" role="row"><span role="columnheader">Column in the file</span><span role="columnheader">Examples</span><span role="columnheader">Import as</span></div>
           ${header.map((h, i) => html`<div class="map-row ${cur[i] ? '' : 'unmapped'}" role="row" data-row="${i}">
@@ -10326,7 +10497,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
           const i = e.target.getAttribute('data-col');
           if (i === null) return;
           const v = e.target.value;
-          if (v && v !== 'notes+') cur.forEach((k, j) => { if (k === v && j !== Number(i)) { cur[j] = ''; $('select[data-col="' + j + '"]', dlg).value = ''; } });
+          if (v && v !== 'notes+' && !(C.FIELD_BY_KEY[v] && C.FIELD_BY_KEY[v].multi)) cur.forEach((k, j) => { if (k === v && j !== Number(i)) { cur[j] = ''; $('select[data-col="' + j + '"]', dlg).value = ''; } });
           cur[Number(i)] = v;
           sync();
         });
@@ -10338,9 +10509,25 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   }
   const csvLayoutKey = (text) => C.lower((C.parseCsv(text)[0] || []).map((h) => C.str(h).trim()).join('|'));
 
+  // Excel saves "CSV (Comma delimited)" in the Windows code page and "Unicode Text" as UTF-16, not only as UTF-8:
+  // read each the way it was written, so a non-breaking space or an accented name does not turn into "�"
+  function decodeText(buf) {
+    if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+    if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); }
+  }
+
   async function importFile(file, again) {
     if (!S.loaded) { toast('Open or start an inventory first.'); return; }
-    const text = await file.text();
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const kind = C.importFileKind(buf, file.name);
+    if (kind) {
+      alertDialog({ title: 'Cannot import ' + file.name, message: kind === 'workbook'
+        ? file.name + ' is a spreadsheet workbook, and the import reads CSV. Save it as CSV first (in Excel: File → Save As → CSV UTF-8 (Comma delimited)), then import the .csv file. CSV format in Settings → Data & files lists the columns.'
+        : file.name + ' is not a CSV or JSON file. Import a spreadsheet saved as CSV, or a JSON backup of the inventory.' });
+      return;
+    }
+    const text = decodeText(buf);
     const isJson = /\.json$/i.test(file.name) || /^\s*[[{]/.test(text);
     let incoming, present = null, report = null, fileClass = null;
     try {
@@ -10351,16 +10538,20 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
         report = { warnings: p.warnings };
       } else {
         const layout = csvLayoutKey(text);
-        const remembered = (prefs.csvMappings || {})[layout];
+        // column layouts saved since 2.65 are used as they are; one saved by 2.64 or older is refreshed first, since
+        // it could not send both "VLAN" and "Subnet" to VLAN / Subnet and would drop the subnets on every import
+        const legacy = (prefs.csvMappings || {})[layout];
+        const remembered = (prefs.csvLayouts || {})[layout] || (legacy ? C.refreshCsvMapping(C.parseCsv(text)[0] || [], legacy) : null);
         let r = C.importCsv(text, again ? { mapping: again.mapping } : remembered ? { mapping: remembered } : undefined);
         const unknown = (r.report.header || []).some((h, i) => C.str(h).trim() && !(r.report.mapping || [])[i]);
         const guessed = r.report.guessed || [];
         if (r.needsMapping || (again && again.forceMap) || ((unknown || guessed.length) && !remembered)) {
           const mapping = await columnMappingDialog(file.name, text, r.report.mapping || [], r.needsMapping ? 'host' : unknown ? 'unknown' : guessed.length ? 'guessed' : '', guessed);
           if (!mapping) return;
-          prefs.csvMappings = Object.assign({}, prefs.csvMappings || {}, { [layout]: mapping });
-          const keys = Object.keys(prefs.csvMappings);
-          if (keys.length > 12) delete prefs.csvMappings[keys[0]];
+          prefs.csvLayouts = Object.assign({}, prefs.csvLayouts || {}, { [layout]: mapping });
+          if (legacy) delete prefs.csvMappings[layout];
+          const keys = Object.keys(prefs.csvLayouts);
+          if (keys.length > 12) delete prefs.csvLayouts[keys[0]];
           savePrefs();
           r = C.importCsv(text, { mapping });
         }
@@ -10385,6 +10576,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       if (report.badInterfaces) notes.push(plural(report.badInterfaces, 'bad Interfaces entry', 'bad Interfaces entries') + ' skipped');
       if ((report.badRoles || []).length) notes.push(plural(report.badRoles.length, 'unknown role') + ' in Asset Type ignored (use [RTR], [CN], [CDN], [DN] or [AN]): ' + report.badRoles.slice(0, 3).join(', ') + (report.badRoles.length > 3 ? '…' : ''));
       if (report.ignoredColumns && report.ignoredColumns.length) notes.push('Not template columns, so not imported: ' + report.ignoredColumns.join(', '));
+      if (report.vlanNoSubnet && report.vlanNoSubnet.joined) notes.push('Columns ' + report.vlanNoSubnet.joined.join(' and ') + ' joined into VLAN / Subnet, for example, VLAN 40 / 10.0.40.0/23');
+      if (report.vlanNoSubnet && report.vlanNoSubnet.n) notes.push(plural(report.vlanNoSubnet.n, 'VLAN / Subnet value') + ' with no subnet, so not on the Subnets page: ' + report.vlanNoSubnet.examples.map((v) => '“' + v + '”').join(', ') + (report.vlanNoSubnet.n > report.vlanNoSubnet.examples.length ? '…' : '') + '. Add the subnet with its prefix or mask: VLAN 40 / 10.0.40.0/23 or VLAN 40 / 10.0.40.0 255.255.254.0.');
       for (const w of report.warnings || []) notes.push(w);
     }
     const cols = present ? C.csvColumnOrder(present.filter((k) => C.FIELD_BY_KEY[k])).map(C.csvColumnName) : null;
@@ -10702,7 +10895,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
             <div><div class="k">Change log</div><div class="v">${S.log.error ? 'Unavailable' : fmtNum(S.log.entries.length)}<small>${S.log.error || 'entries, newest 5,000 kept'}</small></div></div>
             <div><div class="k">File format</div><div class="v">${schema < C.SCHEMA_VERSION ? 'Older version' : 'Up to date'}<small>${schema < C.SCHEMA_VERSION ? 'Updated when you next save' : 'Version ' + schema}</small></div></div>
           </div>
-          ${row('Import', 'Add or replace assets from a CSV spreadsheet or a JSON file. You get a preview first.', html`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="csv-template">${icon('download')} CSV template</button><button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button></div>`)}
+          ${row('Import', 'Add or replace assets from a CSV spreadsheet or a JSON file. You get a preview first.', html`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn sm ghost" data-act="csv-format" aria-haspopup="dialog">${icon('columns')} CSV format</button><button type="button" class="btn sm ghost" data-act="csv-template">${icon('download')} CSV template</button><button type="button" class="btn sm" data-act="import">${icon('upload')} Import…</button></div>`)}
           ${row('Export', 'Download the inventory as a JSON backup or a CSV spreadsheet, or the change log as CSV.', html`<button type="button" class="btn sm" data-act="export-json">${icon('download')} JSON</button><button type="button" class="btn sm" data-act="export-csv-all">${icon('download')} CSV</button><button type="button" class="btn sm" data-act="export-log">${icon('download')} Log</button>`)}
           ${S.source === 'folder' && Files.canBackups() ? row('Daily backups', 'The first save each day keeps a copy in data/backups/ for 30 days. Restoring loads it as unsaved changes.', html`<button type="button" class="btn sm" data-act="restore-backup">${icon('history')} Restore…</button>`) : ''}
           ${row('Open another file', 'Work on an it-assets.json without connecting a folder.', html`<button type="button" class="btn sm" data-act="open-file">${icon('file')} Open file…</button>`)}
@@ -11548,8 +11741,8 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     const focused = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected || !!(G.hoverNode && (G.hoverNode.key === l.a || G.hoverNode.key === l.b));
     // Additional uplinks and port links: drawn always, only for the selected device, or (the default) decided by
     // the map: a mesh (leaf-spine, dual-homed access, a VPN to every branch) is shown on selection, a few are drawn.
-    // Only the primary uplinks are drawn; a device's additional uplinks and port links show when it is clicked (or a
-    // path through them is traced), not on hover, so wires do not appear and vanish as the mouse moves.
+    // Only the primary uplinks are drawn; a device's additional uplinks and port links show when it is clicked, not on
+    // hover, so wires do not appear and vanish as the mouse moves.
     // Display menu: "always" draws them all.
     const extrasOnSelect = () => prefs.mapExtrasOnSelect !== 'always';
     const picked = (l) => (G.path && G.path.links.has(l.sig)) || l.a === G.selected || l.b === G.selected;
@@ -12211,43 +12404,15 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
     function computePath() {
       G.path = null;
       if (!G.selected) return;
+      // A click lights the device and its direct neighbors only: the devices one cable away (its uplink, its
+      // additional uplinks, what is plugged into it, its port links, its VMs or their host). Not the chain up to
+      // the core, nor everything further below.
       const nodes = new Set([G.selected]), links = new Set();
-      const adj = new Map();
       for (const l of G.links) {
-        for (const [x, y] of [[l.a, l.b], [l.b, l.a]]) { if (!adj.has(x)) adj.set(x, []); adj.get(x).push({ to: y, l }); }
+        if (l.a !== G.selected && l.b !== G.selected) continue;
+        nodes.add(l.a === G.selected ? l.b : l.a);
+        links.add(l.sig);
       }
-      // Upstream: follow primary uplinks and extra uplinks of each ancestor
-      const up = [G.selected];
-      const index = idx();
-      while (up.length) {
-        const k = up.pop();
-        const n = G.nodes.get(k);
-        if (!n) continue;
-        const targets = [];
-        const p = index.get(n.asset.parentId);
-        if (p) targets.push(C.lower(p.id));
-        for (const h of C.uplinkNames(n.asset, index)) { const b = index.host(h); if (b) targets.push(C.lower(b.id)); }
-        for (const t of targets) {
-          if (!G.nodes.has(t)) continue;
-          const l = (adj.get(k) || []).find((e) => e.to === t);
-          if (l) links.add(l.l.sig);
-          if (!nodes.has(t)) { nodes.add(t); up.push(t); }
-        }
-      }
-      // Downstream: everything hanging off the selection
-      const down = [G.selected];
-      while (down.length) {
-        const k = down.pop();
-        for (const c of index.kids(k)) {
-          const ck = C.lower(c.id);
-          if (!G.nodes.has(ck)) continue;
-          const l = (adj.get(k) || []).find((e) => e.to === ck);
-          if (l) links.add(l.l.sig);
-          if (!nodes.has(ck)) { nodes.add(ck); down.push(ck); }
-        }
-      }
-      // Direct neighbours by any link
-      for (const e of adj.get(G.selected) || []) { nodes.add(e.to); links.add(e.l.sig); }
       G.path = { nodes, links };
     }
     function updateMatches() {
@@ -13393,6 +13558,7 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       openAssetForm(null, { preset: Object.assign({ location: audit.scope.location || '', lastAudited: C.todayISO() }, looksHost ? { hostname: code } : { serial: code }) });
     },
     'import': startImport,
+    'csv-format': showCsvFormat,
     'csv-template': () => { downloadText('it-assets-import-template.csv', C.csvTemplate(), 'text/csv;charset=utf-8'); toast('Downloaded the CSV template: fill in one row per asset, then use Import.', { tone: 'good' }); },
     'kpi': (el) => {
       const q = el.getAttribute('data-q') || '';

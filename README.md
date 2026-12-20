@@ -43,7 +43,9 @@ app handles the files.
 - A damaged change log is never overwritten: the app warns you instead. A data
   file with bad entries still opens: entries that are not asset records are
   skipped, an asset with no hostname is named after its serial or IP (or
-  `UNNAMED-1`…), a repeated id gets a suffix, and every repair is listed.
+  `UNNAMED-1`…), a repeated id gets a suffix, and every repair is listed. An
+  asset with no id (a file written by a script) gets one from its hostname,
+  the same on every computer, so teammates' saves still merge.
 - The first save each day copies the files into `data/backups/`, kept for 30
   days.
 - **Every JSON file lives in `data/`.** A folder from before (the files at its
@@ -187,9 +189,10 @@ Press ⓘ beside the inventory's search box for the full list.
   names readable, and plans again for full screen, a resized window or a rotated
   phone. Maps of thousands of devices stay smooth.
 - **Interactive.** Pan, zoom and pinch; drag a device to pin it (pins are saved
-  in the file); click a device to trace its paths up and down; click a cable to
-  set its ports and type; highlight search matches; PNG export; full screen. An
-  overview appears in the corner once you zoom in.
+  in the file); click a device to light up its direct neighbors (the devices
+  one cable away) and fade the rest; click a cable to set its ports and type;
+  highlight search matches; PNG export; full screen. An overview appears in the
+  corner once you zoom in.
 - **Uncluttered.** Primary uplinks, and the few other links that hold the
   drawing together, are always drawn. A device's other uplinks and port links
   appear when you click it (a *+N* badge shows how many); *Display* can show
@@ -204,8 +207,11 @@ Press ⓘ beside the inventory's search box for the full list.
 Download the template from **Settings → Data & files → CSV template** (also in
 the Export menu and the command palette), or start from
 [`templates/asset-import-template.csv`](templates/asset-import-template.csv).
+**CSV format**, beside it, shows the table below in the app.
 One row per asset; only **Hostname** is required. The template's 13 example
-rows (delete them before you fill it in) use every column.
+rows (delete them before you fill it in) use every column. From Excel, save
+the sheet as **CSV UTF-8 (Comma delimited)**: a workbook (`.xlsx`, `.xls`) is
+not read, and the app says so.
 
 **The format is frozen for compatibility**, and so is the structure of the JSON
 file. The original columns, *Hostname* to *Interfaces*, keep their order and
@@ -228,7 +234,7 @@ unrecognized can be matched by hand, added to the notes, or left out.
 | Lifecycle | `Deployed` | Planned, In stock, Deployed, In repair, Retired or Disposed; empty means Deployed |
 | IP Address | `10.0.0.2/24`, `DHCP` | IPv4 (with an optional prefix), IPv6 or `DHCP`; [several](#several-ip-and-mac-addresses) are allowed. Anything else imports as written, with a warning |
 | MAC Address | `00:1A:2B:3C:4D:02` | `00-1a-2b-3c-4d-02`, `001A.2B3C.4D02`, `001A2B3C4D02`, `0:1a:2b:3c:4d:2` and `00 1A 2B 3C 4D 02` are stored as `00:1A:2B:3C:4D:02`; [several](#several-ip-and-mac-addresses) are allowed. `Dynamic` or `Auto` (a MAC the hypervisor gives a VM) is kept as written. Anything else imports as typed and is flagged |
-| VLAN / Subnet | `VLAN 40 / 10.0.40.0/23` | The CIDR feeds the Subnets page |
+| VLAN / Subnet | `VLAN 40 / 10.0.40.0/23` | The CIDR feeds the Subnets page. A mask works too (`VLAN 40 / 10.0.40.0 255.255.254.0`), and separate VLAN and Subnet columns are joined into this form |
 | Primary Uplink | `SW-HQ-CORE-01` | Hostname of the device it connects to (for a VM, its host) |
 | Additional Uplinks | `SW-HQ-CORE-02, SW-HQ-F1-01` | Redundant links, separated by commas |
 | Physical Rack | `HQ Server Room Rack A`, `Hosted on SRV-HQ-01` | The location; for a VM, `Hosted on <host>` |

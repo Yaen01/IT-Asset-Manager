@@ -3,6 +3,50 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.65.000 (2026-12-20)
+
+Subnets and VLANs from Excel, a CSV format table in Settings, a map click that lights only direct
+neighbors, and the fixes from a handover QA pass. **The JSON keys and the 31-column CSV format do
+not change.**
+
+- **VLAN / Subnet imports the way spreadsheets write it.** The documented `VLAN 40 / 10.0.40.0/23`
+  always worked; these did not, and the subnets went missing without a word:
+  - separate *VLAN* and *Subnet* columns (and a *Subnet Mask* column), in either order: one was
+    dropped, and the column matching step could not take both. They are now joined into the
+    documented form, and the preview says so;
+  - a mask instead of a prefix (`10.0.40.0 255.255.254.0`, `10.0.40.0/255.255.254.0`) and spaces
+    around the slash (`10.0.40.0 / 23`);
+  - CSV files Excel saves in the Windows code page or as "Unicode Text" (UTF-16), which turned
+    accented names and non-breaking spaces into `�`.
+
+  A value with no subnet (`VLAN 40`) is named in the preview, since it cannot appear on the
+  Subnets page. A column layout remembered by 2.64 or older, which left *Subnet* ignored on every
+  later import of that sheet, sends it to VLAN / Subnet again. A subnet written from a host
+  address (`10.0.50.1/24`) no longer leaves the address in its label.
+- **Settings → Data & files → CSV format** (also in the command palette) shows the README's CSV
+  table: every column with its example and notes, and the inventory's own custom fields. A test
+  keeps it the same as the README.
+- **A workbook is explained instead of opened as columns.** Dropping an `.xlsx`, `.xls`,
+  OpenDocument or Numbers file (or a picture) showed its zipped bytes as columns to match. The
+  import now says to save it as CSV UTF-8 first, and the start screen says what a dropped
+  spreadsheet is and where it goes instead of reporting bad JSON. The import's file picker lists
+  workbooks so the message can be seen.
+- **Map: a click lights the device and its direct neighbors only** (the devices one cable away),
+  not the whole chain up to the core and everything below it.
+- **A file without ids no longer doubles its assets when two people save it.** An asset with no
+  `id` (a file written by a script or by hand) got a new random id on every load, so merging two
+  teammates' saves kept both copies. The id now comes from the hostname, the same on every
+  computer.
+- **J and K step through the details panel as far as you like.** In the inventory they stopped
+  after the first step, because drawing the panel for the next asset dropped the keyboard focus.
+  Focus now stays on the panel's title, which also lets a screen reader announce each asset.
+- **Smaller fixes:**
+  - one asset whose name is too long for a QR code no longer stops every selected label from
+    printing: its label prints without a code;
+  - calendar export escapes a bare carriage return in a name, which some calendar apps read as a
+    new line;
+  - a CSV ending in a DOS end-of-file mark still imports.
+
 ## 2.64.000 (2026-12-19)
 
 VM group connector, VM MAC addresses, a `data/` folder for every JSON file, American English
