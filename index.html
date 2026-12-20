@@ -1166,20 +1166,63 @@
     .p-item .p-sub { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .palette-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
 
-    /* ---------- First-run gate ---------- */
+    /* ---------- First-run gate (the start screen) ----------
+       One filled button for the likely choice; the other ways to open as one list; demo and blank as two tiles.
+       Every option is a button: a click or Enter opens it, the arrow keys move between them. */
     .gate { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; background: var(--bg); padding: 20px; overflow: auto; }
     .gate.open { display: grid; }
-    .gate-card { width: min(560px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 28px; }
+    .gate-card { position: relative; width: min(560px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 28px; }
     .gate-card h1 { margin: 16px 0 6px; font-size: 22px; letter-spacing: -0.01em; }
     .gate-card p { color: var(--text-2); margin: 0 0 18px; }
-    .gate-options { display: flex; flex-direction: column; gap: 8px; }
-    .gate-option { display: flex; align-items: center; gap: 14px; padding: 13px 14px; border: 1px solid var(--border-strong); border-radius: 11px; background: var(--surface-2); cursor: pointer; text-align: left; color: inherit; width: 100%; }
-    .gate-option:hover { border-color: var(--accent); }
-    .gate-option.primary { border-color: var(--accent); background: var(--accent-soft); }
+    .gate-options { display: flex; flex-direction: column; gap: 18px; }
+    .gate-option { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 11px; background: var(--surface-2); cursor: pointer; text-align: left; color: inherit; width: 100%; font: inherit; transition: background-color .12s, border-color .12s, transform .08s; }
+    .gate-option:hover { border-color: var(--accent); background: var(--surface-3); }
+    .gate-option:active { transform: scale(.99); }
+    .gate-option-text { flex: 1; min-width: 0; }
     .gate-option b { display: block; font-size: 14px; color: var(--text); }
-    .gate-option span { font-size: 12.5px; color: var(--text-3); }
+    .gate-option-text > span { display: block; font-size: 12.5px; color: var(--text-3); margin-top: 1px; }
     .gate-option .type-icon { width: 38px; height: 38px; }
-    .gate-error { color: var(--crit); font-size: 13px; margin-top: 12px; white-space: pre-line; }
+    .gate-option .go { flex: none; display: grid; place-items: center; width: 20px; color: var(--text-3); transition: transform .12s, color .12s; }
+    .gate-option:hover .go, .gate-option:focus-visible .go { transform: translateX(3px); color: var(--accent); }
+    .gate-option[aria-busy="true"] { cursor: progress; }
+    .gate-option[aria-busy="true"] .go .i { display: none; }
+    .gate-option[aria-busy="true"] .go::after { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; }
+    /* the likely choice: a filled button, not a box that looks already chosen */
+    .gate-option.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; padding: 14px 16px; }
+    .gate-option.primary:hover { background: var(--accent-btn-hover); border-color: var(--accent-btn-hover); }
+    .gate-option.primary b, .gate-option.primary .gate-option-text > span, .gate-option.primary .go, .gate-option.primary:hover .go { color: #fff; }
+    .gate-option.primary b { font-size: 15px; }
+    .gate-option.primary .type-icon { background: rgba(255, 255, 255, .18); color: #fff; }
+    .gate-group { display: flex; flex-direction: column; gap: 8px; }
+    .gate-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+    /* other ways to open: one list, a row each */
+    .gate-list { border: 1px solid var(--border-strong); border-radius: 11px; overflow: hidden; background: var(--surface-2); }
+    .gate-list .gate-option { border: 0; border-radius: 0; background: transparent; }
+    .gate-list .gate-option + .gate-option { border-top: 1px solid var(--border); }
+    .gate-list .gate-option:hover { background: var(--hover); }
+    .gate-list .gate-option:active { transform: none; background: var(--accent-soft); }
+    .gate-list .gate-option:focus-visible { outline-offset: -3px; border-radius: 11px; }
+    .gate-list .gate-option .type-icon { width: 32px; height: 32px; }
+    /* start without a file: two tiles side by side (one fills the row) */
+    .gate-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .gate-option.tile { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+    .gate-option.tile .type-icon { width: 32px; height: 32px; }
+    .gate-error { background: var(--crit-soft); border: 1px solid var(--crit); border-left-width: 4px; border-radius: 10px; padding: 10px 12px; margin: 0 0 16px; color: var(--text); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+    .gate-error:empty { display: none; }
+    .gate-card .gate-hint { margin: 16px 0 0; font-size: 12.5px; color: var(--text-3); text-align: center; }
+    .gate-options:empty ~ .gate-hint { display: none; }
+    @media (hover: none) and (pointer: coarse) { .gate-card .gate-hint { display: none; } } /* (no dropping files on a phone) */
+    /* a file dragged over the start screen: the card says what a drop does */
+    .gate-drop { position: absolute; inset: 8px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 20px; border: 2px dashed var(--accent); border-radius: 12px; background: var(--surface); pointer-events: none; }
+    .gate-drop b { font-size: 17px; }
+    .gate-drop span { color: var(--text-2); font-size: 13px; }
+    .gate.dropping .gate-drop { display: flex; }
+    @media (max-width: 480px) {
+      .gate { padding: 12px; }
+      .gate-card { padding: 20px 16px; }
+      .gate-card h1 { margin-top: 8px; }
+      .gate-card .mascot { width: 44px; height: 44px; }
+    }
     .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 0.8s linear infinite; display: inline-block; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -1402,8 +1445,10 @@
       <span data-mascot="60"></span>
       <h1 id="gate-title">Loading inventory…</h1>
       <p id="gate-text"><span class="spinner"></span> Reading it-assets.json from the shared data folder.</p>
+      <div class="gate-error" id="gate-error" role="alert"></div>
       <div class="gate-options" id="gate-options"></div>
-      <div class="gate-error" id="gate-error"></div>
+      <p class="gate-hint">You can also drop it-assets.json onto this page to open it.</p>
+      <div class="gate-drop" aria-hidden="true"><span data-mascot="48"></span><b>Drop to open</b><span>it-assets.json, with it-assets-log.json if you have it</span></div>
     </div>
   </div>
 
@@ -2030,7 +2075,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.65.000';
+  const VERSION = '2.66.000';
   const SCHEMA_VERSION = 2;
   const DATA_FILE = 'it-assets.json';
   const LOG_FILE = 'it-assets-log.json';
@@ -7233,14 +7278,14 @@
     if (S.loaded) return;
     S.gateKind = kind;
     const gate = $('#gate');
-    const opt = (act, ic, title, sub, primary) => html`<button type="button" class="gate-option ${primary ? 'primary' : ''}" data-act="${act}"><span class="type-icon">${icon(ic)}</span><span><b>${title}</b><span>${sub}</span></span></button>`;
+    const opt = (act, ic, title, sub, primary) => ({ act, ic, title, sub, primary: !!primary });
     let title = 'Open your inventory', text = '', options = [];
-    const demo = opt('gate-demo', 'layers', 'Explore with demo data', C.makeDemoInventory(Date.now()).assets.length + ' fictional assets across two sites. Nothing is saved until you choose to.');
-    const blank = opt('gate-blank', 'plus', 'Start a new inventory', 'Begin empty, add assets or import a spreadsheet.');
+    const demo = opt('gate-demo', 'layers', 'Explore with demo data', C.makeDemoInventory(Date.now()).assets.length + ' fictional assets across two sites. Nothing is saved.');
+    const blank = opt('gate-blank', 'plus', 'Start a new inventory', 'Begin empty, then add assets or import a spreadsheet.');
     const open = opt('gate-open', 'file', 'Open it-assets.json…', 'Pick the file (and it-assets-log.json if you have it). Saving downloads updated files.');
     // hosted on a web server with data/ next to index.html: open it from the site (read-only)
     const site = siteHas ? opt('gate-site', 'database', 'Open the inventory on this website', "Changes download as files. They don't update the website.") : '';
-    const fp = folderPlace(), pickHint = 'Pick the shared folder with your inventory (the folder with index.html, or its data folder).';
+    const fp = folderPlace(), pickHint = 'The shared folder with index.html, or its data folder inside it.';
     // the folder picker straight away (falls back to the connect box)
     const choose = (label, primary) => opt(window.AppFiles && window.AppFiles.pickFolder ? 'gate-choose' : 'gate-connect', 'folder', label, pickHint, primary);
     if (kind === 'connect') {
@@ -7269,9 +7314,17 @@
     }
     // drawing the options again (the site check can add one) keeps focus on the same option
     const was = gate.contains(document.activeElement) ? document.activeElement.getAttribute('data-act') : '';
+    // the likely choice first and filled; the other ways to open as a list; demo and blank as tiles (in that order,
+    // which is also the order of Tab and the arrow keys)
+    const list = options.filter(Boolean);
+    const lead = list.find((o) => o.primary) || list[0];
+    const starts = list.filter((o) => o !== lead && (o.act === 'gate-demo' || o.act === 'gate-blank'));
+    const sources = list.filter((o) => o !== lead && !starts.includes(o));
+    const button = (o, cls) => html`<button type="button" class="gate-option ${cls}" data-act="${o.act}"><span class="type-icon">${icon(o.ic)}</span><span class="gate-option-text"><b>${o.title}</b><span>${o.sub}</span></span>${cls === 'tile' ? '' : html`<span class="go">${icon('chevron-right')}</span>`}</button>`;
+    const group = (id, label, cls, items, itemCls) => items.length ? html`<div class="gate-group" role="group" aria-labelledby="${id}"><span class="gate-label" id="${id}">${label}</span><div class="${cls}">${items.map((o) => button(o, itemCls))}</div></div>` : '';
     $('#gate-title').textContent = title;
     $('#gate-text').textContent = text;
-    setHTML($('#gate-options'), html`${options}`);
+    setHTML($('#gate-options'), html`${lead ? button(lead, 'primary') : ''}${group('gate-more', 'Other ways to open', 'gate-list', sources, '')}${group('gate-try', starts.some((o) => o.act === 'gate-blank') ? 'Or start without a file' : 'Or look around first', 'gate-tiles', starts, 'tile')}`);
     $('#gate-error').textContent = error || '';
     setGateOpen(true);
     if (!gate.contains(document.activeElement)) {
@@ -13690,7 +13743,11 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
       try { await window.AppFiles.pickFolder(); } catch (e) { if (!e || e.name !== 'AbortError') $('#gate-error').textContent = (e && e.message) || 'Could not use that folder.'; return; }
       pollSoon(0);
     },
-    'gate-site': openFromSite
+    'gate-site': async (el) => { // reading from the site can take a moment: the option shows it is working
+      if (el.getAttribute('aria-busy') === 'true') return;
+      el.setAttribute('aria-busy', 'true');
+      try { await openFromSite(); } finally { el.removeAttribute('aria-busy'); }
+    }
   };
   function clearInventoryFilters() {
     inv.category = inv.status = inv.lifecycle = inv.site = inv.tag = 'all';
@@ -13814,9 +13871,28 @@ C.str(drop.notes).trim() && C.str(drop.notes).trim() !== C.str(keep.notes).trim(
   $('#sync-pill').addEventListener('keydown', (e) => { if (S.folderLost && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.reconnect(); } });
   $('#file-open').addEventListener('change', (e) => openFiles(e.target.files));
   $('#file-import').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); });
+  // Start screen: the arrow keys (and Home, End) move between its options, as in a list; Enter or Space opens one
+  $('#gate-options').addEventListener('keydown', (e) => {
+    if (!/^(ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Home|End)$/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const all = $$('.gate-option', $('#gate-options')), i = all.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const n = all.length, step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+    all[e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + step + n) % n].focus();
+  });
+  // A file dragged over the start screen: the card says what a drop does (dragenter and dragleave come in pairs,
+  // one for each element crossed, so a count says when the file has left the page)
+  let dragDepth = 0;
+  const dropping = (on) => { if (!on) dragDepth = 0; $('#gate').classList.toggle('dropping', on); };
+  window.addEventListener('dragenter', (e) => {
+    if (S.loaded || !$('#gate').classList.contains('open') || !Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes('Files')) return;
+    dragDepth++; dropping(true);
+  });
+  window.addEventListener('dragleave', () => { if (dragDepth && --dragDepth === 0) dropping(false); });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => {
     e.preventDefault();
+    dropping(false);
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
     if (!f) return;
     if (!S.loaded) openFiles(e.dataTransfer.files); else importFile(f);

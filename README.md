@@ -16,10 +16,11 @@ save adds signed, field-level entries to a change log beside it.
      and saves the files in `data/`, and the browser remembers that folder: on
      the next visit one click allows access again. *Forget* in
      **Settings → Data & files** clears it.
-   - **Open data/it-assets.json from this site**: shown when the app is hosted
+   - **Open the inventory on this website**: shown when the app is hosted
      (for example on GitHub Pages) with `data/` next to `index.html`. Read-only
      there: saving downloads the updated files.
-   - **Open it-assets.json…**: work on a file without connecting a folder.
+   - **Open it-assets.json…**: work on a file without connecting a folder. You
+     can also drop the file (with `it-assets-log.json`) onto the start screen.
    - **Explore with demo data**: a small fictional office of 16 devices.
      Nothing is saved unless you choose to.
    - **Start a new inventory**: begin empty, then add assets or import a

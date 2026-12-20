@@ -3,6 +3,23 @@
 Every `Version: X` commit bumps `ITAMCore.VERSION` in index.html (shown in the
 sidebar and on the Settings page) and adds one entry here. Tags `vX` mark each release.
 
+## 2.66.000 (2026-12-20)
+
+A start screen that is easier to choose from. **The JSON keys and the 31-column CSV format do not
+change.**
+
+- **The likely choice is one filled button** (Connect data folder, Reconnect, or Open it-assets.json…
+  in Firefox and Safari), instead of a highlighted box that looked already chosen.
+- **The other ways to open are one list**, a row each with an arrow, and **demo data and a new
+  inventory are two tiles** under "Or start without a file". Every option is still a button.
+- **The arrow keys, Home and End move between the options**; Enter or Space opens one.
+- **A file dragged over the start screen** shows what a drop does, and a line says it can be dropped.
+- **An error shows above the options**, in a box screen readers announce, where a phone shows it
+  without scrolling (it was below every option).
+- Opening the inventory on the website shows a spinner on its option while it reads.
+- Shorter option text, so on a phone the whole screen fits without scrolling. The README names
+  the website option as the app does.
+
 ## 2.65.000 (2026-12-20)
 
 Subnets and VLANs from Excel, a CSV format table in Settings, a map click that lights only direct
